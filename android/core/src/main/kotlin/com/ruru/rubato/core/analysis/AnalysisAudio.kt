@@ -1,8 +1,10 @@
 package com.ruru.rubato.core.analysis
 
+import java.nio.ShortBuffer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -18,26 +20,35 @@ object AnalysisAudio {
      * [pcm] 是交錯排列的 16-bit PCM（立體聲為 L、R、L、R…），[sampleRate] 是原取樣率。
      * 回傳單聲道 22,050 Hz、範圍 −1～1 的 float；第 0 個樣本對齊輸入的第 0 個樣本。
      */
-    fun fromPcm16(pcm: ShortArray, channels: Int, sampleRate: Int): FloatArray {
-        val mono = downmix(pcm, channels)
-        return if (sampleRate == SAMPLE_RATE) mono else Resampler(sampleRate, SAMPLE_RATE).process(mono)
+    fun fromPcm16(pcm: ShortArray, channels: Int, sampleRate: Int): FloatArray =
+        fromPcm16(ShortBuffer.wrap(pcm), channels, sampleRate)
+
+    /**
+     * 同上，直接讀 [pcm] 的 position～limit（例如音訊引擎放在 heap 外的 `DecodedPcm.samples`），不改它的 position。
+     * 一邊轉單聲道一邊重取樣，不另外留一份原取樣率的單聲道。
+     */
+    fun fromPcm16(pcm: ShortBuffer, channels: Int, sampleRate: Int): FloatArray {
+        require(channels >= 1) { "channels must be >= 1: $channels" }
+        require(pcm.remaining() % channels == 0) { "pcm length ${pcm.remaining()} is not a multiple of $channels channels" }
+        val frames = pcm.remaining() / channels
+        val origin = pcm.position()
+        val scale = 1f / (32_768f * channels)
+        val read = { start: Int, dest: FloatArray, offset: Int, count: Int ->
+            for (i in 0 until count) {
+                val base = origin + (start + i) * channels
+                var sum = 0
+                for (c in 0 until channels) sum += pcm.get(base + c)
+                dest[offset + i] = sum * scale
+            }
+        }
+        if (sampleRate == SAMPLE_RATE) {
+            return FloatArray(frames).also { read(0, it, 0, frames) }
+        }
+        return Resampler(sampleRate, SAMPLE_RATE).process(frames, read)
     }
 
-    /** 各聲道平均成單聲道（立體聲＝（左＋右）÷ 2），再除以 32,768。 */
-    fun downmix(pcm: ShortArray, channels: Int): FloatArray {
-        require(channels >= 1) { "channels must be >= 1: $channels" }
-        require(pcm.size % channels == 0) { "pcm length ${pcm.size} is not a multiple of $channels channels" }
-        val frames = pcm.size / channels
-        val scale = 1f / (32_768f * channels)
-        val out = FloatArray(frames)
-        for (i in 0 until frames) {
-            var sum = 0
-            val base = i * channels
-            for (c in 0 until channels) sum += pcm[base + c]
-            out[i] = sum * scale
-        }
-        return out
-    }
+    /** 各聲道平均成單聲道（立體聲＝（左＋右）÷ 2），再除以 32,768；不重取樣。 */
+    fun downmix(pcm: ShortArray, channels: Int): FloatArray = fromPcm16(pcm, channels, SAMPLE_RATE)
 }
 
 /**
@@ -82,28 +93,44 @@ class Resampler(
     /** 輸出長度＝⌈輸入長度 × to ÷ from⌉。 */
     fun outputLength(inputLength: Int): Int = ((inputLength.toLong() * up + down - 1) / down).toInt()
 
-    fun process(input: FloatArray): FloatArray {
-        val outLength = outputLength(input.size)
+    fun process(input: FloatArray): FloatArray =
+        process(input.size) { start, dest, offset, count -> System.arraycopy(input, start, dest, offset, count) }
+
+    /**
+     * 分段重取樣：每段需要的輸入由 [read] 填進暫存（start 起 count 個樣本放到 dest 的 offset），範圍外補 0。
+     * 讓呼叫端可以邊讀邊轉，不用先把整段輸入準備成一個陣列。
+     */
+    fun process(inputLength: Int, read: (start: Int, dest: FloatArray, offset: Int, count: Int) -> Unit): FloatArray {
+        val outLength = outputLength(inputLength)
         val out = FloatArray(outLength)
-        for (n in 0 until outLength) {
-            val pos = n.toLong() * down
-            val base = (pos / up).toInt()
-            val phase = (pos % up).toInt()
-            val h = table?.get(phase) ?: phaseTaps(phase)
-            val first = base - reach
-            var acc = 0f
-            if (first >= 0 && first + taps <= input.size) {
-                for (m in 0 until taps) acc += input[first + m] * h[m]
-            } else {
-                for (m in 0 until taps) {
-                    val k = first + m
-                    if (k >= 0 && k < input.size) acc += input[k] * h[m]
-                }
+        var scratch = FloatArray(0)
+        var n0 = 0
+        while (n0 < outLength) {
+            val n1 = min(outLength, n0 + BLOCK)
+            // 這一段輸出用到的輸入：first..last（含），超出 0..inputLength−1 的部分是 0
+            val first = baseOf(n0) - reach
+            val last = baseOf(n1 - 1) - reach + taps - 1
+            val length = last - first + 1
+            if (scratch.size < length) scratch = FloatArray(length)
+            scratch.fill(0f, 0, length)
+            val lo = max(0, first)
+            val hi = min(inputLength - 1, last)
+            if (hi >= lo) read(lo, scratch, lo - first, hi - lo + 1)
+            for (n in n0 until n1) {
+                val pos = n.toLong() * down
+                val phase = (pos % up).toInt()
+                val h = table?.get(phase) ?: phaseTaps(phase)
+                val offset = (pos / up).toInt() - reach - first
+                var acc = 0f
+                for (m in 0 until taps) acc += scratch[offset + m] * h[m]
+                out[n] = acc
             }
-            out[n] = acc
+            n0 = n1
         }
         return out
     }
+
+    private fun baseOf(n: Int): Int = (n.toLong() * down / up).toInt()
 
     /** 相位 phase／up 的係數：h[m] 乘在輸入 base − reach + m 上；總和正規化成 1（直流增益 1）。 */
     private fun phaseTaps(phase: Int): FloatArray {
@@ -129,6 +156,9 @@ class Resampler(
 
     private companion object {
         const val MAX_TABLE_PHASES = 4096
+
+        /** 每段輸出幾個樣本 */
+        const val BLOCK = 8192
 
         fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 

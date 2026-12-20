@@ -1,5 +1,7 @@
 package com.ruru.rubato.core.analysis
 
+import java.nio.ShortBuffer
+
 /**
  * 訊號處理的結果（D-38～D-41）。
  *
@@ -23,6 +25,13 @@ class SignalAnalyzer(
 ) {
     /** [pcm] 是交錯排列的 16-bit PCM，[sampleRate] 是原取樣率。 */
     fun analyze(pcm: ShortArray, channels: Int, sampleRate: Int): SignalAnalysis =
+        analyze(AnalysisAudio.fromPcm16(pcm, channels, sampleRate))
+
+    /**
+     * 同上，讀 [pcm] 的 position～limit（例如音訊引擎的 `DecodedPcm.samples`）。
+     * 時間相對 position 那個 frame；換成歌的時間要再加上那個 frame 的時間（`DecodedPcm.startUs`）。
+     */
+    fun analyze(pcm: ShortBuffer, channels: Int, sampleRate: Int): SignalAnalysis =
         analyze(AnalysisAudio.fromPcm16(pcm, channels, sampleRate))
 
     /** [audio] 已經是單聲道 22,050 Hz。 */

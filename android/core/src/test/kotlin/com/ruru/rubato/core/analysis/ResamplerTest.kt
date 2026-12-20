@@ -90,6 +90,23 @@ class ResamplerTest {
         assertTrue(residual < 0.002)
     }
 
+    /** 直接讀 heap 外的 ShortBuffer（音訊引擎的 DecodedPcm），從 position 讀到 limit，結果和陣列一樣，position 不動。 */
+    @Test
+    fun readsShortBufferWithoutCopy() {
+        val left = Synth.sine(700.0, 1.3, 48_000, amp = 0.3)
+        val right = Synth.sine(2_100.0, 1.3, 48_000, amp = 0.2)
+        val pcm = Synth.toPcm16Stereo(left, right)
+        val direct = java.nio.ByteBuffer.allocateDirect((pcm.size + 6) * 2)
+            .order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
+        direct.put(shortArrayOf(9_999, -9_999, 1, 2, 3, 4))
+        direct.put(pcm)
+        direct.position(6)
+        direct.limit(6 + pcm.size)
+        val fromBuffer = AnalysisAudio.fromPcm16(direct, 2, 48_000)
+        assertEquals(6, direct.position())
+        assertArrayEquals(AnalysisAudio.fromPcm16(pcm, 2, 48_000), fromBuffer, 0f)
+    }
+
     @Test
     fun at22050OnlyDownmixes() {
         val pcm = Synth.toPcm16Stereo(Synth.sine(300.0, 0.5, 22_050))
