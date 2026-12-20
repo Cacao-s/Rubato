@@ -75,6 +75,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
+    // Basic Pitch、YAMNet 的執行環境（D-42）
+    implementation(libs.litert)
 
     testImplementation(libs.junit)
     testImplementation(libs.sqldelight.jvm)
