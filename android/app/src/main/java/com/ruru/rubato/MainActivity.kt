@@ -1,37 +1,35 @@
 package com.ruru.rubato
 
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.ViewModelProvider
+import com.ruru.rubato.ui.AppViewModel
+import com.ruru.rubato.ui.RubatoApp
+import com.ruru.rubato.ui.RubatoTheme
+import com.ruru.rubato.ui.Screen
 
 class MainActivity : ComponentActivity() {
+    private lateinit var vm: AppViewModel
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 音量鍵調的是遊戲的聲音（USAGE_GAME 走 STREAM_MUSIC）
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        vm = ViewModelProvider(this)[AppViewModel::class.java]
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                HomeScreen()
+            RubatoTheme {
+                RubatoApp(vm)
             }
         }
     }
-}
 
-@Composable
-private fun HomeScreen() {
-    Surface(modifier = Modifier.fillMaxSize()) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.displayMedium)
-        }
+    override fun onPause() {
+        super.onPause()
+        // 切到背景就暫停（D-37）
+        if (vm.screen == Screen.PLAY) vm.play?.onHostPaused()
     }
 }
