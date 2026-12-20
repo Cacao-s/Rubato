@@ -61,6 +61,11 @@ class MusicPlayer(
     override val isPlaying: Boolean get() = requestedPlaying
     override val isClockLocked: Boolean get() = clock.running
 
+    /** 時間模型目前靠什麼走（時間戳或播放位置）；給原型量測、除錯用。 */
+    @Volatile
+    var clockState: AudioClockModel.State = AudioClockModel.State.IDLE
+        private set
+
     /** 實際出聲的裝置（延遲校正值依裝置記，D-63）；還沒播或拿不到時是 null。 */
     val routedDevice: AudioDeviceInfo?
         get() = try {
@@ -204,6 +209,7 @@ class MusicPlayer(
             }
             playing = false
             chunkOffset = 0
+            clockState = model.state
         }
 
         fun step() {
@@ -221,6 +227,7 @@ class MusicPlayer(
                 }
                 model.onPoll(now, ts, track.playbackHeadPosition.toLong() and 0xFFFF_FFFFL)
                 publish(segmentGeneration, model.snapshot)
+                clockState = model.state
             }
             if (now >= nextTuneAtNanos) {
                 nextTuneAtNanos = now + TUNE_INTERVAL_NANOS
