@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9～11：只在換機搬家時帶資料庫（含 -wal）；雲端備份沒有符合的 include，什麼都不帶（D-68） -->
+<full-backup-content>
+    <include
+        domain="database"
+        path="."
+        requireFlags="deviceToDeviceTransfer" />
+</full-backup-content>

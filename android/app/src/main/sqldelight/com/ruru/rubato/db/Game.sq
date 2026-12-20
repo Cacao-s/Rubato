@@ -1,0 +1,9 @@
+insertGame:
+INSERT INTO game(
+  id, song_uri, song_source, song_title, song_artist, song_file_name, song_duration_ms,
+  range_start_ms, range_end_ms, chart_json, chart_rev, difficulty,
+  tap_count, hold_count, line_count, max_simul, derived_version, created_at, last_played_at
+) VALUES ?;
+
+gameById:
+SELECT * FROM game WHERE id = ?;

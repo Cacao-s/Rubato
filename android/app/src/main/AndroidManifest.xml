@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 觸控宣告（D-23）：觸控螢幕與雙指獨立追蹤必要，5 指以上不必要 -->
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="true" />
+    <uses-feature
+        android:name="android.hardware.touchscreen.multitouch.distinct"
+        android:required="true" />
+    <uses-feature
+        android:name="android.hardware.touchscreen.multitouch.jazzhand"
+        android:required="false" />
+
+    <!--
+      不申請網路權限（D-09）。
+      系統備份只開換機搬家、只帶資料庫（D-68）：Android 12 以上看 dataExtractionRules，
+      Android 9～11 看 fullBackupContent，Android 8、8.1 由 allow_backup 全關。
+      宣告為遊戲（D-18），平板上 target 36 以後鎖橫向仍有效。
+    -->
+    <application
+        android:allowBackup="@bool/allow_backup"
+        android:appCategory="game"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

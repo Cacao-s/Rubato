@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 簡體中文手機也顯示繁體中文（D-69），內容和 values-b+zh+Hant 相同 -->
+<resources>
+    <string name="app_name">Rubato</string>
+</resources>
