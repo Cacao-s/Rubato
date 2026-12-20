@@ -1,0 +1,86 @@
+package com.ruru.rubato.core.generator
+
+import com.ruru.rubato.core.chart.HoldNote
+import com.ruru.rubato.core.chart.LineNote
+import com.ruru.rubato.core.chart.LinePoint
+import com.ruru.rubato.core.chart.NoteSource
+import com.ruru.rubato.core.chart.Sweep
+import com.ruru.rubato.core.chart.SweepDirection
+import com.ruru.rubato.core.chart.TapNote
+import com.ruru.rubato.core.geometry.Geometry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** WD-07、WD-09 的硬條件：邊緣、遮擋、點擊可以疊一點、同時數 */
+class NotePlacementTest {
+    /** 起點 0 往下掃，一趟 2 秒：t 的高度 ＝ 0.18 ＋ 0.32 × t ÷ 1000（第一趟） */
+    private val sweep = Sweep(periodMs = 2_000, originMs = 0, yTop = 0.18, yBot = 0.82, firstDir = SweepDirection.DOWN)
+    private val placement = NotePlacement(sweep)
+
+    private fun tap(t: Long, x: Double) = TapNote(t, x, NoteSource.MANUAL)
+
+    @Test
+    fun targetsMustStayInsideTheEdges() {
+        assertEquals(PlacementProblem.OUT_OF_BOUNDS, placement.check(tap(500, 0.02), emptyList()).problem)
+        assertTrue(placement.check(tap(500, Geometry.X_MIN), emptyList()).ok)
+        val line = LineNote(500, 0.5, listOf(LinePoint(600, 0.7), LinePoint(700, 0.99)), NoteSource.MANUAL)
+        assertEquals(PlacementProblem.OUT_OF_BOUNDS, placement.check(line, emptyList()).problem)
+        assertEquals(Geometry.X_MAX, NotePlacement.clampX(1.2), 0.0)
+        // 長條本身可以超出畫面：長按到下一趟，長條在下緣外面也沒關係
+        assertTrue(placement.check(HoldNote(1_500, 0.5, 3_000, NoteSource.MANUAL), emptyList()).ok)
+    }
+
+    @Test
+    fun tapsMayOverlapALittle() {
+        // 同一時間、同一高度：圓心距離要 ≥ 2r × (1 − ε) ＝ 0.09（高度單位），x 差 × 16/9
+        val base = tap(500, 0.5)
+        assertTrue(placement.check(tap(500, 0.56), listOf(base)).ok)
+        val tooClose = placement.check(tap(500, 0.55), listOf(base))
+        assertEquals(PlacementProblem.TOO_CLOSE, tooClose.problem)
+        assertEquals(listOf(base), tooClose.blockers)
+        // 已經判定完的點不算：前一趟的同一個位置
+        assertTrue(placement.check(tap(2_500, 0.5), listOf(tap(500, 0.5))).ok)
+    }
+
+    @Test
+    fun holdBarsMustNotCoverNotesToPress() {
+        // 0 ms 的長按往下 1 秒：長條從 0.18 到 0.50
+        val hold = HoldNote(0, 0.5, 1_000, NoteSource.MANUAL)
+        val onBar = tap(500, 0.5)
+        val covered = placement.check(onBar, listOf(hold))
+        assertEquals(PlacementProblem.COVERED_BY_LONG, covered.problem)
+        assertEquals(listOf(hold), covered.blockers)
+        assertEquals(PlacementProblem.COVERS_OTHERS, placement.check(hold, listOf(onBar)).problem)
+        // 旁邊一點就沒擋到
+        assertTrue(placement.check(tap(500, 0.62), listOf(hold)).ok)
+        // 下一趟往上掃回來、長條還在畫面上時出現的點也算
+        val nextPass = tap(2_900, 0.5)
+        assertEquals(PlacementProblem.COVERED_BY_LONG, placement.check(nextPass, listOf(hold)).problem)
+        // 長按結束後才出現的點就沒關係
+        assertTrue(placement.check(tap(3_100, 0.5), listOf(hold)).ok)
+    }
+
+    @Test
+    fun linesMustNotCoverNotesToPress() {
+        val line = LineNote(0, 0.3, listOf(LinePoint(250, 0.4), LinePoint(500, 0.5)), NoteSource.MANUAL)
+        // 第一段連線經過 t 125 的高度、x 0.35
+        assertEquals(PlacementProblem.COVERED_BY_LONG, placement.check(tap(125, 0.35), listOf(line)).problem)
+        assertTrue(placement.check(tap(125, 0.7), listOf(line)).ok)
+    }
+
+    @Test
+    fun simultaneousLimitCountsPressesAndHeldNotes() {
+        val pair = listOf(tap(1_000, 0.2), tap(1_000, 0.8))
+        val third = tap(1_020, 0.5)
+        val crowded = placement.check(third, pair, maxSimultaneous = 2)
+        assertEquals(PlacementProblem.TOO_MANY_SIMULTANEOUS, crowded.problem)
+        assertEquals(pair, crowded.blockers)
+        assertTrue(placement.check(third, pair, maxSimultaneous = 10).ok)
+        // 按著的長按也算一個
+        val hold = HoldNote(0, 0.2, 2_000, NoteSource.MANUAL)
+        assertFalse(placement.check(tap(1_500, 0.8), listOf(hold, tap(1_500, 0.5)), maxSimultaneous = 2).ok)
+        assertTrue(placement.check(tap(1_500, 0.8), listOf(hold), maxSimultaneous = 2).ok)
+    }
+}
