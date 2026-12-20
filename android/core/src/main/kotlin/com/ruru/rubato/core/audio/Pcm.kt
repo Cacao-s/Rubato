@@ -119,6 +119,30 @@ class PcmRangeCollector(
     }
 }
 
+/**
+ * 依歌的 frame 從 [DecodedPcm] 讀一批左右交錯的樣本，範圍外補靜音：
+ * 播放可以從任何位置開始，0 點之前、選的範圍之外都是靜音（D-33「0 點之前播靜音」）。只給一個執行緒用。
+ */
+class PcmReader(private val pcm: DecodedPcm) {
+    private val view: ShortBuffer = pcm.samples.duplicate()
+
+    fun read(firstSongFrame: Long, frames: Int, out: ShortArray) {
+        val from = maxOf(firstSongFrame, pcm.startFrame)
+        val to = minOf(firstSongFrame + frames, pcm.endFrame)
+        if (from >= to) {
+            out.fill(0, 0, frames * DecodedPcm.CHANNELS)
+            return
+        }
+        val lead = (from - firstSongFrame).toInt()
+        val count = (to - from).toInt()
+        if (lead > 0) out.fill(0, 0, lead * DecodedPcm.CHANNELS)
+        view.position(((from - pcm.startFrame) * DecodedPcm.CHANNELS).toInt())
+        view.get(out, lead * DecodedPcm.CHANNELS, count * DecodedPcm.CHANNELS)
+        val tail = lead + count
+        if (tail < frames) out.fill(0, tail * DecodedPcm.CHANNELS, frames * DecodedPcm.CHANNELS)
+    }
+}
+
 fun floatToPcm16(value: Float): Short {
     if (value.isNaN()) return 0
     return (value.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()

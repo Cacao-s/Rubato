@@ -207,6 +207,17 @@ class AudioClockModelTest {
         assertEquals(base + 500_000 + 2_000, model.songTimeAt(T0 + 530 * MS) - model.snapshot.correctionAt(T0 + 530 * MS))
     }
 
+    /** `flush()` 之後還回報舊位置（AOSP 稱 startup glitch）：比開始後經過的時間還多，不信。 */
+    @Test
+    fun timestampAheadOfElapsedTimeIsRejected() {
+        val model = AudioClockModel(SR)
+        model.start(base, T0)
+        // 開始 300 ms 後，時間戳說已經播了 2 秒（上一段的位置）；播放位置照文件在 flush() 後歸零了
+        model.onPoll(T0 + 300 * MS, Timestamp(2L * SR, T0 + 298 * MS), 15_360)
+        assertEquals(State.ERROR, model.state)
+        assertEquals(base + 320_000, model.songTimeAt(T0 + 300 * MS))
+    }
+
     @Test
     fun pauseFreezesAtCurrentPositionAndStopsPolling() {
         val model = AudioClockModel(SR)

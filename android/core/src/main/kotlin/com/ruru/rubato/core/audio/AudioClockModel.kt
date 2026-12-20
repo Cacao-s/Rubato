@@ -27,6 +27,11 @@ class AudioClockModel(
         val slewUsPerSecond: Long = 10_000L,
         /** 時間戳和系統時間、播放位置差超過這麼多就不信（Media3 用 5 秒） */
         val maxTimestampOffsetUs: Long = 5_000_000L,
+        /**
+         * 時間戳說播出的量比開始後經過的時間還多這麼多，就是 `flush()` 前的舊位置，不信
+         * （AOSP `AudioTrack::getTimestamp` 也用 100 ms 擋同樣的情況）。
+         */
+        val startupGlitchToleranceUs: Long = 100_000L,
         /** 沒有時間戳、改用播放位置時，估計的輸出延遲；先用 0，由延遲校正補（D-33 方案 2） */
         val headPositionLatencyUs: Long = 0L,
     )
@@ -65,6 +70,7 @@ class AudioClockModel(
 
     private var baseSongUs = 0L
     private var startFrame = 0L
+    private var startNanos = 0L
     private val timestampFrames = FrameUnwrapper()
     private val headFrames = FrameUnwrapper()
     private var pollingResetAtNanos = 0L
@@ -77,6 +83,7 @@ class AudioClockModel(
     fun start(baseSongUs: Long, nowNanos: Long, startFrame: Long = 0) {
         this.baseSongUs = baseSongUs
         this.startFrame = startFrame
+        startNanos = nowNanos
         timestampFrames.reset(startFrame)
         headFrames.reset(0)
         hasTimestampLine = false
@@ -108,7 +115,11 @@ class AudioClockModel(
             frame = timestampFrames.unwrap(timestamp.framePosition) - startFrame
             val offTimeUs = abs(timestamp.nanoTime - nowNanos) / 1_000
             val offHeadUs = abs(framesToUs(frame - head, sampleRate))
-            if (offTimeUs > config.maxTimestampOffsetUs || offHeadUs > config.maxTimestampOffsetUs) {
+            val aheadOfElapsedUs = framesToUs(frame, sampleRate) - (timestamp.nanoTime - startNanos) / 1_000
+            if (offTimeUs > config.maxTimestampOffsetUs ||
+                offHeadUs > config.maxTimestampOffsetUs ||
+                aheadOfElapsedUs > config.startupGlitchToleranceUs
+            ) {
                 rejected = true
                 timestampFrames.reset(previous)
             } else {
