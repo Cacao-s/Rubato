@@ -3,6 +3,7 @@ package com.ruru.rubato.audio
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.Process
 import android.util.Log
@@ -59,6 +60,22 @@ class HitSoundPlayer(context: Context) {
     var grantedLowLatency: Boolean = false
         private set
 
+    /**
+     * 試玩原型的量測：現在寫進去的一個 frame，大約再過幾毫秒從輸出端出來（`getTimestamp` 推算，
+     * 只含系統知道的延遲，藍牙耳機內部的算不到）。還沒量到是 null。
+     */
+    @Volatile
+    var outputLatencyMs: Double? = null
+        private set
+
+    /** 目前的緩衝大小（frame），給量測用 */
+    @Volatile
+    var bufferFrames: Int = 0
+        private set
+
+    /** 每批混音幾個 frame（輸出端的 burst） */
+    val framesPerBurst: Int get() = burstFrames
+
     val isAudible: Boolean get() = hitSoundAudible(enabled, playOnBluetooth, output)
 
     /** 載入主題音效（D-25）：解碼後轉成輸出端的取樣率放記憶體。 */
@@ -113,10 +130,14 @@ class HitSoundPlayer(context: Context) {
                 allowDecrease = true,
             )
             track.bufferSizeInFrames = tuner.sizeFrames
+            bufferFrames = tuner.sizeFrames
             val chunk = ShortArray(burstFrames * 2)
+            val timestamp = AudioTimestamp()
+            var framesWritten = 0L
             var prefilled: Int
             do {
                 prefilled = track.write(chunk, 0, chunk.size, AudioTrack.WRITE_NON_BLOCKING)
+                if (prefilled > 0) framesWritten += prefilled / 2
             } while (prefilled == chunk.size)
             track.play()
             var nextTuneAt = System.nanoTime() + TUNE_INTERVAL_NANOS
@@ -128,10 +149,16 @@ class HitSoundPlayer(context: Context) {
                     running = false
                     break
                 }
+                framesWritten += written / 2
                 val now = System.nanoTime()
                 if (now >= nextTuneAt) {
                     nextTuneAt = now + TUNE_INTERVAL_NANOS
                     tuner.onCheck(track.underrunCount)?.let { track.bufferSizeInFrames = it }
+                    bufferFrames = track.bufferSizeInFrames
+                    if (track.getTimestamp(timestamp)) {
+                        val aheadNanos = (framesWritten - timestamp.framePosition) * 1_000_000_000.0 / sampleRate
+                        outputLatencyMs = (aheadNanos - (now - timestamp.nanoTime)) / 1_000_000.0
+                    }
                 }
             }
         } finally {
