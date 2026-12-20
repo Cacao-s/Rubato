@@ -1,0 +1,59 @@
+package com.ruru.rubato.core.geometry
+
+import kotlin.math.sqrt
+
+/**
+ * 共用幾何常數（D-13、design〈共用：遊玩區〉）：自動產生、修改關卡、遊玩三邊用同一組，版本寫進譜面的 `geo`。
+ * 座標：x 是遊玩區寬度的 0～1、y 是高度的 0～1（0 在上）；大小一律用高度的比例。
+ * 標「原型」的數字要試玩原型再定；改了任何一個要把 [VERSION] 加一（data-model〈Migration 與版本〉）。
+ */
+object Geometry {
+    const val VERSION = 1
+
+    /** 遊玩區長寬比 16:9（D-66） */
+    const val ASPECT = 16.0 / 9.0
+
+    /** 上方資訊帶 y 0～0.12、下方資訊帶 y 0.88～1 */
+    const val TOP_BAND = 0.12
+    const val BOTTOM_BAND = 0.88
+
+    /** 點擊半徑 r（高度單位） */
+    const val NOTE_RADIUS = 0.06
+
+    /** 判定線來回的範圍：資訊帶往內縮一個 r（新譜面的預設 `yTop`、`yBot`） */
+    const val Y_TOP = 0.18
+    const val Y_BOT = 0.82
+
+    /** 左右範圍：r ÷ 16/9 ＋ 0.02 的安全邊距 */
+    const val EDGE_MARGIN = 0.02
+    const val X_MIN = 0.054
+    const val X_MAX = 0.946
+
+    const val HOLD_WIDTH = 0.07
+    const val LINE_WIDTH = 0.025
+    const val LINE_DOT_RADIUS = NOTE_RADIUS * 0.5
+
+    /** 點擊之間可以疊一點：圓心距離 ≥ 2r × (1 − ε) */
+    const val TAP_OVERLAP_EPSILON = 0.25
+
+    /** 按的範圍比畫出來的大：1.3 r（原型） */
+    const val HIT_RADIUS_FACTOR = 1.3
+    const val HIT_RADIUS = NOTE_RADIUS * HIT_RADIUS_FACTOR
+
+    /** 節奏點提前多久出現，預設一趟（design〈T_pre 的建議〉，原型做成開關再定） */
+    val DEFAULT_T_PRE = TPre.ONE_PASS
+
+    /** 兩點在遊玩區的距離，換成高度單位：√((Δx × 16/9)² ＋ Δy²) */
+    fun distance(x1: Double, y1: Double, x2: Double, y2: Double): Double {
+        val dx = (x1 - x2) * ASPECT
+        val dy = y1 - y2
+        return sqrt(dx * dx + dy * dy)
+    }
+}
+
+/** T_pre：節奏點在判定時間前幾趟出現（design：一趟、一趟半、兩趟，原型做成開關） */
+enum class TPre(val passes: Double) {
+    ONE_PASS(1.0),
+    ONE_AND_HALF_PASSES(1.5),
+    TWO_PASSES(2.0),
+}
