@@ -6,6 +6,7 @@ activityCompose = "1.13.0"
 sqldelight = "2.4.1"
 junit = "4.13.2"
 kotlinxSerialization = "1.13.0"
+jtransforms = "3.2"
 
 [libraries]
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -15,6 +16,7 @@ activity-compose = { group = "androidx.activity", name = "activity-compose", ver
 sqldelight-jvm = { group = "app.cash.sqldelight", name = "sqlite-driver", version.ref = "sqldelight" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+jtransforms = { group = "com.github.wendykierp", name = "JTransforms", version.ref = "jtransforms" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
