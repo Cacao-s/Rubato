@@ -55,6 +55,22 @@ class PassPage(val sweep: Sweep, val passIndex: Long) {
 
     companion object {
         fun at(sweep: Sweep, timeMs: Long): PassPage = PassPage(sweep, sweep.passIndex(timeMs.toDouble()))
+
+        /** 一趟和範圍重疊短過這個（一趟的 1/8）就加不了點，S8 不顯示、不能翻過去 */
+        fun minOverlapMs(sweep: Sweep): Long = sweep.periodMs / 8
+
+        /**
+         * S8 看得到的趟（從第一趟算起）：和範圍 [[rangeStartMs], [rangeEndMs]) 重疊至少 [minOverlapMs]；
+         * 範圍開頭或結尾只碰到一瞬間的那一趟不算。整段都不夠長時退回範圍開頭那一趟。
+         */
+        fun visibleRange(sweep: Sweep, rangeStartMs: Long, rangeEndMs: Long): LongRange {
+            val min = minOverlapMs(sweep)
+            var first = sweep.passIndex(rangeStartMs.toDouble())
+            if (sweep.passStartMs(first) + sweep.periodMs - rangeStartMs < min) first++
+            var last = sweep.passIndex((rangeEndMs - 1).toDouble())
+            if (rangeEndMs - sweep.passStartMs(last) < min) last--
+            return if (first <= last) first..last else sweep.passIndex(rangeStartMs.toDouble()).let { it..it }
+        }
     }
 }
 

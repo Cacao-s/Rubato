@@ -28,6 +28,8 @@ import com.ruru.rubato.core.edit.GestureBuilder
 import com.ruru.rubato.core.edit.LineRecorder
 import com.ruru.rubato.core.edit.NoteHitTest
 import com.ruru.rubato.core.edit.PassPage
+import com.ruru.rubato.core.geometry.passIndex
+import com.ruru.rubato.core.geometry.passStartMs
 import com.ruru.rubato.core.edit.RangePlan
 import com.ruru.rubato.core.edit.RangeRules
 import com.ruru.rubato.core.edit.SnapDivision
@@ -160,7 +162,7 @@ class EditorController(
     var maxFingers: Int? = null
 
     /** 播放位置（歌曲毫秒）；播放中由 [tick] 每格更新 */
-    var timeMs: Long by mutableLongStateOf(game.rangeStartMs)
+    var timeMs: Long by mutableLongStateOf(clampToVisible(game.rangeStartMs, session.state))
         private set
     var playing: Boolean by mutableStateOf(false)
         private set
@@ -241,7 +243,27 @@ class EditorController(
 
     // ───── 播放與時間軸 ─────
 
-    val page: PassPage get() = PassPage.at(state.chart.sweep, timeMs)
+    private fun visibleRange(s: EditState): LongRange = PassPage.visibleRange(s.chart.sweep, s.rangeStartMs, s.rangeEndMs)
+
+    /** 看得到的第一趟的趟序（S8 的「第 1 趟」）；標籤的趟數從它算起 */
+    val firstPassIndex: Long get() = visibleRange(state).first
+
+    val page: PassPage
+        get() {
+            val s = state
+            val range = visibleRange(s)
+            val index = s.chart.sweep.passIndex(timeMs.toDouble()).coerceIn(range.first, range.last)
+            return PassPage(s.chart.sweep, index)
+        }
+
+    /** 把時間收進看得到的趟：開頭、結尾只碰到範圍一瞬間的那一趟不能停 */
+    private fun clampToVisible(ms: Long, s: EditState = state): Long {
+        val range = visibleRange(s)
+        val sweep = s.chart.sweep
+        val low = maxOf(s.rangeStartMs, sweep.passStartMs(range.first))
+        val high = minOf(s.rangeEndMs, sweep.passStartMs(range.last + 1)) - 1
+        return ms.coerceIn(low, maxOf(low, high))
+    }
 
     fun togglePlay() {
         if (playing) pause() else play()
@@ -253,7 +275,7 @@ class EditorController(
             return
         }
         val s = state
-        if (timeMs >= s.rangeEndMs) timeMs = s.rangeStartMs
+        if (timeMs >= s.rangeEndMs) timeMs = clampToVisible(s.rangeStartMs)
         refreshLatency()
         applySpeed()
         player.playFrom(timeMs * 1000)
@@ -269,7 +291,7 @@ class EditorController(
 
     fun seekTo(ms: Long) {
         val s = state
-        timeMs = ms.coerceIn(s.rangeStartMs, s.rangeEndMs - 1)
+        timeMs = clampToVisible(ms.coerceIn(s.rangeStartMs, s.rangeEndMs - 1), s)
         if (playing) player.playFrom(timeMs * 1000)
         cancelGesture()
     }
@@ -614,7 +636,7 @@ class EditorController(
         val draft = pendingDraft ?: return
         session = EditSession(EditState(draft.chart, draft.rangeStartMs, draft.rangeEndMs), startDirty = true, baseDifficulty = session.openedDifficulty)
         pendingDraft = null
-        timeMs = draft.rangeStartMs
+        timeMs = clampToVisible(draft.rangeStartMs)
         version++
         reloadAudioIfNeeded()
     }
@@ -844,6 +866,7 @@ class EditorController(
             next.rangeEndMs > old.rangeEndMs -> old.rangeEndMs
             else -> timeMs.coerceIn(next.rangeStartMs, next.rangeEndMs - 1)
         }
+        timeMs = clampToVisible(timeMs)
         reloadAudioIfNeeded()
     }
 
@@ -947,7 +970,7 @@ class EditorController(
 
     /** 試玩回來，停在試玩開始的地方 */
     fun onTrialFinished(startMs: Long) {
-        timeMs = startMs.coerceIn(state.rangeStartMs, state.rangeEndMs - 1)
+        timeMs = clampToVisible(startMs.coerceIn(state.rangeStartMs, state.rangeEndMs - 1))
     }
 
     companion object {

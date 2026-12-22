@@ -327,7 +327,7 @@ class EditorRenderer(private val resources: Resources) {
 
     private fun drawHeader(canvas: Canvas, layout: PlayLayout, sweep: Sweep, c: EditorController) {
         val page = c.page
-        val index = page.passIndex + 1
+        val index = page.passIndex - c.firstPassIndex + 1
         val dir = resources.getString(if (page.direction == SweepDirection.DOWN) R.string.s8_sweep_down else R.string.s8_sweep_up)
         text.textAlign = Paint.Align.LEFT
         text.textSize = layout.size(0.045)
