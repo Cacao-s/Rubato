@@ -560,6 +560,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 loadList()
                 selectedId = id
                 draft.createdId = id
+                message = Notice(UiText(R.string.s12_imported), problem = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

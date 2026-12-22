@@ -3,6 +3,7 @@ package com.ruru.rubato.share
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import com.ruru.rubato.R
 import com.ruru.rubato.library.displayTitle
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.db.GameDerived
+import com.ruru.rubato.library.BottomNotice
 import com.ruru.rubato.library.SongMatch
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.PageHeader
@@ -79,79 +81,82 @@ fun ImportScreen(vm: AppViewModel) {
     val song = level.song
     val created = draft.createdId
     val none = stringResource(R.string.s16_no_title)
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
-        PageHeader(stringResource(R.string.s12_import_title), vm::closeImport)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text(stringResource(R.string.s12_friend_level), style = MaterialTheme.typography.titleMedium)
-            Text(
-                listOfNotNull(
-                    song.title ?: song.fileName?.substringBeforeLast('.') ?: none,
-                    song.artist,
-                    stringResource(R.string.s12_original_length, clock(song.durationMs)),
-                ).joinToString(" · "),
-            )
-            Text(
-                stringResource(
-                    R.string.s12_range_line,
-                    clock(level.rangeStartMs),
-                    clock(level.rangeEndMs),
-                    clock(level.rangeEndMs - level.rangeStartMs),
-                    derived.difficulty,
-                    derived.maxSimul,
-                ),
-            )
-            Text(
-                stringResource(
-                    R.string.s12_counts_line,
-                    derived.tap + derived.hold + derived.line,
-                    derived.tap,
-                    derived.hold,
-                    derived.line,
-                ),
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.s12_your_song), style = MaterialTheme.typography.titleMedium)
-            val picked = draft.song
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                if (picked == null) {
-                    Text(stringResource(R.string.s12_not_picked), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // 結果提示（已加入我的遊戲、匯入失敗）浮在左下角，幾秒後自己消失，和 S1、S2、S13 一樣（design〈共通版面〉）
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
+            PageHeader(stringResource(R.string.s12_import_title), vm::closeImport)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.s12_friend_level), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    listOfNotNull(
+                        song.title ?: song.fileName?.substringBeforeLast('.') ?: none,
+                        song.artist,
+                        stringResource(R.string.s12_original_length, clock(song.durationMs)),
+                    ).joinToString(" · "),
+                )
+                Text(
+                    stringResource(
+                        R.string.s12_range_line,
+                        clock(level.rangeStartMs),
+                        clock(level.rangeEndMs),
+                        clock(level.rangeEndMs - level.rangeStartMs),
+                        derived.difficulty,
+                        derived.maxSimul,
+                    ),
+                )
+                Text(
+                    stringResource(
+                        R.string.s12_counts_line,
+                        derived.tap + derived.hold + derived.line,
+                        derived.tap,
+                        derived.hold,
+                        derived.line,
+                    ),
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(stringResource(R.string.s12_your_song), style = MaterialTheme.typography.titleMedium)
+                val picked = draft.song
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    if (picked == null) {
+                        Text(stringResource(R.string.s12_not_picked), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        val matches = SongMatch.check(song.title, song.durationMs, picked.title, picked.durationMs) == null
+                        Text(
+                            stringResource(
+                                R.string.s12_picked,
+                                picked.title ?: picked.fileName?.substringBeforeLast('.') ?: none,
+                                clock(picked.durationMs),
+                                stringResource(if (matches) R.string.s12_match_ok else R.string.s12_match_differs),
+                            ),
+                        )
+                    }
+                    if (created == null) {
+                        OutlinedButton(onClick = vm::openImportSongPicker) {
+                            Text(stringResource(if (picked == null) R.string.s12_pick_song else R.string.common_other_song))
+                        }
+                    }
+                }
+                draft.sameSongTitle?.let { Text(stringResource(R.string.s12_same_song, it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Spacer(Modifier.height(16.dp))
+                // 匯入前後的按鈕都靠右，左下角留給結果提示
+                if (created != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                        OutlinedButton(onClick = vm::closeImport) { Text(stringResource(R.string.common_back_to_games)) }
+                        Button(onClick = { vm.importedPlay(created) }) { Text(stringResource(R.string.common_start)) }
+                    }
                 } else {
-                    val matches = SongMatch.check(song.title, song.durationMs, picked.title, picked.durationMs) == null
-                    Text(
-                        stringResource(
-                            R.string.s12_picked,
-                            picked.title ?: picked.fileName?.substringBeforeLast('.') ?: none,
-                            clock(picked.durationMs),
-                            stringResource(if (matches) R.string.s12_match_ok else R.string.s12_match_differs),
-                        ),
-                    )
-                }
-                if (created == null) {
-                    OutlinedButton(onClick = vm::openImportSongPicker) {
-                        Text(stringResource(if (picked == null) R.string.s12_pick_song else R.string.common_other_song))
-                    }
-                }
-            }
-            draft.sameSongTitle?.let { Text(stringResource(R.string.s12_same_song, it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Spacer(Modifier.height(16.dp))
-            if (created != null) {
-                Text(stringResource(R.string.s12_imported), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = vm::closeImport) { Text(stringResource(R.string.common_back_to_games)) }
-                    Button(onClick = { vm.importedPlay(created) }) { Text(stringResource(R.string.common_start)) }
-                }
-            } else {
-                vm.message?.let { Text(it.text.text(), color = MaterialTheme.colorScheme.error) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(onClick = { vm.confirmImport(withSong = false) }, enabled = !draft.busy) {
-                        Text(stringResource(R.string.s12_import_later))
-                    }
-                    Spacer(Modifier.padding(horizontal = 6.dp))
-                    Button(onClick = { vm.confirmImport(withSong = true) }, enabled = picked != null && !draft.busy) {
-                        Text(stringResource(R.string.s12_import_button))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        OutlinedButton(onClick = { vm.confirmImport(withSong = false) }, enabled = !draft.busy) {
+                            Text(stringResource(R.string.s12_import_later))
+                        }
+                        Spacer(Modifier.padding(horizontal = 6.dp))
+                        Button(onClick = { vm.confirmImport(withSong = true) }, enabled = picked != null && !draft.busy) {
+                            Text(stringResource(R.string.s12_import_button))
+                        }
                     }
                 }
             }
         }
+        BottomNotice(vm.message, onDismiss = vm::dismissMessage)
     }
 }
