@@ -73,7 +73,7 @@ data class GeneratorConfig(
 ) {
     companion object {
         /** 門檻設定的版本，寫進 `analyzed[].cfg` */
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }
 
@@ -90,10 +90,10 @@ data class PlacementConfig(
     /** 很快的連續點（< 0.2 秒）放在另一半邊，讓兩手輪流 */
     val alternateMs: Long = 200,
     val alternateWeight: Double = 0.5,
-    /** 主旋律左右跟著音高走：音域的第 10～90 百分位對到 x 0.2～0.8，離目標越遠扣越多 */
+    /** 主旋律左右跟著音高走：音域的第 10～90 百分位對到 x 0.12～0.88，離目標越遠扣越多 */
     val pitchWeight: Double = 1.0,
-    val pitchMinX: Double = 0.2,
-    val pitchMaxX: Double = 0.8,
+    val pitchMinX: Double = 0.12,
+    val pitchMaxX: Double = 0.88,
     /** 連續放在同一個位置扣分（同一個音重複除外） */
     val repeatTolerance: Double = 0.03,
     val repeatWeight: Double = 0.3,
@@ -101,8 +101,19 @@ data class PlacementConfig(
     val symmetryWeight: Double = 1.0,
     val spreadWeight: Double = 0.3,
     val spreadCap: Double = 0.5,
-    /** 沒有其他理由時稍微偏向中間 */
-    val centerWeight: Double = 0.1,
+    /** 沒有其他理由時稍微偏向中間（只當平手時的決勝，太大會把點都拉到中間） */
+    val centerWeight: Double = 0.02,
+    /**
+     * 往寬度散開（2026-12-22）：離最近 [clusterHistory] 個點越近扣越多，每個點是寬度 [clusterSigma] 的高斯。
+     * 和 [moveWeight]、[comfortSpeed] 拉鋸：前者把點推開，後兩者不讓相鄰的點跳太遠。
+     */
+    val clusterWeight: Double = 1.0,
+    val clusterSigma: Double = 0.15,
+    val clusterHistory: Int = 6,
+    /** 和前一個點的左右距離每 1 個寬度扣這麼多，相鄰的點盡量近一點、手追得上 */
+    val moveWeight: Double = 1.3,
+    /** 和旁邊同時在畫面上的點疊到的比例越大扣越多（硬條件只擋疊超過 25%，這裡讓能不疊就不疊） */
+    val overlapWeight: Double = 1.0,
     /** 畫線每個點相對線頭的 x：每個半音位移幾個寬度，各試一次 */
-    val lineSlopes: List<Double> = listOf(0.03, 0.015, 0.0, -0.015, -0.03),
+    val lineSlopes: List<Double> = listOf(0.03, 0.015, 0.008, 0.0, -0.008, -0.015, -0.03),
 )

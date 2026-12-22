@@ -10,6 +10,8 @@ import com.ruru.rubato.core.chart.NoteSource
 import com.ruru.rubato.core.chart.TapNote
 import com.ruru.rubato.core.geometry.Geometry
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -93,6 +95,7 @@ internal class Placer(
     /** 放得下就回傳 null，放不下回傳原因 */
     fun check(note: Note): PlacementProblem? {
         if (!rules.inBounds(note)) return PlacementProblem.OUT_OF_BOUNDS
+        if (rules.isTooFlat(note)) return PlacementProblem.LINE_TOO_FLAT
         val shape = rules.shapeOf(note)
         val near = nearby(shape.from, shape.to)
         if (rules.simultaneousBlockers(note, near.map { it.note }, limit) != null) return PlacementProblem.TOO_MANY_SIMULTANEOUS
@@ -122,7 +125,7 @@ internal class Placer(
                 val note = spec.build(x, variant)
                 if (!rules.inBounds(note)) continue
                 if (requireFit && check(note) != null) continue
-                val score = score(note, spec, prev, partners)
+                val score = score(note, spec, prev, partners) - config.overlapWeight * softOverlap(note)
                 if (score > bestScore + SCORE_EPS) {
                     best = note
                     bestScore = score
@@ -145,7 +148,11 @@ internal class Placer(
             add(left)
             val right = b.build(round3(1.0 - x))
             val fits = check(right) == null
-            val score = if (fits) score(left, a, prev, emptyList()) + score(right, b, prev, partnersOf(b.t)) else 0.0
+            val score = if (fits) {
+                score(left, a, prev, emptyList()) + score(right, b, prev, partnersOf(b.t)) - config.overlapWeight * (softOverlap(left) + softOverlap(right))
+            } else {
+                0.0
+            }
             remove(left)
             if (fits && score > bestScore + SCORE_EPS) {
                 best = left to right
@@ -158,9 +165,11 @@ internal class Placer(
     private fun score(note: Note, spec: NoteSpec, prev: Placed?, partners: List<Placed>): Double {
         val x = note.x
         var score = -config.centerWeight * abs(x - 0.5)
+        score -= config.clusterWeight * crowding(x, note.t)
         if (prev != null && prev.note.endMs <= note.t) {
             val prevX = prev.lastX
             val gapMs = note.t - prev.note.endMs
+            score -= config.moveWeight * abs(x - prevX)
             val speed = abs(x - prevX) / max(gapMs / 1000.0, MIN_GAP_SEC)
             if (speed > config.comfortSpeed) score -= config.comfortWeight * (speed - config.comfortSpeed)
             if (gapMs < config.alternateMs && (x - 0.5) * (prevX - 0.5) < 0) score += config.alternateWeight
@@ -180,6 +189,38 @@ internal class Placer(
             score += config.spreadWeight * min(abs(x - px), config.spreadCap)
         }
         return score
+    }
+
+    /**
+     * 擠不擠：[x] 離最近放好的 [PlacementConfig.clusterHistory] 個點有多近，每個點是一個高斯（寬度 [PlacementConfig.clusterSigma]）。
+     * 沒有這一項，沒有音高可以跟的時候，所有點都會往同一小塊區域聚（2026-12-22 實機：全擠在寬度的 40%～60%）。
+     */
+    private fun crowding(x: Double, t: Long): Double {
+        var sum = 0.0
+        var i = lowerBound(t - ChartStats.SIMULTANEOUS_WINDOW_MS) - 1
+        var count = 0
+        val sigma = config.clusterSigma
+        while (i >= 0 && count < config.clusterHistory) {
+            val d = (x - placed[i].lastX) / sigma
+            sum += exp(-d * d)
+            i--
+            count++
+        }
+        return sum
+    }
+
+    /** 這個點的圓和旁邊同時在畫面上的點的圓疊了多少：每一對 (2r − 圓心距離) ÷ 2r，沒疊到是 0 */
+    private fun softOverlap(note: Note): Double {
+        val shape = rules.shapeOf(note)
+        var total = 0.0
+        for (other in nearby(shape.from, shape.to)) {
+            for (ca in shape.targets) for (cb in other.shape.targets) {
+                val reach = ca.r + cb.r
+                val distance = hypot(ca.x - cb.x, ca.y - cb.y)
+                if (distance < reach) total += (reach - distance) / reach
+            }
+        }
+        return total
     }
 
     /** 時間在 [t] 之前（不算同時的）最後一個放好的點 */

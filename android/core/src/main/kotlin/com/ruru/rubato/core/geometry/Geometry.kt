@@ -36,6 +36,12 @@ object Geometry {
     /** 點擊之間可以疊一點：圓心距離 ≥ 2r × (1 − ε) */
     const val TAP_OVERLAP_EPSILON = 0.25
 
+    /**
+     * 畫線每一段和水平線的夾角下限（度）：使用者 2026-12-22 定「畫線不能是橫的」。
+     * 30° 是 AI 定的初值，試玩原型再調。
+     */
+    const val LINE_MIN_ANGLE_DEG = 30.0
+
     /** 按的範圍比畫出來的大：1.3 r（原型） */
     const val HIT_RADIUS_FACTOR = 1.3
     const val HIT_RADIUS = NOTE_RADIUS * HIT_RADIUS_FACTOR

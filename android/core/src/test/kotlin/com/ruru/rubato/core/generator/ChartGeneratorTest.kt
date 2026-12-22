@@ -12,6 +12,7 @@ import com.ruru.rubato.core.chart.NoteSource
 import com.ruru.rubato.core.chart.TapNote
 import com.ruru.rubato.core.difficulty.Difficulty
 import com.ruru.rubato.core.geometry.Geometry
+import com.ruru.rubato.core.geometry.firstFlatSegment
 import com.ruru.rubato.core.geometry.passIndex
 import com.ruru.rubato.core.generator.Fixtures.BEAT
 import com.ruru.rubato.core.generator.Fixtures.assertPlayable
@@ -85,6 +86,16 @@ class ChartGeneratorTest {
         val line = result.at(16_500) as LineNote
         assertEquals(listOf(16_625L, 16_750L, 16_875L, 17_000L, 17_125L), line.points.map { it.t })
         assertEquals(1, result.enabled().count { it is LineNote })
+    }
+
+    @Test
+    fun linesAreNeverFlat() {
+        // 每 125 ms 一個音、音高每次差 5 個半音：照音高走的話每一段都太平，一定要換成斜度夠的形狀或拆成點擊
+        val run = (0 until 6).map { note(16_500L + it * 125, 115, 55 + 5 * (it % 2) + it / 2) }
+        val result = generate(sung(plainMelody { it in 16_500L..17_000L } + run))
+        val lines = result.enabled().filterIsInstance<LineNote>()
+        assertTrue(lines.isNotEmpty())
+        for (line in lines) assertEquals(-1, line.firstFlatSegment(result.chart.sweep))
     }
 
     @Test

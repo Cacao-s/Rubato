@@ -29,7 +29,7 @@ class ChartJsonTest {
             {"t":30512,"k":"tap","x":0.230,"s":"auto","i":0.912,"on":true},
             {"t":30512,"k":"tap","x":0.770,"s":"auto","i":0.880,"on":true},
             {"t":31012,"k":"hold","x":0.500,"d":1000,"s":"auto","i":0.640,"on":true},
-            {"t":32012,"k":"line","x":0.300,"p":[[32137,0.340],[32262,0.380],[32387,0.420]],"s":"auto","i":0.700,"on":true},
+            {"t":32012,"k":"line","x":0.300,"p":[[32137,0.330],[32262,0.360],[32387,0.390]],"s":"auto","i":0.700,"on":true},
             {"t":32762,"k":"tap","x":0.610,"s":"auto","i":0.210,"on":false},
             {"t":33012,"k":"tap","x":0.450,"s":"manual","on":true}
           ]
@@ -50,7 +50,7 @@ class ChartJsonTest {
                 TapNote(30512, 0.23, NoteSource.AUTO, 0.912, true),
                 TapNote(30512, 0.77, NoteSource.AUTO, 0.88, true),
                 HoldNote(31012, 0.5, 1000, NoteSource.AUTO, 0.64, true),
-                LineNote(32012, 0.3, listOf(LinePoint(32137, 0.34), LinePoint(32262, 0.38), LinePoint(32387, 0.42)), NoteSource.AUTO, 0.7, true),
+                LineNote(32012, 0.3, listOf(LinePoint(32137, 0.33), LinePoint(32262, 0.36), LinePoint(32387, 0.39)), NoteSource.AUTO, 0.7, true),
                 TapNote(32762, 0.61, NoteSource.AUTO, 0.21, false),
                 TapNote(33012, 0.45, NoteSource.MANUAL, null, true),
             ),
@@ -72,7 +72,7 @@ class ChartJsonTest {
         assertTrue(text.contains(""""sweep":{"periodMs":2000,"originMs":30512,"yTop":0.18,"yBot":0.82,"firstDir":"down"}"""))
         assertTrue(text.contains("""{"t":33012,"k":"tap","x":0.45,"s":"manual","on":true}"""))
         assertTrue(text.contains("""{"t":31012,"k":"hold","x":0.5,"d":1000,"s":"auto","i":0.64,"on":true}"""))
-        assertTrue(text.contains(""""p":[[32137,0.34],[32262,0.38],[32387,0.42]]"""))
+        assertTrue(text.contains(""""p":[[32137,0.33],[32262,0.36],[32387,0.39]]"""))
     }
 
     @Test
@@ -80,7 +80,7 @@ class ChartJsonTest {
         val chart = baseChart(
             notes = listOf(
                 TapNote(1000, 0.12345, NoteSource.AUTO, 0.98765),
-                LineNote(2000, 0.5, listOf(LinePoint(2100, 0.33333)), NoteSource.MANUAL),
+                LineNote(2000, 0.35, listOf(LinePoint(2100, 0.33333)), NoteSource.MANUAL),
             ),
         ).copy(
             timing = Timing(127.46, false, listOf(1000L), emptyList()),

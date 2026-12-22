@@ -10,6 +10,7 @@ import com.ruru.rubato.core.chart.TapNote
 import com.ruru.rubato.core.geometry.Geometry
 import com.ruru.rubato.core.geometry.TPre
 import com.ruru.rubato.core.geometry.directionAt
+import com.ruru.rubato.core.geometry.firstFlatSegment
 import com.ruru.rubato.core.geometry.yAt
 import kotlin.math.abs
 
@@ -17,6 +18,9 @@ import kotlin.math.abs
 enum class PlacementProblem {
     /** 要按的地方超出左右邊界（WD-07）。修改畫面直接收進邊界內，不擋 */
     OUT_OF_BOUNDS,
+
+    /** 畫線有一段太平，和水平線的夾角小於 [Geometry.LINE_MIN_ANGLE_DEG]：「線條要有斜度，不能是橫的」（F2） */
+    LINE_TOO_FLAT,
 
     /** 同一時間的點超過上限（自動 2、手動 10，D-61）：「同一時間最多 10 個點」 */
     TOO_MANY_SIMULTANEOUS,
@@ -42,6 +46,7 @@ data class PlacementCheck(val problem: PlacementProblem?, val blockers: List<Not
 
 /**
  * WD-07、WD-09 的硬條件（D-46）：自動產生、整首加減、手動加點共用。
+ * - 畫線不能是橫的：每一段和水平線的夾角 ≥ [Geometry.LINE_MIN_ANGLE_DEG]（F2，2026-12-22）。
  * - 邊緣：點擊、長按的頭、畫線的每個點都在 [Geometry.X_MIN]～[Geometry.X_MAX]；長條可以超出畫面。
  * - 遮擋：長條、畫線（含線寬）不能蓋住別的點要按的地方；兩個點在畫面上的時間有重疊才算（出現 → 判定完）。
  * - 點和點：圓心距離 ≥ (r₁ ＋ r₂) × (1 − ε)，可以疊一點。
@@ -66,6 +71,7 @@ class NotePlacement(
         maxSimultaneous: Int = ChartStats.MAX_SIMULTANEOUS_MANUAL,
     ): PlacementCheck {
         if (!inBounds(note)) return PlacementCheck(PlacementProblem.OUT_OF_BOUNDS)
+        if (isTooFlat(note)) return PlacementCheck(PlacementProblem.LINE_TOO_FLAT)
         simultaneousBlockers(note, others, maxSimultaneous)?.let {
             return PlacementCheck(PlacementProblem.TOO_MANY_SIMULTANEOUS, it)
         }
@@ -91,6 +97,9 @@ class NotePlacement(
         if (!inRange(note.x)) return false
         return note !is LineNote || note.points.all { inRange(it.x) }
     }
+
+    /** 畫線有一段和水平線的夾角小於 [Geometry.LINE_MIN_ANGLE_DEG]（只有畫線會是 true） */
+    fun isTooFlat(note: Note): Boolean = note is LineNote && note.firstFlatSegment(sweep) >= 0
 
     /** 加上 [note] 之後，受影響的每個按下時刻都不超過 [limit] 就回傳 null；超過時回傳那一刻的其他點 */
     fun simultaneousBlockers(note: Note, others: Collection<Note>, limit: Int): List<Note>? {

@@ -1,6 +1,7 @@
 package com.ruru.rubato.core.chart
 
 import com.ruru.rubato.core.geometry.Geometry
+import com.ruru.rubato.core.geometry.firstFlatSegment
 
 /** 讀進來時的檢查（data-model〈譜面 JSON〉「讀進來時要檢查」；存檔、匯入、還原共用） */
 object ChartValidator {
@@ -49,7 +50,7 @@ object ChartValidator {
 
         if (chart.notes.size > MAX_NOTES) add("too many notes: ${chart.notes.size} > $MAX_NOTES")
         chart.notes.forEachIndexed { i, note ->
-            noteProblems(note, chart.analyzed).forEach { add("notes[$i]: $it") }
+            noteProblems(note, chart.analyzed, chart.sweep).forEach { add("notes[$i]: $it") }
         }
     }
 
@@ -71,7 +72,7 @@ object ChartValidator {
         }
     }
 
-    private fun noteProblems(note: Note, analyzed: List<AnalyzedSpan>): List<String> = buildList {
+    private fun noteProblems(note: Note, analyzed: List<AnalyzedSpan>, sweep: Sweep): List<String> = buildList {
         if (note.t < 0) add("t must be >= 0")
         if (!(note.x in 0.0..1.0)) add("x must be 0..1")
         when (note) {
@@ -88,6 +89,10 @@ object ChartValidator {
                     previous = point.t
                 }
                 if (note.points.any { !(it.x in 0.0..1.0) }) add("line p x must be 0..1")
+                if (note.points.isNotEmpty() && note.points.all { it.x in 0.0..1.0 } && sweep.periodMs > 0 && sweep.yTop < sweep.yBot) {
+                    val flat = note.firstFlatSegment(sweep)
+                    if (flat >= 0) add("line segment $flat is flatter than ${Geometry.LINE_MIN_ANGLE_DEG} degrees")
+                }
             }
         }
         when (note.source) {

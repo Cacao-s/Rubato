@@ -83,4 +83,21 @@ class NotePlacementTest {
         assertFalse(placement.check(tap(1_500, 0.8), listOf(hold, tap(1_500, 0.5)), maxSimultaneous = 2).ok)
         assertTrue(placement.check(tap(1_500, 0.8), listOf(hold), maxSimultaneous = 2).ok)
     }
+
+    @Test
+    fun flatLinesAreRejectedWithTheirOwnProblem() {
+        // 200 ms ＝ 高度 0.064：x 差 0.4 約 5°，太平
+        val flat = LineNote(500, 0.2, listOf(LinePoint(700, 0.6)), NoteSource.MANUAL)
+        val check = placement.check(flat, emptyList())
+        assertEquals(PlacementProblem.LINE_TOO_FLAT, check.problem)
+        assertTrue(placement.isTooFlat(flat))
+        // 斜的、直的可以
+        assertTrue(placement.check(LineNote(500, 0.2, listOf(LinePoint(700, 0.25)), NoteSource.MANUAL), emptyList()).ok)
+        assertTrue(placement.check(LineNote(500, 0.2, listOf(LinePoint(700, 0.2)), NoteSource.MANUAL), emptyList()).ok)
+        // 點擊、長按沒有這條
+        assertFalse(placement.isTooFlat(tap(500, 0.5)))
+        // 超出邊緣比太平先回報
+        val outAndFlat = LineNote(500, 0.2, listOf(LinePoint(700, 0.99)), NoteSource.MANUAL)
+        assertEquals(PlacementProblem.OUT_OF_BOUNDS, placement.check(outAndFlat, emptyList()).problem)
+    }
 }
