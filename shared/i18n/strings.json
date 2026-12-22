@@ -204,7 +204,7 @@
     "s16_warning": { "zh-Hant": "版本不同時，節奏點會對不上拍子。", "en": "If the versions differ, the notes may not line up with the beat." },
     "s16_use_anyway": { "zh-Hant": "照樣使用", "en": "Use it anyway" },
     "s8_back": { "zh-Hant": "←", "en": "←" },
-    "s8_title_difficulty": { "zh-Hant": "%1$s   難度 %2$d（%3$s）", "en": "%1$s   Difficulty %2$d (%3$s)" },
+    "s8_difficulty": { "zh-Hant": "難度 %1$d（%2$s）", "en": "Difficulty %1$d (%2$s)" },
     "s8_undo": { "zh-Hant": "復原", "en": "Undo" },
     "s8_redo": { "zh-Hant": "重做", "en": "Redo" },
     "s8_range": { "zh-Hant": "範圍", "en": "Range" },

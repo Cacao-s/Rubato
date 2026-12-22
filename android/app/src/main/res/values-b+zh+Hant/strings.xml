@@ -298,6 +298,7 @@
     <string name="s8_back">"←"</string>
     <string name="s8_beat">"第 %1$d 拍"</string>
     <string name="s8_density">"整首"</string>
+    <string name="s8_difficulty">"難度 %1$d（%2$s）"</string>
     <string name="s8_hint_add_hold">"按住＝長按"</string>
     <string name="s8_hint_add_line">"按下就拖＝畫線"</string>
     <string name="s8_hint_add_tap">"點一下＝點擊"</string>
@@ -343,7 +344,6 @@
     <string name="s8_step_forward">"一格▶"</string>
     <string name="s8_sweep_down">"往下掃 ▼"</string>
     <string name="s8_sweep_up">"往上掃 ▲"</string>
-    <string name="s8_title_difficulty">"%1$s   難度 %2$d（%3$s）"</string>
     <string name="s8_trial">"▶ 試玩"</string>
     <string name="s8_undo">"復原"</string>
     <string name="settings_about">"關於與授權"</string>

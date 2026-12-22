@@ -298,6 +298,7 @@
     <string name="s8_back">"←"</string>
     <string name="s8_beat">"Beat %1$d"</string>
     <string name="s8_density">"Density"</string>
+    <string name="s8_difficulty">"Difficulty %1$d (%2$s)"</string>
     <string name="s8_hint_add_hold">"Press and hold = hold note"</string>
     <string name="s8_hint_add_line">"Press and drag = line"</string>
     <string name="s8_hint_add_tap">"Tap = tap note"</string>
@@ -343,7 +344,6 @@
     <string name="s8_step_forward">"Step ▶"</string>
     <string name="s8_sweep_down">"Sweeping down ▼"</string>
     <string name="s8_sweep_up">"Sweeping up ▲"</string>
-    <string name="s8_title_difficulty">"%1$s   Difficulty %2$d (%3$s)"</string>
     <string name="s8_trial">"▶ Try it"</string>
     <string name="s8_undo">"Undo"</string>
     <string name="settings_about">"About and licenses"</string>

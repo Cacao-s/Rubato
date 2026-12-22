@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.core.edit.RangePlan
@@ -96,7 +97,12 @@ private fun TopBar(c: EditorController) {
         TextButton(onClick = { c.requestExit() }) { Text(stringResource(R.string.s8_back)) }
         val delta = c.difficultyDelta
         val deltaText = if (delta >= 0) "+$delta" else "$delta"
-        Text(stringResource(R.string.s8_title_difficulty, c.displayTitle, c.state.difficulty, deltaText), maxLines = 1, modifier = Modifier.weight(1f))
+        // 歌名太長時加省略號，難度一定看得到
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(c.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.s8_difficulty, c.state.difficulty, deltaText), maxLines = 1)
+        }
         TextButton(onClick = { c.undo() }, enabled = c.canUndo) { Text(stringResource(R.string.s8_undo)) }
         TextButton(onClick = { c.redo() }, enabled = c.canRedo) { Text(stringResource(R.string.s8_redo)) }
         TextButton(onClick = { c.openRange() }) { Text(stringResource(R.string.s8_range)) }
