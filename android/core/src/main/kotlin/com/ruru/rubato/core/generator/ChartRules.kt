@@ -87,7 +87,7 @@ internal class SongGrid(val timing: Timing, private val gridSnapMs: Long) {
 /**
  * F2 的四條規則（D-44）：
  * - 有人聲的小節：主旋律的音 → 點擊；拉長或高音 → 長按；唱得快 → 畫線（連著唱）或密集點擊（分開唱）。
- * - 沒有人聲的小節：低頻、中頻起音落在正拍、半拍 → 點擊，小節頭一定有（WD-13）。
+ * - 沒有人聲的小節：低頻、中頻起音落在正拍、半拍 → 點擊，小節頭一定有（WD-13）；有旋律的話，持續夠久的音 → 長按、快速連續同方向的音 → 畫線。
  * - 其他起音（hi-hat、1/4 拍、不在格線上、有人聲段落裡的伴奏）進候選池（D-45）。
  * - 白噪音的假起音照相對強度先篩掉（D-40）。
  * 沒有 [AnalysisInput.pitchNotes] 時整段都照起音和節拍；沒有 [AnalysisInput.voiceSegments] 時改看主旋律有沒有。
@@ -114,7 +114,9 @@ internal class ChartRules(
         pitchToX = pitchMapping(melody)
         val vocal = sections(input, melody)
         val out = ArrayList<Candidate>()
-        vocalCandidates(melody.filter { it.start in spanStart..latest && vocal.isVocal(it.start) }, latest, out)
+        val inSpan = melody.filter { it.start in spanStart..latest }
+        vocalCandidates(inSpan.filter { vocal.isVocal(it.start) }, latest, out)
+        instrumentalCandidates(inSpan.filter { !vocal.isVocal(it.start) }, latest, out)
         onsetCandidates(onsets, vocal, spanStart, latest, out)
         score(out)
         return out
@@ -233,6 +235,61 @@ internal class ChartRules(
     }
 
     private fun fastLimit(t: Long): Double = max(config.fastIntervalBeats * grid.beatLength(t), config.fastIntervalMs.toDouble())
+
+    /**
+     * 沒有人聲但有旋律的段落（WD-13 修訂，使用者 2026-12-22）：旋律音也產生長按和畫線，點擊還是跟著鼓。
+     * - 長按：持續夠久的旋律音。
+     * - 畫線：快速、連續、音高一路往上或往下的一串音（≥ [GeneratorConfig.instrumentalMinLineNotes] 個），畫線不跨轉折點。
+     * 其他旋律音不產生點，節奏由 [onsetCandidates] 的鼓點負責。
+     */
+    private fun instrumentalCandidates(tones: List<Tone>, latest: Long, out: MutableList<Candidate>) {
+        if (tones.isEmpty()) return
+        val amplitudes = tones.map { it.amplitude.toDouble() }.sorted()
+        val rest = ArrayList<Tone>()
+        for (tone in tones) {
+            val duration = min(tone.end, latest) - tone.start
+            val beat = grid.beatLength(tone.start)
+            if (duration >= max(config.instrumentalHoldMinBeats * beat, config.instrumentalHoldMinMs.toDouble())) {
+                out += Candidate(tone.start, NoteKind.HOLD, Role.MELODY, rank(amplitudes, tone.amplitude.toDouble()), true, durationMs = duration, midis = listOf(tone.midi))
+            } else {
+                rest += tone
+            }
+        }
+        var i = 0
+        while (i < rest.size) {
+            var j = i + 1
+            var direction = 0
+            while (j < rest.size) {
+                val previous = rest[j - 1]
+                val next = rest[j]
+                val step = next.midi - previous.midi
+                val interval = max(config.instrumentalRunIntervalBeats * grid.beatLength(previous.start), config.instrumentalRunIntervalMs.toDouble())
+                val fits = next.start - previous.start <= interval &&
+                    next.start - previous.end <= config.instrumentalLegatoGapMs &&
+                    step != 0 && abs(step) <= config.instrumentalMaxStep &&
+                    (direction == 0 || (step > 0) == (direction > 0))
+                if (!fits) break
+                direction = step
+                j++
+            }
+            val run = rest.subList(i, j)
+            if (run.size >= config.instrumentalMinLineNotes) {
+                for (sub in run.groupBy { sweep.passIndex(it.start.toDouble()) }.values) {
+                    if (sub.size < config.instrumentalMinLineNotes) continue
+                    out += Candidate(
+                        t = sub.first().start,
+                        kind = NoteKind.LINE,
+                        role = Role.MELODY,
+                        strength = rank(amplitudes, sub.first().amplitude.toDouble()),
+                        enabledByRule = true,
+                        pointTimes = sub.drop(1).map { it.start },
+                        midis = sub.map { it.midi },
+                    )
+                }
+            }
+            i = j
+        }
+    }
 
     /** 一般的音 → 點擊；拉長的音、高音 → 長按（D-44 門檻初值） */
     private fun single(tone: Tone, midis: List<Int>, amplitudes: List<Double>, latest: Long): Candidate {

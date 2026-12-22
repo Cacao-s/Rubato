@@ -43,6 +43,24 @@ data class GeneratorConfig(
     val legatoGapMs: Long = 40,
     val legatoMaxStep: Int = 5,
     val minLineNotes: Int = 3,
+    /**
+     * 沒有人聲但有旋律的段落（WD-13 修訂，使用者 2026-12-22）：旋律音也產生長按和畫線，點擊仍跟著鼓。
+     * 依據：示範歌曲（160 BPM、90 秒、整首無人聲、Basic Pitch 1,141 個音），每個值只動一個、其他固定；括號是長按／畫線個數，點擊固定 371。
+     * - 長按長度 ≥ max([instrumentalHoldMinBeats] 拍, [instrumentalHoldMinMs] ms）：
+     *   1 拍／400 ms 只有 5 個；1 拍／300 ms 14；0.75 拍／300 ms 24（選這個，約每 4 秒 1 個）；0.75 拍／250 ms 35；0.5 拍／250 ms 52（太密，難度 47）。
+     * - 畫線開頭間隔 ≤ max([instrumentalRunIntervalBeats] 拍, [instrumentalRunIntervalMs] ms）：0.25 拍 0 條；0.5 拍 6；0.75 拍 10（選這個）；1 拍 11，再大就是慢旋律也變線。
+     * - 畫線音數 [instrumentalMinLineNotes]：3 個 10 條；4 個 4 條；5 個 0 條。選 3，和人聲的畫線一樣。
+     * - 前後音間隙 [instrumentalLegatoGapMs]：30、60、100、150 ms 結果完全一樣，取 60 ms；每步音高 [instrumentalMaxStep]：2 個半音 6 條起，5、7 一樣，取 5（和人聲一致）。
+     * - 結果（無人聲示範歌曲）：點擊 371、長按 24、畫線 10，難度 27 → 41。
+     * 試玩原型再調。
+     */
+    val instrumentalHoldMinBeats: Double = 0.75,
+    val instrumentalHoldMinMs: Long = 300,
+    val instrumentalRunIntervalBeats: Double = 0.75,
+    val instrumentalRunIntervalMs: Long = 150,
+    val instrumentalLegatoGapMs: Long = 60,
+    val instrumentalMaxStep: Int = 5,
+    val instrumentalMinLineNotes: Int = 3,
     /** 密集點擊每秒最多 8 個（兩手輪流） */
     val maxTapsPerSecond: Double = 8.0,
     /** 最後一個點（長按的尾巴）距離結束時間至少 0.5 拍 */
@@ -73,7 +91,7 @@ data class GeneratorConfig(
 ) {
     companion object {
         /** 門檻設定的版本，寫進 `analyzed[].cfg` */
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }
 
