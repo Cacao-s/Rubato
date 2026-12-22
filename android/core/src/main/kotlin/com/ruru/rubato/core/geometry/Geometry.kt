@@ -20,9 +20,16 @@ object Geometry {
     /** 點擊半徑 r（高度單位） */
     const val NOTE_RADIUS = 0.06
 
-    /** 判定線來回的範圍：資訊帶往內縮一個 r（新譜面的預設 `yTop`、`yBot`） */
-    const val Y_TOP = 0.18
-    const val Y_BOT = 0.82
+    /**
+     * 判定線離上下邊緣多遠（高度的比例）：節奏點不能碰到系統手勢區（使用者 2026-12-22）。
+     * 手勢區在 Pixel 4 橫拿時是高度的 8.1%（32 dp），矮一點的手機（360 dp）是 8.9%；點的半徑 6%，中心要離邊 14.9% 以上。
+     * 使用者還在 12%、15% 之間定，改這一個值就好。
+     */
+    const val SWEEP_EDGE = 0.15
+
+    /** 判定線來回的範圍（新譜面的預設 `yTop`、`yBot`）；已經建好的譜面用自己存的，不跟著改 */
+    const val Y_TOP = SWEEP_EDGE
+    const val Y_BOT = 1.0 - SWEEP_EDGE
 
     /** 左右範圍：r ÷ 16/9 ＋ 0.02 的安全邊距 */
     const val EDGE_MARGIN = 0.02

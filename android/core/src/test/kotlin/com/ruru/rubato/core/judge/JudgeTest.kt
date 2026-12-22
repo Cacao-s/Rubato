@@ -21,8 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JudgeTest {
-    /** 一趟 2 秒、起點 0、第一趟往下：0～2000 ms 從 y 0.18 走到 0.82，之後往上 */
-    private val sweep = Sweep(2000, 0, 0.18, 0.82, SweepDirection.DOWN)
+    /** 一趟 2 秒、起點 0、第一趟往下：0～2000 ms 從 Y_TOP 走到 Y_BOT，之後往上 */
+    private val sweep = Sweep(2000, 0, Geometry.Y_TOP, Geometry.Y_BOT, SweepDirection.DOWN)
 
     private fun tap(t: Long, x: Double) = TapNote(t, x, NoteSource.MANUAL)
     private fun hold(t: Long, x: Double, d: Long) = HoldNote(t, x, d, NoteSource.MANUAL)
@@ -255,7 +255,7 @@ class JudgeTest {
 
     // ---- 畫線在轉折點分成兩條 ----
 
-    /** 第一條往下走到轉折點（2000 ms，y 0.82） */
+    /** 第一條往下走到轉折點（2000 ms，y Y_BOT） */
     private val beforeTurn = line(1000, 0.30, 1500L to 0.40, 2000L to 0.50)
 
     private fun afterTurn(head: Long) = line(head, 0.50, 2500L to 0.60, 3000L to 0.70)

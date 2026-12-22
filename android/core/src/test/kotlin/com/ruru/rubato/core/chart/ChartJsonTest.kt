@@ -1,5 +1,6 @@
 package com.ruru.rubato.core.chart
 
+import com.ruru.rubato.core.geometry.Geometry
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
@@ -11,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChartJsonTest {
-    /** data-model〈譜面 JSON〉的範例 */
+    /** data-model〈譜面 JSON〉的範例；判定線範圍 0.18～0.82 是改成離邊 15% 之前建的關卡，讀進來照用自己存的 */
     private val example = """
         {
           "v": 1,
@@ -251,7 +252,7 @@ class ChartJsonTest {
     private fun baseChart(notes: List<Note>) = Chart(
         geometryVersion = 1,
         timing = Timing(120.0, false, listOf(0L, 500, 1000), listOf(0)),
-        sweep = Sweep(2000, 0, 0.18, 0.82, SweepDirection.DOWN),
+        sweep = Sweep(2000, 0, Geometry.Y_TOP, Geometry.Y_BOT, SweepDirection.DOWN),
         density = Density(1.0, notes.size),
         analyzed = listOf(AnalyzedSpan(0, 10_000, "1.0.0", 1)),
         notes = notes,

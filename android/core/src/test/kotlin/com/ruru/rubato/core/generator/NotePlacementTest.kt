@@ -15,8 +15,8 @@ import org.junit.Test
 
 /** WD-07、WD-09 的硬條件：邊緣、遮擋、點擊可以疊一點、同時數 */
 class NotePlacementTest {
-    /** 起點 0 往下掃，一趟 2 秒：t 的高度 ＝ 0.18 ＋ 0.32 × t ÷ 1000（第一趟） */
-    private val sweep = Sweep(periodMs = 2_000, originMs = 0, yTop = 0.18, yBot = 0.82, firstDir = SweepDirection.DOWN)
+    /** 起點 0 往下掃，一趟 2 秒：t 的高度 ＝ Y_TOP ＋ (Y_BOT − Y_TOP) × t ÷ 2000（第一趟；離邊 15% 時每 200 ms 走 0.07） */
+    private val sweep = Sweep(periodMs = 2_000, originMs = 0, yTop = Geometry.Y_TOP, yBot = Geometry.Y_BOT, firstDir = SweepDirection.DOWN)
     private val placement = NotePlacement(sweep)
 
     private fun tap(t: Long, x: Double) = TapNote(t, x, NoteSource.MANUAL)
@@ -46,7 +46,7 @@ class NotePlacementTest {
 
     @Test
     fun holdBarsMustNotCoverNotesToPress() {
-        // 0 ms 的長按往下 1 秒：長條從 0.18 到 0.50
+        // 0 ms 的長按往下 1 秒（半趟）：長條從上緣到 0.50
         val hold = HoldNote(0, 0.5, 1_000, NoteSource.MANUAL)
         val onBar = tap(500, 0.5)
         val covered = placement.check(onBar, listOf(hold))
@@ -86,7 +86,7 @@ class NotePlacementTest {
 
     @Test
     fun flatLinesAreRejectedWithTheirOwnProblem() {
-        // 200 ms ＝ 高度 0.064：x 差 0.4 約 5°，太平
+        // 200 ms ＝ 高度 0.07：x 差 0.4 約 6°，太平
         val flat = LineNote(500, 0.2, listOf(LinePoint(700, 0.6)), NoteSource.MANUAL)
         val check = placement.check(flat, emptyList())
         assertEquals(PlacementProblem.LINE_TOO_FLAT, check.problem)

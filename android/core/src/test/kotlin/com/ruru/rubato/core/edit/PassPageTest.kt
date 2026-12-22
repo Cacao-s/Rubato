@@ -2,12 +2,13 @@ package com.ruru.rubato.core.edit
 
 import com.ruru.rubato.core.chart.Sweep
 import com.ruru.rubato.core.chart.SweepDirection
+import com.ruru.rubato.core.geometry.Geometry
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PassPageTest {
     /** 第 0 趟 100～1600，第 1 趟 1600～3100，第 -1 趟 -1400～100 */
-    private val sweep = Sweep(1_500, 100, 0.18, 0.82, SweepDirection.DOWN)
+    private val sweep = Sweep(1_500, 100, Geometry.Y_TOP, Geometry.Y_BOT, SweepDirection.DOWN)
 
     @Test
     fun `a pass that only touches the range start is skipped`() {

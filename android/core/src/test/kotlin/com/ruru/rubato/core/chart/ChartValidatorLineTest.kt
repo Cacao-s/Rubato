@@ -1,5 +1,6 @@
 package com.ruru.rubato.core.chart
 
+import com.ruru.rubato.core.geometry.Geometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,7 +10,7 @@ class ChartValidatorLineTest {
     private fun chart(vararg notes: Note) = Chart(
         geometryVersion = 1,
         timing = Timing(120.0, false, listOf(0, 500, 1_000, 1_500, 2_000, 2_500, 3_000), listOf(0, 4)),
-        sweep = Sweep(2_000, 0, 0.18, 0.82, SweepDirection.DOWN),
+        sweep = Sweep(2_000, 0, Geometry.Y_TOP, Geometry.Y_BOT, SweepDirection.DOWN),
         density = Density(1.0, 1),
         analyzed = listOf(AnalyzedSpan(0, 10_000, "t", 1)),
         notes = notes.toList(),

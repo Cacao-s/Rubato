@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JudgeLineTest {
-    /** data-model〈推算〉的判定線算例 */
+    /** data-model〈推算〉的判定線算例；範圍 0.18～0.82 是譜面自己存的（改成離邊 15% 之前的關卡），照用 */
     private val example = Sweep(periodMs = 2000, originMs = 30512, yTop = 0.18, yBot = 0.82, firstDir = SweepDirection.DOWN)
 
     @Test
@@ -95,8 +95,9 @@ class JudgeLineTest {
     fun sharedGeometryConstants() {
         assertEquals(Geometry.X_MIN, Geometry.NOTE_RADIUS / Geometry.ASPECT + Geometry.EDGE_MARGIN, 0.0005)
         assertEquals(1.0 - Geometry.X_MIN, Geometry.X_MAX, EPS)
-        assertEquals(Geometry.TOP_BAND + Geometry.NOTE_RADIUS, Geometry.Y_TOP, EPS)
-        assertEquals(Geometry.BOTTOM_BAND - Geometry.NOTE_RADIUS, Geometry.Y_BOT, EPS)
+        // 判定線範圍上下對稱，離邊多少只看 SWEEP_EDGE 一個值
+        assertEquals(Geometry.SWEEP_EDGE, Geometry.Y_TOP, EPS)
+        assertEquals(1.0 - Geometry.SWEEP_EDGE, Geometry.Y_BOT, EPS)
         assertEquals(0.078, Geometry.HIT_RADIUS, EPS)
         assertEquals(TPre.ONE_PASS, Geometry.DEFAULT_T_PRE)
         // x 的差要乘 16/9 才是高度單位
