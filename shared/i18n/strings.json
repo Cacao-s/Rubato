@@ -199,6 +199,7 @@
     "s16_old": { "zh-Hant": "關卡記的：%1$s　%2$s", "en": "Saved with the level: %1$s  %2$s" },
     "s16_new": { "zh-Hant": "你選的：%1$s　%2$s", "en": "You picked: %1$s  %2$s" },
     "s16_warning": { "zh-Hant": "版本不同時，節奏點會對不上拍子。", "en": "If the versions differ, the notes may not line up with the beat." },
+    "s16_current": { "zh-Hant": "現在讀到的：%1$s　%2$s", "en": "Found now: %1$s  %2$s" },
     "s16_use_anyway": { "zh-Hant": "照樣使用", "en": "Use it anyway" },
     "s8_back": { "zh-Hant": "←", "en": "←" },
     "s8_title_difficulty": { "zh-Hant": "%1$s   難度 %2$d（%3$s）", "en": "%1$s   Difficulty %2$d (%3$s)" },

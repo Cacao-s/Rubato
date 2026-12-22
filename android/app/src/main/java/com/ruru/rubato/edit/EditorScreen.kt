@@ -408,7 +408,7 @@ private fun SongMismatchDialog(prompt: SongMismatchPrompt, c: EditorController, 
         text = {
             Column {
                 Text(stringResource(R.string.s16_old, prompt.recordedTitle ?: none, minuteSecond(prompt.recordedDurationMs)))
-                Text(stringResource(R.string.s16_new, prompt.foundTitle ?: none, minuteSecond(prompt.foundDurationMs)))
+                Text(stringResource(R.string.s16_current, prompt.foundTitle ?: none, minuteSecond(prompt.foundDurationMs)))
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.s16_warning))
             }

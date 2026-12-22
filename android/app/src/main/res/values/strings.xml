@@ -131,6 +131,7 @@
     <string name="s14_touch_unknown">This level has up to %1$d simultaneous notes, and we don\'t know yet how many fingers this phone detects (the system guarantees %2$d).</string>
     <string name="s14_uncalibrated">\"%1$s\" hasn\'t been calibrated yet. Using the default for this kind of device.</string>
     <string name="s16_new">You picked: %1$s  %2$s</string>
+    <string name="s16_current">Found now: %1$s  %2$s</string>
     <string name="s16_no_title">－</string>
     <string name="s16_old">Saved with the level: %1$s  %2$s</string>
     <string name="s16_title_length">The length is different</string>

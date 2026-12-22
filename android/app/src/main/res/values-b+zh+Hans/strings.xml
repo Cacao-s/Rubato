@@ -132,6 +132,7 @@
     <string name="s14_touch_unknown">這個關卡最多同時 %1$d 個點，還不知道這台手機能偵測幾根手指（系統保證 %2$d 根）。</string>
     <string name="s14_uncalibrated">「%1$s」還沒校正過，先用這類裝置的預設值</string>
     <string name="s16_new">你選的：%1$s　%2$s</string>
+    <string name="s16_current">現在讀到的：%1$s　%2$s</string>
     <string name="s16_no_title">－</string>
     <string name="s16_old">關卡記的：%1$s　%2$s</string>
     <string name="s16_title_length">長度不一樣</string>
