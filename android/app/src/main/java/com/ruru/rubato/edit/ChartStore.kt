@@ -9,7 +9,8 @@ import com.ruru.rubato.core.chart.NoteCounts
  */
 data class StoredGame(
     val gameId: String,
-    val title: String,
+    /** `song_title`，沒有就用 `song_file_name`（不含副檔名），都沒有是 null */
+    val title: String?,
     val artist: String?,
     /** `song_uri`；找不到音樂（匯入時沒選歌）是 null */
     val songUri: String?,

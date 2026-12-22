@@ -36,7 +36,8 @@ import kotlinx.coroutines.withContext
 /** S2 選到的歌（[source] 也可以是 App 內建的示範歌曲，F7） */
 data class SongInfo(
     val source: AudioSource,
-    val title: String,
+    /** 歌名：MP3 標籤，沒有就用檔名（不含副檔名），都沒有是 null，畫面顯示時再換成翻譯過的 `common_untitled`（data-model `game`） */
+    val title: String?,
     val artist: String?,
     val durationMs: Long,
     /** 沒有路徑的檔名（`song_file_name`，歌名讀不到時顯示） */
@@ -87,7 +88,7 @@ object SongInfoLoader {
         if (duration == null || duration <= 0) throw SongUnavailableException("no duration: $uri")
         return SongInfo(
             source = AudioSource.ContentUri(uri),
-            title = title?.takeIf { it.isNotBlank() } ?: name?.substringBeforeLast('.') ?: "（沒有歌名）",
+            title = title?.takeIf { it.isNotBlank() } ?: name?.substringBeforeLast('.'),
             artist = artist?.takeIf { it.isNotBlank() },
             durationMs = duration,
             fileName = name,
@@ -160,7 +161,7 @@ class GenerationPipeline(private val context: Context) {
         )
         val decodeMs = (System.nanoTime() - t0) / 1_000_000
         Measurements.record(
-            Measurements.Decode(song.title, decodeMs, pcm.frameCount.toDouble() / pcm.sampleRate, pcm.sampleRate, pcm.decoderName),
+            Measurements.Decode(song.title.orEmpty(), decodeMs, pcm.frameCount.toDouble() / pcm.sampleRate, pcm.sampleRate, pcm.decoderName),
         )
         coroutineContext.ensureActive()
 
@@ -232,7 +233,7 @@ class GenerationPipeline(private val context: Context) {
         )
         onProgress(GenerationStage.NOTES, 1f)
         Generated(
-            song = PlayableSong(song.title, song.artist, pcm, chart, startMs, endMs, generated.difficulty),
+            song = PlayableSong(song.title ?: context.getString(R.string.common_untitled), song.artist, pcm, chart, startMs, endMs, generated.difficulty),
             counts = ChartStats.counts(playable),
             decodeMs = decodeMs,
             analysisMs = analysis.totalMs,

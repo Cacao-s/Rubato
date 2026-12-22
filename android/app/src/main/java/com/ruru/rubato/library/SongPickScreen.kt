@@ -132,7 +132,7 @@ fun SongPickScreen(vm: AppViewModel) {
 
 @Composable
 private fun labelTitle(label: com.ruru.rubato.db.SongLabel): String =
-    label.title ?: label.fileName?.substringBeforeLast('.') ?: stringResource(R.string.s2_unknown_title)
+    label.title ?: label.fileName?.substringBeforeLast('.') ?: stringResource(R.string.common_untitled)
 
 @Composable
 private fun Explain(text: String, primary: Pair<String, () -> Unit>, secondary: Pair<String, () -> Unit>) {

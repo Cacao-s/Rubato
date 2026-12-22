@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.library.CoverImage
+import com.ruru.rubato.library.displayTitle
 import com.ruru.rubato.library.rankText
 import com.ruru.rubato.library.scoreText
 import androidx.compose.ui.res.stringResource
@@ -49,7 +50,7 @@ fun PrepareScreen(vm: AppViewModel) {
             CoverImage(game.song?.uri, 80.dp)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(game.title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                Text(game.displayTitle(), style = MaterialTheme.typography.titleLarge, maxLines = 1)
                 Text(
                     listOfNotNull(game.artist, "${clock(game.rangeStartMs)}–${clock(game.rangeEndMs)}").joinToString(" · "),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

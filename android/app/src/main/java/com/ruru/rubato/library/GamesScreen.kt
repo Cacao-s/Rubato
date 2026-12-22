@@ -202,7 +202,7 @@ private fun GameRow(item: GameListItem, missing: Boolean, selected: Boolean, all
         CoverImage(item.song?.uri, 48.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.displayTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(item.artist, note).joinToString(" · ").ifEmpty { " " },
                 maxLines = 1,
@@ -226,7 +226,7 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
                 CoverImage(item.song?.uri, 96.dp)
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text(item.title, style = MaterialTheme.typography.titleLarge)
+                    Text(item.displayTitle(), style = MaterialTheme.typography.titleLarge)
                     item.artist?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Text(
                         stringResource(R.string.s1_range, clock(item.rangeStartMs), clock(item.rangeEndMs), clock(item.rangeEndMs - item.rangeStartMs)),
@@ -265,7 +265,7 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.s1_delete_title, item.title)) },
+            title = { Text(stringResource(R.string.s1_delete_title, item.displayTitle())) },
             text = { Text(stringResource(R.string.s1_delete_body)) },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; vm.deleteGame(item.id) }) { Text(stringResource(R.string.s1_delete)) }
@@ -274,3 +274,7 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
         )
     }
 }
+
+/** 清單、對話框顯示的歌名：沒有歌名也沒有檔名時用翻譯過的字串（data-model `game`） */
+@Composable
+fun GameListItem.displayTitle(): String = title ?: stringResource(R.string.common_untitled)

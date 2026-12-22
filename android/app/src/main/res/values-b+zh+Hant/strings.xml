@@ -40,6 +40,7 @@
     <string name="common_retry">重試</string>
     <string name="common_start">開始</string>
     <string name="common_try_again">再試一次</string>
+    <string name="common_untitled">（沒有歌名）</string>
     <string name="how_to_confirm">知道了</string>
     <string name="how_to_confirm_start">知道了，開始</string>
     <string name="how_to_hold_body">線碰到頭時按下，按住到長條被吃完</string>
@@ -130,8 +131,8 @@
     <string name="s14_touch_test">去測試</string>
     <string name="s14_touch_unknown">這個關卡最多同時 %1$d 個點，還不知道這台手機能偵測幾根手指（系統保證 %2$d 根）。</string>
     <string name="s14_uncalibrated">「%1$s」還沒校正過，先用這類裝置的預設值</string>
-    <string name="s16_new">你選的：%1$s　%2$s</string>
     <string name="s16_current">現在讀到的：%1$s　%2$s</string>
+    <string name="s16_new">你選的：%1$s　%2$s</string>
     <string name="s16_no_title">－</string>
     <string name="s16_old">關卡記的：%1$s　%2$s</string>
     <string name="s16_title_length">長度不一樣</string>
@@ -187,7 +188,6 @@
     <string name="s2_title_import">幫匯入的「%1$s」找歌（原曲 %2$s）</string>
     <string name="s2_title_new">選歌</string>
     <string name="s2_title_reassign">幫「%1$s」重新指定歌</string>
-    <string name="s2_unknown_title">（沒有歌名）</string>
     <string name="s30_auto_count">自動產生的點  %1$d → %2$d      你加的點  %3$d 個（不受影響）</string>
     <string name="s30_difficulty">難度  %1$d → %2$d</string>
     <string name="s30_done">完成</string>

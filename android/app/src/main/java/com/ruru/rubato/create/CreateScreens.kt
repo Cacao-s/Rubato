@@ -60,7 +60,7 @@ fun RangeScreen(vm: AppViewModel) {
     ) {
         PageHeader(stringResource(R.string.s3_title)) { vm.go(Screen.GAMES) }
         Text(
-            listOfNotNull(song.title, song.artist, stringResource(R.string.s3_full_length, clock(duration))).joinToString(" · "),
+            listOfNotNull(song.title ?: stringResource(R.string.common_untitled), song.artist, stringResource(R.string.s3_full_length, clock(duration))).joinToString(" · "),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
@@ -108,7 +108,7 @@ fun GenerateScreen(vm: AppViewModel) {
             val stage = (state as? GenerationUi.Running)?.stage ?: GenerationStage.DECODE
             val progress = (state as? GenerationUi.Running)?.progress ?: 0f
             Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
-                Text(stringResource(R.string.s4_title, song.title, range), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.s4_title, song.title ?: stringResource(R.string.common_untitled), range), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(16.dp))
                 for (s in GenerationStage.entries) {
                     val mark = when {
@@ -132,7 +132,7 @@ fun GenerateScreen(vm: AppViewModel) {
             val generated = state.generated
             val counts = generated.counts
             Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
-                Text(stringResource(R.string.s4_done_title, song.title), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.s4_done_title, song.title ?: stringResource(R.string.common_untitled)), style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(R.string.common_difficulty, generated.song.difficulty), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.s4_done_counts, counts.tap + counts.hold + counts.line, counts.tap, counts.hold, counts.line))

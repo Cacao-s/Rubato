@@ -44,7 +44,7 @@ data class GameListItem(
     val label: SongLabel = SongLabel(song?.title, song?.artist, song?.fileName, song?.durationMs ?: rangeEndMs),
 ) {
     /** 歌名讀不到時用檔名（M-03） */
-    val title: String get() = label.title ?: label.fileName?.substringBeforeLast('.') ?: "（沒有歌名）"
+    val title: String? get() = label.title ?: label.fileName?.substringBeforeLast('.')
     val artist: String? get() = label.artist
 
     /** 有最佳紀錄、而且關卡在那之後改過（F4、M-09） */
@@ -76,6 +76,6 @@ enum class ListSort(val code: String) {
 fun List<GameListItem>.sortedBy(sort: ListSort): List<GameListItem> = when (sort) {
     ListSort.PLAYED -> sortedByDescending { it.playedAt }
     ListSort.CREATED -> sortedByDescending { it.createdAt }
-    ListSort.TITLE -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+    ListSort.TITLE -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title.orEmpty() })
     ListSort.DIFFICULTY -> sortedByDescending { it.difficulty }
 }

@@ -106,7 +106,7 @@ class EditorController(
     private val onLeave: () -> Unit,
 ) {
     val gameId: String = game.gameId
-    val title: String = game.title
+    val title: String = game.title ?: context.getString(R.string.common_untitled)
     val artist: String? = game.artist
     val displayTitle: String get() = if (artist.isNullOrBlank()) title else "$title - $artist"
     private var songSource: AudioSource? = game.songUri?.let(SongSources::decode)

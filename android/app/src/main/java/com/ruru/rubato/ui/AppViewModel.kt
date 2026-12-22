@@ -746,7 +746,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun startPrepared(state: PrepareState) {
         val chart = state.chart ?: return
         val game = state.game
-        val song = PlayableSong(game.title, game.artist, state.pcm, chart, game.rangeStartMs, game.rangeEndMs, game.difficulty)
+        val song = PlayableSong(game.title ?: getApplication<Application>().getString(R.string.common_untitled), game.artist, state.pcm, chart, game.rangeStartMs, game.rangeEndMs, game.difficulty)
         viewModelScope.launch(Dispatchers.IO) { games.markPlayed(game.id, System.currentTimeMillis()) }
         beginPlay(song, game.id, game.song?.uri, state.hasMusic)
     }

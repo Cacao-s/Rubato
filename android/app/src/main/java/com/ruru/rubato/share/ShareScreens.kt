@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
+import com.ruru.rubato.library.displayTitle
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.db.GameDerived
 import com.ruru.rubato.library.SongMatch
@@ -44,7 +45,7 @@ fun ShareDialog(vm: AppViewModel) {
     }
     AlertDialog(
         onDismissRequest = vm::closeShare,
-        title = { Text(stringResource(R.string.s12_share_title, game.title)) },
+        title = { Text(stringResource(R.string.s12_share_title, game.displayTitle())) },
         text = { Text(stringResource(R.string.s12_share_body)) },
         confirmButton = {
             TextButton(

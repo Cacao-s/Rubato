@@ -13,7 +13,7 @@ class DbChartStore(private val db: RubatoDatabase, private val games: GameReposi
     override fun load(gameId: String): StoredGame? = db.gameQueries.gameById(gameId).executeAsOneOrNull()?.let {
         StoredGame(
             gameId = it.id,
-            title = it.song_title ?: it.song_file_name ?: "（沒有歌名）",
+            title = it.song_title ?: it.song_file_name?.substringBeforeLast('.'),
             artist = it.song_artist,
             songUri = it.song_uri,
             songDurationMs = if (it.song_uri == null) null else it.song_duration_ms,
