@@ -104,6 +104,21 @@ fun CoverImage(songUri: String?, size: Dp, modifier: Modifier = Modifier) {
 fun GamesScreen(vm: AppViewModel) {
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.onLevelFilePicked(uri) }
     val pickSong = { vm.openSongPicker(PickMode.NewGame) }
+    Box(Modifier.fillMaxSize()) {
+        GamesContent(vm, pickSong) { importPicker.launch(arrayOf("*/*")) }
+        // 浮在左邊清單的下方：不佔版面，也不蓋住右邊詳細區和底部的動作按鈕
+        vm.message?.let {
+            ResultNotice(
+                it,
+                onDismiss = vm::dismissMessage,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.5f).padding(start = 24.dp, end = 12.dp, bottom = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GamesContent(vm: AppViewModel, pickSong: () -> Unit, importLevel: () -> Unit) {
     val selected = vm.list.firstOrNull { it.id == vm.selectedId }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -114,12 +129,11 @@ fun GamesScreen(vm: AppViewModel) {
             if (vm.loadingSong) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp), strokeWidth = 2.dp)
             OutlinedButton(onClick = pickSong, enabled = !vm.loadingSong) { Text(stringResource(R.string.s1_add)) }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { importPicker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.s12_import)) }
+            OutlinedButton(onClick = importLevel) { Text(stringResource(R.string.s12_import)) }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(stringResource(R.string.settings_title)) }
             DebugMenu(vm)
         }
-        vm.message?.let { Text(it.text(), color = Color(AppTheme.GOOD), modifier = Modifier.padding(vertical = 4.dp)) }
         if (vm.nearPermissionLimit) {
             Text(stringResource(R.string.s1_near_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -221,6 +221,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { loadList() }
     }
 
+    /** S1 的結果提示時間到或被點掉；已經換成別的提示就不動 */
+    fun dismissMessage(shown: UiText) {
+        if (message === shown) message = null
+    }
+
     private suspend fun loadList() {
         try {
             val (items, missing) = withContext(Dispatchers.IO) {
