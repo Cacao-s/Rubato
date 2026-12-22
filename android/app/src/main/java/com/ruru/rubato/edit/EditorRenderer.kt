@@ -91,7 +91,8 @@ class EditorRenderer(private val resources: Resources) {
     }
 
     /**
-     * 放點的範圍：判定線範圍外調深、不畫上下邊界線（和 S5 一樣，使用者 2026-12-22）；左右邊界畫虛線。
+     * 放點的範圍：判定線範圍外調深、不畫上下邊界線（和 S5 一樣，使用者 2026-12-22）；左右邊界畫虛線；
+     * 左上角淡淡畫出暫停鍵，那一塊放的點會被推開（[com.ruru.rubato.core.generator.NotePlacement.clearOfPause]）。
      */
     private fun drawSafeArea(canvas: Canvas, layout: PlayLayout, sweep: Sweep) {
         val w = layout.surfaceWidth.toFloat()
@@ -105,6 +106,20 @@ class EditorRenderer(private val resources: Resources) {
         stroke.pathEffect = DashPathEffect(floatArrayOf(layout.size(0.02), layout.size(0.015)), 0f)
         for (x in doubleArrayOf(Geometry.X_MIN, Geometry.X_MAX)) canvas.drawLine(layout.screenX(x), t, layout.screenX(x), b, stroke)
         stroke.pathEffect = null
+        drawPauseMark(canvas, layout)
+    }
+
+    /** S5 暫停鍵的記號，畫在暫停鍵範圍的中間；兩條的大小是 S5 的 5 dp × 18 dp 在 Pixel 4（遊玩區高 393 dp）上的比例。只是提示，按了沒作用 */
+    private fun drawPauseMark(canvas: Canvas, layout: PlayLayout) {
+        val cx = layout.screenX(Geometry.PAUSE_RIGHT / 2)
+        val cy = layout.screenY(Geometry.PAUSE_BOTTOM / 2)
+        val barW = layout.size(0.013)
+        val barH = layout.size(0.046)
+        fill.color = withAlpha(theme.SUBTLE, 0.45f)
+        for (s in floatArrayOf(-1f, 1f)) {
+            val x = cx + s * barW
+            canvas.drawRoundRect(x - barW / 2, cy - barH / 2, x + barW / 2, cy + barH / 2, barW / 3, barW / 3, fill)
+        }
     }
 
     /** 拍子格線：小節頭最粗、每拍中等、細分（目前的吸附單位）用虛線，右邊標第幾拍 */
@@ -312,7 +327,7 @@ class EditorRenderer(private val resources: Resources) {
         text.color = theme.HUD
         canvas.drawText(
             resources.getString(R.string.s8_pass_header, index, clock(from), clock(to), dir),
-            layout.screenX(0.02),
+            layout.screenX(Geometry.PAUSE_RIGHT + 0.01),
             layout.screenY(0.08),
             text,
         )

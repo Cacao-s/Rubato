@@ -44,6 +44,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.ruru.rubato.R
+import com.ruru.rubato.core.geometry.Geometry
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -82,9 +83,15 @@ fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
         val playHeight = if (wide) maxHeight else maxWidth / aspect
         val left = (maxWidth - playWidth) / 2
         val top = (maxHeight - playHeight) / 2
+        // 暫停鍵整個落在不放節奏點的範圍裡（Geometry.PAUSE_RIGHT、PAUSE_BOTTOM）；遊玩區比 360 dp 矮時才會縮小
+        val pauseSize = minOf(
+            PAUSE_DP,
+            playWidth * Geometry.PAUSE_RIGHT.toFloat() - PAUSE_LEFT_DP,
+            playHeight * Geometry.PAUSE_BOTTOM.toFloat() - PAUSE_TOP_DP,
+        )
 
         when (val phase = controller.phase) {
-            PlayPhase.Playing -> PauseButton(Modifier.offset(left + 8.dp, top + 6.dp)) { controller.pause() }
+            PlayPhase.Playing -> PauseButton(Modifier.offset(left + PAUSE_LEFT_DP, top + PAUSE_TOP_DP).size(pauseSize)) { controller.pause() }
             is PlayPhase.Paused -> Overlay { PausePanel(controller, phase, onExit) }
             is PlayPhase.Blocked -> Overlay {
                 Panel {
@@ -104,13 +111,15 @@ fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
     }
 }
 
-/** 左上角暫停鍵，按的範圍 48 dp（design S5〈顯示〉） */
+private val PAUSE_DP = 48.dp
+private val PAUSE_LEFT_DP = 8.dp
+private val PAUSE_TOP_DP = 6.dp
+
+/** 左上角暫停鍵，按的範圍 48 dp（design S5〈顯示〉）；Compose 疊在遊玩區上面，節奏點蓋不到 */
 @Composable
 private fun PauseButton(modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier
-            .size(48.dp)
-            .clickable(onClick = onClick),
+        modifier.clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
