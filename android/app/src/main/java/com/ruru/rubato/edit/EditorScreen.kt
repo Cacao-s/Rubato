@@ -297,9 +297,14 @@ private fun DensityPanel(c: EditorController) {
                     steps = 14,
                     modifier = Modifier.weight(1f),
                 )
-                Text(stringResource(R.string.s30_more_current, "%.1f".format(java.util.Locale.US, value)))
+                Text(stringResource(R.string.s30_more))
+                Spacer(Modifier.width(24.dp))
+                Text(stringResource(R.string.s30_current, "%.1f".format(java.util.Locale.US, value)), color = MaterialTheme.colorScheme.primary)
             }
-            Text(stringResource(R.string.s30_auto_count, c.densityBeforeAuto, s.autoCount, s.manualCount))
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Text(stringResource(R.string.s30_auto_count, c.densityBeforeAuto, s.autoCount))
+                Text(stringResource(R.string.s30_manual_count, s.manualCount))
+            }
             Text(stringResource(R.string.s30_difficulty, c.densityBeforeDifficulty, s.difficulty))
             if (c.densityMaxedOut) Text(stringResource(R.string.s30_maxed_out), color = Color(AppTheme.PERFECT))
             Text(stringResource(R.string.s30_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -190,13 +190,15 @@
     <string name="s2_title_import">幫匯入的「%1$s」找歌（原曲 %2$s）</string>
     <string name="s2_title_new">選歌</string>
     <string name="s2_title_reassign">幫「%1$s」重新指定歌</string>
-    <string name="s30_auto_count">自動產生的點  %1$d → %2$d      你加的點  %3$d 個（不受影響）</string>
+    <string name="s30_auto_count">自動產生的點 %1$d → %2$d</string>
+    <string name="s30_current">目前 %1$s 倍</string>
     <string name="s30_difficulty">難度  %1$d → %2$d</string>
     <string name="s30_done">完成</string>
     <string name="s30_hint">拉桿只動自動產生的點；長按、畫線整條一起加減。</string>
     <string name="s30_less">少</string>
+    <string name="s30_manual_count">你加的點 %1$d 個（不受影響）</string>
     <string name="s30_maxed_out">能加的點都加上了</string>
-    <string name="s30_more_current">多   目前 %1$s 倍</string>
+    <string name="s30_more">多</string>
     <string name="s30_reset">重設為 1.0 倍</string>
     <string name="s30_reset_hint">重設不會找回你刪掉的點。</string>
     <string name="s30_title">整首加減</string>

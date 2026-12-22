@@ -189,13 +189,15 @@
     <string name="s2_title_import">Find the song for the imported “%1$s” (original %2$s)</string>
     <string name="s2_title_new">Pick a song</string>
     <string name="s2_title_reassign">Pick a song for “%1$s”</string>
-    <string name="s30_auto_count">Auto notes  %1$d → %2$d      Your notes  %3$d (not affected)</string>
+    <string name="s30_auto_count">Auto notes %1$d → %2$d</string>
+    <string name="s30_current">Current: %1$sx</string>
     <string name="s30_difficulty">Difficulty  %1$d → %2$d</string>
     <string name="s30_done">Done</string>
     <string name="s30_hint">The slider only changes auto-generated notes; hold notes and lines are added or removed whole.</string>
     <string name="s30_less">Fewer</string>
+    <string name="s30_manual_count">Your notes %1$d (not affected)</string>
     <string name="s30_maxed_out">All the notes that fit have been added</string>
-    <string name="s30_more_current">More   Now %1$sx</string>
+    <string name="s30_more">More</string>
     <string name="s30_reset">Reset to 1.0x</string>
     <string name="s30_reset_hint">Reset does not bring back notes you deleted.</string>
     <string name="s30_title">Density</string>
