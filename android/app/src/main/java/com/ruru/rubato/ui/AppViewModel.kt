@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ruru.rubato.R
+import com.ruru.rubato.backup.RestoreNotice
 import com.ruru.rubato.audio.AudioDecodeException
 import com.ruru.rubato.audio.AudioFileDecoder
 import com.ruru.rubato.audio.OutputDeviceTracker
@@ -191,6 +192,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var playingGameId: String? = null
 
     init {
+        RestoreNotice.take(app)?.let { restored ->
+            message = UiText(R.string.s13_restored, restored)
+            RestoreNotice.applyLanguage(gameSettings.load().language)
+        }
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { seedDemoSong() }

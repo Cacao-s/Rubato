@@ -57,8 +57,14 @@ class DeviceStore(context: Context) {
         get() = prefs.getBoolean(KEY_TUTORIAL, false)
         set(value) = prefs.edit().putBoolean(KEY_TUTORIAL, value).apply()
 
+    /** 上次匯出備份的時刻（S13 顯示）；從沒匯出過是 null。不進備份（data-model〈備份與還原〉） */
+    var lastExportAt: Long?
+        get() = if (prefs.contains(KEY_LAST_EXPORT)) prefs.getLong(KEY_LAST_EXPORT, 0L) else null
+        set(value) = prefs.edit().apply { if (value == null) remove(KEY_LAST_EXPORT) else putLong(KEY_LAST_EXPORT, value) }.apply()
+
     companion object {
         const val FILE = "rubato_device"
+        private const val KEY_LAST_EXPORT = "last_export_at"
         private const val KEY_CALIBRATION = "calibration_v1"
         private const val KEY_TOUCH_MAX = "touch_max_fingers"
         private const val KEY_TOUCH_AT = "touch_tested_at"

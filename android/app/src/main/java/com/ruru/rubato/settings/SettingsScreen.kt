@@ -36,10 +36,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
+import com.ruru.rubato.backup.BackupScreen
 import com.ruru.rubato.ui.PageHeader
 
 /** 設定相關的頁面（S9 往下走的 S10、S11、S15、S17） */
-enum class SettingsPage { MAIN, CALIBRATE, TOUCH_TEST, HOW_TO_PLAY, ABOUT }
+enum class SettingsPage { MAIN, CALIBRATE, TOUCH_TEST, HOW_TO_PLAY, ABOUT, BACKUP }
 
 /**
  * S9 設定和它進得去的畫面。頁面狀態放在這裡，不動 App 的導覽；從 S9 離開時呼叫 [onExit]。
@@ -68,6 +69,7 @@ fun SettingsHost(onExit: () -> Unit) {
             onBack = back,
         )
         SettingsPage.ABOUT -> AboutScreen(onBack = back)
+        SettingsPage.BACKUP -> BackupScreen(onBack = back)
     }
 }
 
@@ -116,6 +118,8 @@ private fun GameColumn(state: SettingsState, onOpen: (SettingsPage) -> Unit) {
         OutlinedButton(onClick = { onOpen(SettingsPage.HOW_TO_PLAY) }) { Text(stringResource(R.string.settings_how_to_play)) }
         OutlinedButton(onClick = { onOpen(SettingsPage.ABOUT) }) { Text(stringResource(R.string.settings_about)) }
     }
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = { onOpen(SettingsPage.BACKUP) }) { Text(stringResource(R.string.settings_backup)) }
     Spacer(Modifier.height(16.dp))
 }
 
