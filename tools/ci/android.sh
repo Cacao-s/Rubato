@@ -5,6 +5,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
+echo "== 多語系：翻譯齊全、產生的檔案和 shared/i18n/strings.json 一致（D-27） =="
+(python3 tools/codegen/i18n.py --check 2>/dev/null) || python tools/codegen/i18n.py --check
+
 echo "== 單元測試與編譯 =="
 cd android
 ./gradlew --no-daemon --console=plain :core:test :app:testDebugUnitTest :app:assembleDebug
