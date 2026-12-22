@@ -14,7 +14,7 @@ object FirstSnowTheme {
     const val MISS = 0xFF7B7A80.toInt()
     const val HUD = 0xFF26303F.toInt()
     const val SUBTLE = 0xFF4E5A6B.toInt()
-    const val ACCENT = 0xFFC02A4E.toInt()
+    const val ACCENT = 0xFF9B2746.toInt()
     const val ON_ACCENT = 0xFFFFFFFF.toInt()
 
     /** 裝飾用的色：不承載資訊，不算對比 */
