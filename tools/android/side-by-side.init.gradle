@@ -1,0 +1,19 @@
+// 並存版：debug 的 applicationId 加 ".perf"，裝在實機上不會蓋掉正式的 com.ruru.rubato，也不碰它的資料。
+// 在有真實玩家資料的手機上跑 instrumentation 測試、量效能、二分舊版本時一律用這個。
+// 直接跑 connectedAndroidTest 會覆蓋、再解除安裝 com.ruru.rubato，等於清掉玩家的遊戲和紀錄。
+//
+// 用法（在 android/ 底下）：
+//   ./gradlew --init-script ../tools/android/side-by-side.init.gradle connectedDebugAndroidTest
+//   ./gradlew --init-script ../tools/android/side-by-side.init.gradle :app:assembleDebug
+// 用完記得解除安裝 com.ruru.rubato.perf 和 com.ruru.rubato.perf.test。
+allprojects {
+    plugins.withId("com.android.application") {
+        android {
+            buildTypes {
+                debug {
+                    applicationIdSuffix ".perf"
+                }
+            }
+        }
+    }
+}
