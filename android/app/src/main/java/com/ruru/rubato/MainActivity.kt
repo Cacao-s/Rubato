@@ -27,6 +27,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        vm.onHostStopped()
+    }
+
     override fun onPause() {
         super.onPause()
         // 切到背景就暫停（D-37）

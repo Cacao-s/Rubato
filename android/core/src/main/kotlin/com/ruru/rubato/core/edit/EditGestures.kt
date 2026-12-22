@@ -102,6 +102,12 @@ class GestureBuilder(private val chart: Chart, snap: SnapDivision = SnapDivision
         return if (duration < beatMs(head) / 2) ChartEditing.manualTap(head, x) else ChartEditing.manualHold(head, x, duration)
     }
 
+    /** [t] 之後的下一條格線（「一格▶」）；沒有拍點時往後一個 1/4 趟 */
+    fun nextGrid(t: Long): Long = gridBetween(t, t + 2 * beatMs(t)).firstOrNull() ?: (t + chart.sweep.periodMs / 4)
+
+    /** [t] 之前的上一條格線（「◀一格」） */
+    fun prevGrid(t: Long): Long = gridBetween(t - 2 * beatMs(t) - 1, t - 1).lastOrNull() ?: (t - chart.sweep.periodMs / 4)
+
     /** 畫線的點：[start] 之後（不含）、到 [end]（含）之間經過的格線時間；沒有拍點時沒有格線 */
     fun gridBetween(startExclusive: Long, endInclusive: Long): List<Long> {
         val index = index ?: return emptyList()

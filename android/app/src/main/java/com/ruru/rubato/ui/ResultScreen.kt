@@ -73,6 +73,7 @@ fun ResultScreen(vm: AppViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             OutlinedButton(onClick = { vm.go(Screen.HOME) }) { Text("回首頁") }
             OutlinedButton(onClick = { vm.go(Screen.MEASURE) }) { Text("看量測") }
+            OutlinedButton(onClick = { vm.openEditor(song) }) { Text("修改") }
             Button(onClick = vm::replay) { Text("再玩一次") }
         }
     }

@@ -135,3 +135,17 @@ class EditGesturesTest {
         assertNull(NoteHitTest.find(listOf(hold), page, 0.1, page.yAtTime(1_000), 0.05))
     }
 }
+
+class GridStepTest {
+    private val builder = GestureBuilder(chart())
+
+    @Test
+    fun `one step moves to the neighbouring grid line of the current snap unit`() {
+        assertEquals(2_250L, builder.nextGrid(2_000))
+        assertEquals(2_250L, builder.nextGrid(2_100))
+        assertEquals(1_750L, builder.prevGrid(2_000))
+        assertEquals(2_000L, builder.prevGrid(2_100))
+        builder.snap = SnapDivision.QUARTER
+        assertEquals(2_125L, builder.nextGrid(2_000))
+    }
+}

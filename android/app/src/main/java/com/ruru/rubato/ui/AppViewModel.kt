@@ -20,6 +20,10 @@ import com.ruru.rubato.create.NotMp3Exception
 import com.ruru.rubato.create.SongInfo
 import com.ruru.rubato.create.SongInfoLoader
 import com.ruru.rubato.demo.DemoSong
+import com.ruru.rubato.edit.EditorController
+import com.ruru.rubato.edit.FileChartStore
+import com.ruru.rubato.edit.FileEditDraftStore
+import com.ruru.rubato.edit.StoredGame
 import com.ruru.rubato.play.PlayController
 import com.ruru.rubato.play.PlayableSong
 import com.ruru.rubato.prototype.DemoChart
@@ -32,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 試玩原型的畫面（簡化版的 S1～S7，加上原型專用的試玩設定、量測） */
-enum class Screen { HOME, RANGE, GENERATE, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS }
+enum class Screen { HOME, RANGE, GENERATE, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS, EDIT }
 
 sealed interface GenerationUi {
     data object Idle : GenerationUi
@@ -84,6 +88,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var result: ResultUi? by mutableStateOf(null)
         private set
 
+
+    /** S8 修改關卡（沒有資料庫之前，關卡和草稿先存到 App 的檔案） */
+    var editor: EditorController? by mutableStateOf(null)
+        private set
+
+    private val chartStore = FileChartStore(app)
+    private val draftStore = FileEditDraftStore(app)
+    private var trialFromEditor: Long? = null
+
+    /** 從結算（S7）或除錯入口進修改；[song] 是玩的那一首 */
+    fun openEditor(song: PlayableSong) {
+        val gameId = "proto-" + (song.title + song.rangeStartMs).hashCode().toUInt().toString(16)
+        val picked = this.song?.takeIf { it.title == song.title }
+        val stored = chartStore.load(gameId) ?: StoredGame(
+            gameId = gameId,
+            title = song.title,
+            artist = song.artist,
+            songUri = picked?.uri?.toString(),
+            songDurationMs = picked?.durationMs,
+            chart = song.chart,
+            rangeStartMs = song.rangeStartMs,
+            rangeEndMs = song.rangeEndMs,
+            chartRev = 1,
+        ).also(chartStore::create)
+        editor?.release()
+        editor = EditorController(
+            context = getApplication(),
+            scope = viewModelScope,
+            game = stored,
+            initialPcm = song.pcm,
+            chartStore = chartStore,
+            draftStore = draftStore,
+            draft = draftStore.load(gameId),
+            onTrial = { trial, startMs ->
+                trialFromEditor = startMs
+                startPlay(trial)
+            },
+            onLeave = {
+                editor = null
+                screen = Screen.HOME
+            },
+        )
+        screen = Screen.EDIT
+    }
+
+    /** 首頁的除錯入口：最近產生的關卡，沒有就用測試譜面（無聲） */
+    fun openEditorDebug() {
+        val chart = DemoChart.build()
+        val demo = PlayableSong(
+            title = DemoChart.TITLE,
+            artist = null,
+            pcm = null,
+            chart = chart,
+            rangeStartMs = DemoChart.RANGE_START_MS,
+            rangeEndMs = DemoChart.RANGE_END_MS,
+            difficulty = Difficulty.of(chart.playableNotes(DemoChart.RANGE_START_MS, DemoChart.RANGE_END_MS), DemoChart.RANGE_START_MS, DemoChart.RANGE_END_MS),
+        )
+        openEditor(prepared ?: demo)
+    }
+
+    /** 切到背景：沒存的修改存成草稿（S8） */
+    fun onHostStopped() {
+        editor?.onHostStopped()
+    }
     private var job: Job? = null
 
     fun updateSettings(value: PrototypeSettings) {
@@ -207,12 +275,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 遊玩畫面離開（結束、不記成績）：回首頁；音訊在遊玩畫面拆掉時釋放 */
     fun exitPlay() {
         play = null
-        screen = Screen.HOME
+        val trial = trialFromEditor
+        trialFromEditor = null
+        if (trial != null && editor != null) {
+            editor?.onTrialFinished(trial)
+            screen = Screen.EDIT
+        } else {
+            screen = Screen.HOME
+        }
     }
 
     private fun startPlay(song: PlayableSong) {
         message = null
         play = PlayController(getApplication(), song, settings) { summary ->
+            val trial = trialFromEditor
+            if (trial != null && editor != null) {
+                trialFromEditor = null
+                play = null
+                editor?.onTrialFinished(trial)
+                screen = Screen.EDIT
+                return@PlayController
+            }
             result = ResultUi(song, summary)
             play = null
             screen = Screen.RESULT

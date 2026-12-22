@@ -34,6 +34,7 @@ enum class AddRejection(val message: String) {
     COVERS_OTHERS("會擋住後面的點，沒有加上"),
     TOO_CLOSE("和旁邊的點疊太多，沒有加上"),
     TOO_MANY_SIMULTANEOUS("同一時間最多 10 個點"),
+    FLAT_LINE("線條要有斜度，不能是橫的"),
     ;
 
     companion object {

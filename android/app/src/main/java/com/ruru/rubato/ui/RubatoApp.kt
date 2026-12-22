@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.create.GenerateScreen
 import com.ruru.rubato.create.RangeScreen
+import com.ruru.rubato.edit.EditorScreen
 import com.ruru.rubato.play.PlayScreen
 import com.ruru.rubato.play.StarTrailTheme
 import com.ruru.rubato.prototype.MeasurementScreen
@@ -80,6 +81,7 @@ fun RubatoApp(vm: AppViewModel) {
                     Screen.SETTINGS -> PrototypeSettingsScreen(vm.settings, vm::updateSettings) { vm.go(Screen.HOME) }
                     Screen.MEASURE -> MeasurementScreen { vm.go(Screen.HOME) }
                     Screen.APP_SETTINGS -> SettingsHost { vm.go(Screen.HOME) }
+                    Screen.EDIT -> vm.editor?.let { EditorScreen(it) }
                     Screen.PLAY -> Unit
                 }
             }
@@ -136,6 +138,7 @@ private fun HomeScreen(vm: AppViewModel) {
             OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(stringResource(R.string.settings_title)) }
             OutlinedButton(onClick = { vm.go(Screen.SETTINGS) }) { Text("試玩設定") }
             OutlinedButton(onClick = { vm.go(Screen.MEASURE) }) { Text("量測") }
+            OutlinedButton(onClick = vm::openEditorDebug) { Text("修改關卡（除錯）") }
         }
         Spacer(Modifier.width(1.dp))
     }
