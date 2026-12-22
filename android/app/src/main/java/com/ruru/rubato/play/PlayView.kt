@@ -26,10 +26,13 @@ class PlayView(context: Context, private val controller: PlayController) : Surfa
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         controller.onSurfaceCreated(this)
+        // 還沒拿到大小就先等下一格；暫停、結束時畫完一格就停（修正 I），狀態一變由 controller 叫醒
         val loop = RenderLoop(controller.vsyncPeriodNanos) { frameTime, present ->
-            layout?.let { controller.renderFrame(holder, it, frameTime, present) }
+            val current = layout ?: return@RenderLoop true
+            controller.renderFrame(holder, current, frameTime, present)
         }
         controller.frameApi = loop.api
+        controller.onRenderNeeded = loop::wake
         this.loop = loop
         loop.start()
     }
@@ -38,9 +41,11 @@ class PlayView(context: Context, private val controller: PlayController) : Surfa
         layout = PlayLayout.fit(width, height)
         // 遊玩中排除左右邊緣的返回手勢，返回改由暫停鍵處理（D-18）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) systemGestureExclusionRects = listOf(Rect(0, 0, width, height))
+        loop?.wake()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        controller.onRenderNeeded = null
         loop?.stop()
         loop = null
         controller.onSurfaceDestroyed()

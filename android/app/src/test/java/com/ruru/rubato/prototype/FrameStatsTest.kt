@@ -32,6 +32,28 @@ class FrameStatsTest {
     }
 
     @Test
+    fun timeWhileStoppedIsNotCountedInFps() {
+        // 暫停時畫面停住不畫（修正 I），回來後的 FPS 只算有在畫的那幾段
+        val stats = FrameStats()
+        var t = 1_000_000_000L
+        repeat(10) {
+            stats.onFrame(t, period, 1_000_000, 1_000_000)
+            t += period
+        }
+        stats.breakSequence()
+        t += 30_000_000_000L
+        repeat(10) {
+            stats.onFrame(t, period, 1_000_000, 1_000_000)
+            t += period
+        }
+        val summary = stats.summary()
+        assertEquals(20, summary.frames)
+        assertEquals(0, summary.dropped)
+        assertEquals(60.0, summary.fps, 0.1)
+        assertEquals(18 * period / 1e9, summary.seconds, 1e-9)
+    }
+
+    @Test
     fun percentilesComeFromTheDrawTimes() {
         val stats = FrameStats()
         var t = 0L

@@ -37,8 +37,11 @@ class FrameStats {
     private var total = LongArray(INITIAL)
     private var count = 0
     private var dropped = 0
-    private var firstFrameNanos = 0L
     private var lastFrameNanos = 0L
+
+    /** 相鄰兩格的間隔加總、間隔數（[breakSequence] 前後不相鄰，中間停住的時間不算） */
+    private var spanNanos = 0L
+    private var intervals = 0
     private var lastPeriodNanos = 0L
 
     private var windowStartNanos = 0L
@@ -62,12 +65,17 @@ class FrameStats {
             total[count] = totalNanos
             count++
             var missed = 0
-            if (lastFrameNanos != 0L && periodNanos > 0) {
+            if (lastFrameNanos != 0L) {
                 val gap = frameTimeNanos - lastFrameNanos
-                if (gap > periodNanos * 3 / 2) missed = (gap.toDouble() / periodNanos).roundToLong().toInt() - 1
+                spanNanos += gap
+                intervals++
+                if (periodNanos > 0 && gap > periodNanos * 3 / 2) missed = (gap.toDouble() / periodNanos).roundToLong().toInt() - 1
             } else {
-                firstFrameNanos = frameTimeNanos
                 windowStartNanos = frameTimeNanos
+                windowFrames = 0
+                windowDrawSum = 0
+                windowDrawMax = 0
+                windowDropped = 0
             }
             dropped += missed
             lastFrameNanos = frameTimeNanos
@@ -91,7 +99,7 @@ class FrameStats {
         }
     }
 
-    /** Surface 重建、暫停回來時呼叫：下一格不和上一格算間隔 */
+    /** Surface 重建、畫面停住後再開始畫時呼叫：下一格不和上一格算間隔，中間的時間不算掉格、也不算進 FPS */
     fun breakSequence() {
         synchronized(lock) { lastFrameNanos = 0L }
     }
@@ -100,11 +108,11 @@ class FrameStats {
         if (count == 0) return Summary(0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, lastPeriodNanos / 1e6)
         val d = draw.copyOf(count).also { it.sort() }
         val t = total.copyOf(count).also { it.sort() }
-        val seconds = (lastFrameNanos - firstFrameNanos) / 1e9
+        val seconds = spanNanos / 1e9
         Summary(
             frames = count,
             seconds = seconds,
-            fps = if (seconds > 0) (count - 1) / seconds else 0.0,
+            fps = if (seconds > 0) intervals / seconds else 0.0,
             drawAvgMs = d.average() / 1e6,
             drawP50Ms = percentile(d, 0.50),
             drawP95Ms = percentile(d, 0.95),

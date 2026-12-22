@@ -10,9 +10,7 @@ import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.ruru.rubato.R
 import com.ruru.rubato.audio.AudioInterruptionMonitor
 import com.ruru.rubato.audio.GameAudio
@@ -98,8 +96,19 @@ class PlayController(
         it.hitSounds.playOnBluetooth = options.hitOnBluetooth
     }
 
-    var phase: PlayPhase by mutableStateOf(PlayPhase.Loading)
-        private set
+    private val phaseState = mutableStateOf<PlayPhase>(PlayPhase.Loading)
+
+    /** 畫面執行緒停住時叫醒它（[PlayView] 接上 [RenderLoop.wake]） */
+    @Volatile
+    var onRenderNeeded: (() -> Unit)? = null
+
+    /** 一變就叫畫面執行緒畫一格：暫停、結束時畫面停住，畫完那一格就不再重畫（修正 I） */
+    var phase: PlayPhase
+        get() = phaseState.value
+        private set(value) {
+            phaseState.value = value
+            onRenderNeeded?.invoke()
+        }
 
     /** 暫停那一刻的歌曲時間（S6 顯示進度、繼續後倒數到這裡） */
     var pausedAtMs: Double = Double.NEGATIVE_INFINITY
@@ -140,6 +149,9 @@ class PlayController(
     private var deliveryMaxNanos = 0L
 
     private var nextStatsAtNanos = 0L
+
+    /** 畫面執行緒：上一格畫完就停住了 */
+    private var resting = false
 
     /** 最近一次看到的時鐘狀態（暫停後時鐘會變 IDLE，量測要記暫停前的） */
     @Volatile
@@ -334,8 +346,17 @@ class PlayController(
 
     // ---- 畫面執行緒 ----
 
-    /** 每格：用預計顯示的時間問歌曲時間（D-21）、讓判定時間往前走、拿狀態、畫 */
-    fun renderFrame(holder: SurfaceHolder, layout: PlayLayout, frameTimeNanos: Long, presentNanos: Long) {
+    /**
+     * 每格：用預計顯示的時間問歌曲時間（D-21）、讓判定時間往前走、拿狀態、畫。
+     * 回傳要不要畫下一格：遊玩中要；暫停、結束、拿不到聲音時畫面不會動，畫完這一格就停（修正 I）。
+     */
+    fun renderFrame(holder: SurfaceHolder, layout: PlayLayout, frameTimeNanos: Long, presentNanos: Long): Boolean {
+        val live = phase == PlayPhase.Playing
+        if (resting) {
+            // 停住的那段不算掉格
+            frameStats.breakSequence()
+            resting = false
+        }
         val t0 = System.nanoTime()
         scene.displayMs = audio.songTimeAt(presentNanos) / 1000.0
         renderCues.clear()
@@ -352,7 +373,7 @@ class PlayController(
             holder.lockHardwareCanvas()
         } catch (_: RuntimeException) {
             null
-        } ?: return
+        } ?: return true
         val locked = System.nanoTime()
         var drawn = locked
         try {
@@ -366,6 +387,8 @@ class PlayController(
         }
         val posted = System.nanoTime()
         frameStats.onFrame(frameTimeNanos, periodNanos, (prepared - t0) + (drawn - locked), posted - t0)
+        resting = !live
+        return live
     }
 
     private fun updateStats(now: Long) {
