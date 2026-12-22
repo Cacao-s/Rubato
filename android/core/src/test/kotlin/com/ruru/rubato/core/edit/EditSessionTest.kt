@@ -110,4 +110,15 @@ class EditSessionTest {
         session.undo()
         assertEquals(0, session.difficultyDelta)
     }
+
+    @Test
+    fun `resumed draft compares difficulty with the saved chart`() {
+        val autos = (0 until 40).map { auto(1_000L + it * 500L, if (it % 2 == 0) 0.3 else 0.7) }
+        val saved = state(autos)
+        val draft = ChartEditing.applyDensity(saved, 0.5).state
+        val session = EditSession(draft, startDirty = true, baseDifficulty = saved.difficulty)
+        assertEquals(saved.difficulty, session.openedDifficulty)
+        assertEquals(draft.difficulty - saved.difficulty, session.difficultyDelta)
+        assertTrue(session.difficultyDelta < 0)
+    }
 }

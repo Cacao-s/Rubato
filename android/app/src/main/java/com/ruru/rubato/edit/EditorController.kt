@@ -611,7 +611,7 @@ class EditorController(
     /** S33：接著改。復原紀錄不保留，算有沒存的修改 */
     fun resumeDraft() {
         val draft = pendingDraft ?: return
-        session = EditSession(EditState(draft.chart, draft.rangeStartMs, draft.rangeEndMs), startDirty = true)
+        session = EditSession(EditState(draft.chart, draft.rangeStartMs, draft.rangeEndMs), startDirty = true, baseDifficulty = session.openedDifficulty)
         pendingDraft = null
         timeMs = draft.rangeStartMs
         version++

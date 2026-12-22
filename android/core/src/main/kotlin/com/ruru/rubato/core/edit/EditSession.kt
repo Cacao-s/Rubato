@@ -39,6 +39,8 @@ class EditSession(
     initial: EditState,
     /** 從草稿接著改（S33）：一開始就算有沒存的修改 */
     startDirty: Boolean = false,
+    /** 括號比的基準：接著改時要用存檔的關卡難度，不是草稿的 */
+    baseDifficulty: Int = initial.difficulty,
     val maxSteps: Int = MAX_STEPS,
 ) {
     private class Step(val state: EditState, val id: Long)
@@ -50,7 +52,7 @@ class EditSession(
     private var savedId = if (startDirty) NEVER_SAVED else current.id
 
     /** 這次打開時的難度，上方工具列的「（+3）」拿它比 */
-    val openedDifficulty: Int = initial.difficulty
+    val openedDifficulty: Int = baseDifficulty
 
     val state: EditState get() = current.state
     val canUndo: Boolean get() = undoStack.isNotEmpty()
