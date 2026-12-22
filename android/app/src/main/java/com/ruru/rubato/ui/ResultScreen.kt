@@ -2,6 +2,8 @@ package com.ruru.rubato.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,23 +47,24 @@ fun ResultScreen(vm: AppViewModel) {
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 32.dp, vertical = 24.dp),
+            .padding(horizontal = 32.dp, vertical = 12.dp),
     ) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             CoverImage(result.songUri, 48.dp)
             Spacer(Modifier.width(12.dp))
             Text(song.displayTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f))
             Text(stringResource(R.string.common_difficulty, song.difficulty), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(140.dp)
+                    .size(112.dp)
                     .border(3.dp, Color(AppTheme.ACCENT), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(rankLabel(summary.rank), fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Color(AppTheme.ACCENT))
+                Text(rankLabel(summary.rank), fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Color(AppTheme.ACCENT))
             }
             Spacer(Modifier.width(40.dp))
             Column {
@@ -98,12 +101,12 @@ fun ResultScreen(vm: AppViewModel) {
                 }
             }
         }
-        Spacer(Modifier.height(32.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text(stringResource(R.string.common_back_to_games)) }
-            OutlinedButton(onClick = { vm.go(Screen.MEASURE) }) { Text(stringResource(R.string.s7_measure)) }
-            result.gameId?.let { id -> OutlinedButton(onClick = { vm.openEditor(id) }) { Text(stringResource(R.string.common_edit_level)) } }
-            Button(onClick = vm::replay) { Text(stringResource(R.string.s7_replay)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            OutlinedButton(onClick = { vm.go(Screen.GAMES) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_back_to_games), maxLines = 1) }
+            result.gameId?.let { id -> OutlinedButton(onClick = { vm.openEditor(id) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_edit_level), maxLines = 1) } }
+            Button(onClick = vm::replay, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.s7_replay), maxLines = 1) }
         }
     }
 }
