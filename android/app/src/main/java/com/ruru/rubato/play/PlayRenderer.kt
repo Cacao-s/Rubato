@@ -254,7 +254,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         val late = state == NoteState.PENDING && isLate(note, scene, now)
         when (note) {
             is HoldNote -> drawHoldBar(canvas, layout, scene, note, state, alpha, late, now)
-            is LineNote -> drawLineBody(canvas, layout, scene, note, state, alpha, late, now)
+            is LineNote -> drawLineBody(canvas, layout, scene, note, alpha, late)
             is TapNote -> Unit
         }
     }
@@ -308,23 +308,14 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         }
     }
 
-    /** 畫線：線頭和後面的點用線連起來；跟著畫時走過的線段淡掉 */
-    private fun drawLineBody(
-        canvas: Canvas,
-        layout: PlayLayout,
-        scene: PlayScene,
-        note: LineNote,
-        state: NoteState,
-        alpha: Float,
-        late: Boolean,
-        now: Double,
-    ) {
+    /** 畫線：線頭和後面的點用線連起來；按下後整條留著（走過的不淡掉），走完才消失 */
+    private fun drawLineBody(canvas: Canvas, layout: PlayLayout, scene: PlayScene, note: LineNote, alpha: Float, late: Boolean) {
         val sweep = scene.game.sweep
         val color = if (late) theme.MISS else theme.LINE
         var px = layout.screenX(note.x)
         var py = layout.screenY(note.headY(sweep))
         if (snow) {
-            drawSparrowLine(canvas, layout, sweep, note, state, alpha, color, now)
+            drawSparrowLine(canvas, layout, sweep, note, alpha, color)
             return
         }
         val band = layout.size(Geometry.LINE_WIDTH)
@@ -332,34 +323,30 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         for (point in note.points) {
             val x = layout.screenX(point.x)
             val y = layout.screenY(point.y(sweep))
-            val passed = state == NoteState.ACTIVE && point.t <= now
-            val a = alpha * if (passed) 0.25f else 1f
             stroke.strokeWidth = band
-            stroke.color = withAlpha(color, 0.30f * a)
+            stroke.color = withAlpha(color, 0.30f * alpha)
             canvas.drawLine(px, py, x, y, stroke)
             stroke.strokeWidth = coreWidth
-            stroke.color = withAlpha(color, 0.95f * a)
+            stroke.color = withAlpha(color, 0.95f * alpha)
             canvas.drawLine(px, py, x, y, stroke)
             px = x
             py = y
         }
         val dot = layout.size(Geometry.LINE_DOT_RADIUS)
+        fill.color = withAlpha(color, 0.95f * alpha)
         for (point in note.points) {
-            val passed = state == NoteState.ACTIVE && point.t <= now
-            fill.color = withAlpha(color, alpha * if (passed) 0.25f else 0.95f)
             canvas.drawCircle(layout.screenX(point.x), layout.screenY(point.y(sweep)), dot, fill)
         }
     }
 
     /** 初雪的畫線：細枝加帶子，枝上停著麻雀（頭大、後面的小），麻雀看向前進的方向 */
-    private fun drawSparrowLine(canvas: Canvas, layout: PlayLayout, sweep: Sweep, note: LineNote, state: NoteState, alpha: Float, color: Int, now: Double) {
+    private fun drawSparrowLine(canvas: Canvas, layout: PlayLayout, sweep: Sweep, note: LineNote, alpha: Float, color: Int) {
         var px = layout.screenX(note.x)
         var py = layout.screenY(note.headY(sweep))
         for (point in note.points) {
             val x = layout.screenX(point.x)
             val y = layout.screenY(point.y(sweep))
-            val passed = state == NoteState.ACTIVE && point.t <= now
-            art.drawLineSegment(canvas, px, py, x, y, color, alpha * if (passed) 0.25f else 1f)
+            art.drawLineSegment(canvas, px, py, x, y, color, alpha)
             px = x
             py = y
         }
@@ -368,8 +355,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         for (point in note.points) {
             val x = layout.screenX(point.x)
             val y = layout.screenY(point.y(sweep))
-            val passed = state == NoteState.ACTIVE && point.t <= now
-            art.drawSparrow(canvas, x, y - 8f * unit, unit * 0.42f, x >= px, color, alpha * if (passed) 0.25f else 1f)
+            art.drawSparrow(canvas, x, y - 8f * unit, unit * 0.42f, x >= px, color, alpha)
             px = x
         }
     }
