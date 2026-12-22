@@ -2,8 +2,6 @@ package com.ruru.rubato.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +33,7 @@ import com.ruru.rubato.library.scoreText
 import androidx.compose.ui.res.stringResource
 import com.ruru.rubato.R
 import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.settings.ScrollHintColumn
 import java.util.Locale
 
 /** S7 結算：分數、評級、最大連擊、各判定次數、和最佳紀錄比（F4）。先不放動畫 */
@@ -49,58 +48,77 @@ fun ResultScreen(vm: AppViewModel) {
             .fillMaxSize()
             .padding(horizontal = 32.dp, vertical = 12.dp),
     ) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            CoverImage(result.songUri, 48.dp)
-            Spacer(Modifier.width(12.dp))
-            Text(song.displayTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.common_difficulty, song.difficulty), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // 英數字用主題字型（D-26）；整行套用，中文字型裡沒有，會自動用系統字型
+        val font = AppTheme.fontFamily
+        val best = result.best
+        val newLabel = when (best?.outcome) {
+            BestOutcome.FIRST -> stringResource(R.string.s7_new)
+            BestOutcome.NEW_RECORD -> stringResource(R.string.s7_new_record)
+            else -> null
         }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(112.dp)
-                    .border(3.dp, Color(AppTheme.ACCENT), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(rankLabel(summary.rank), fontFamily = AppTheme.fontFamily, fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Color(AppTheme.ACCENT))
+        val bestLine = best?.let { b ->
+            when (b.outcome) {
+                BestOutcome.FIRST -> null
+                BestOutcome.NEW_RECORD -> b.previous?.let { stringResource(R.string.s7_previous_best, rankText(it.rank), scoreText(it.score)) }
+                else -> stringResource(R.string.s7_best, rankText(b.current.rank), scoreText(b.current.score))
             }
-            Spacer(Modifier.width(40.dp))
-            Column {
-                Text(stringResource(R.string.s7_score, String.format(Locale.US, "%07d", summary.score)), style = MaterialTheme.typography.headlineMedium, fontFamily = AppTheme.fontFamily)
-                Spacer(Modifier.height(8.dp))
-                result.best?.let { best ->
-                    when (best.outcome) {
-                        BestOutcome.FIRST -> Text(stringResource(R.string.s7_new), color = Color(AppTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
-                        BestOutcome.NEW_RECORD -> Text(stringResource(R.string.s7_new_record), color = Color(AppTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
-                        else -> Unit
+        }
+        ScrollHintColumn(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                CoverImage(result.songUri, 48.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(song.displayTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.common_difficulty, song.difficulty), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(112.dp)
+                        .border(3.dp, Color(AppTheme.ACCENT), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(rankLabel(summary.rank), fontFamily = font, fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Color(AppTheme.ACCENT))
+                }
+                Spacer(Modifier.width(40.dp))
+                // 照 design S7 的線框：NEW 跟分數同一行，之前最佳放在判定次數下面，矮螢幕也放得下
+                Column {
+                    Row {
+                        Text(
+                            stringResource(R.string.s7_score, String.format(Locale.US, "%07d", summary.score)),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontFamily = font,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                        newLabel?.let {
+                            Spacer(Modifier.width(24.dp))
+                            Text(it, color = Color(AppTheme.ACCENT), style = MaterialTheme.typography.titleLarge, fontFamily = font, modifier = Modifier.alignByBaseline())
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.s7_max_combo, summary.maxCombo), style = MaterialTheme.typography.titleLarge, fontFamily = font)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        GradeCount(stringResource(R.string.s7_perfect), summary.perfect, AppTheme.PERFECT)
+                        GradeCount(stringResource(R.string.s7_great), summary.great, AppTheme.GREAT)
+                        GradeCount(stringResource(R.string.s7_good), summary.good, AppTheme.GOOD)
+                        GradeCount(stringResource(R.string.s7_miss), summary.miss, AppTheme.MISS)
+                    }
+                    if (bestLine != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            Text(bestLine, style = MaterialTheme.typography.titleMedium, fontFamily = font, modifier = Modifier.alignByBaseline())
+                            if (best?.chartChanged == true) {
+                                Text(
+                                    "  ${stringResource(R.string.common_chart_changed)}",
+                                    color = Color(AppTheme.GOOD),
+                                    modifier = Modifier.alignByBaseline(),
+                                )
+                            }
+                        }
                     }
                 }
-                Text(stringResource(R.string.s7_max_combo, summary.maxCombo), style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    GradeCount(stringResource(R.string.s7_perfect), summary.perfect, AppTheme.PERFECT)
-                    GradeCount(stringResource(R.string.s7_great), summary.great, AppTheme.GREAT)
-                    GradeCount(stringResource(R.string.s7_good), summary.good, AppTheme.GOOD)
-                    GradeCount(stringResource(R.string.s7_miss), summary.miss, AppTheme.MISS)
-                }
             }
-        }
-        result.best?.let { best ->
-            Spacer(Modifier.height(12.dp))
-            val shown = when (best.outcome) {
-                BestOutcome.NEW_RECORD -> best.previous?.let { stringResource(R.string.s7_previous_best, rankText(it.rank), scoreText(it.score)) }
-                BestOutcome.FIRST -> null
-                else -> stringResource(R.string.s7_best, rankText(best.current.rank), scoreText(best.current.score))
-            }
-            if (shown != null) {
-                Row {
-                    Text(shown, style = MaterialTheme.typography.titleMedium)
-                    if (best.chartChanged) Text("  ${stringResource(R.string.common_chart_changed)}", color = Color(AppTheme.GOOD))
-                }
-            }
-        }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -114,7 +132,7 @@ fun ResultScreen(vm: AppViewModel) {
 @Composable
 private fun GradeCount(label: String, count: Int, color: Int) {
     Column {
-        Text(label, color = Color(color))
+        Text(label, color = Color(color), fontFamily = AppTheme.fontFamily)
         Text("$count", style = MaterialTheme.typography.titleLarge, fontFamily = AppTheme.fontFamily)
     }
 }
