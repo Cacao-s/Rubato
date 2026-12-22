@@ -56,7 +56,9 @@ fun describeRange(resources: Resources, plan: RangePlan): String = when (plan) {
         else -> resources.getString(R.string.s31_plan_none)
     }
     is RangePlan.NeedAnalysis -> {
-        val spans = plan.missing.joinToString(resources.getString(R.string.s31_span_separator)) { span(resources, it.startMs, it.endMs) }
+        val spans = plan.missing.map { span(resources, it.startMs, it.endMs) }
+            .reduceOrNull { list, next -> resources.getString(R.string.s31_span_join, list, next) }
+            .orEmpty()
         if (plan.hidden > 0) resources.getString(R.string.s31_plan_new_hidden, spans, plan.hidden) else resources.getString(R.string.s31_plan_new, spans)
     }
     is RangePlan.NoMusic -> plan.reachable?.let {

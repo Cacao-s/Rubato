@@ -229,7 +229,7 @@
     <string name="s31_progress">分析新段落 %1$d / %2$d</string>
     <string name="s31_reading_song">讀取整首 %1$d%%（讀完才有波形和試聽）</string>
     <string name="s31_span">%1$s～%2$s</string>
-    <string name="s31_span_separator">、</string>
+    <string name="s31_span_join">%1$s、%2$s</string>
     <string name="s31_start">開始</string>
     <string name="s31_title">改範圍</string>
     <string name="s32_body">存檔會直接蓋過原本的關卡，不留原版。</string>

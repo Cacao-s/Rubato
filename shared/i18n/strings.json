@@ -292,7 +292,7 @@
     "s31_plan_no_music": { "zh-Hant": "找不到音樂：只能縮短，或放寬到之前產生過的範圍", "en": "No music: you can only shorten, or widen to a range generated before" },
     "s31_plan_no_music_reach": { "zh-Hant": "找不到音樂：只能縮短，或放寬到之前產生過的範圍（%1$s～%2$s）", "en": "No music: you can only shorten, or widen to a range generated before (%1$s–%2$s)" },
     "s31_span": { "zh-Hant": "%1$s～%2$s", "en": "%1$s–%2$s" },
-    "s31_span_separator": { "zh-Hant": "、", "en": ", " },
+    "s31_span_join": { "zh-Hant": "%1$s、%2$s", "en": "%1$s, %2$s" },
     "s31_fail_no_rhythm": { "zh-Hant": "這段抓不到節奏，範圍沒有變", "en": "No rhythm found in this part. The range has not changed" },
     "s31_fail_unavailable": { "zh-Hant": "讀不到這首歌，範圍沒有變", "en": "Cannot read this song. The range has not changed" },
     "s31_fail_memory": { "zh-Hant": "記憶體不夠，範圍沒有變", "en": "Not enough memory. The range has not changed" },
