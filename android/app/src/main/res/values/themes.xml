@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppCompatActivity 需要 AppCompat 的主題（D-27 App 內語言）；畫面本身都是 Compose -->
+    <style name="Theme.Rubato" parent="Theme.AppCompat.NoActionBar" />
+</resources>

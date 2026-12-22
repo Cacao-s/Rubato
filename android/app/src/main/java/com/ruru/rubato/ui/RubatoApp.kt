@@ -28,13 +28,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.ruru.rubato.R
 import com.ruru.rubato.create.GenerateScreen
 import com.ruru.rubato.create.RangeScreen
 import com.ruru.rubato.play.PlayScreen
 import com.ruru.rubato.play.StarTrailTheme
 import com.ruru.rubato.prototype.MeasurementScreen
 import com.ruru.rubato.prototype.PrototypeSettingsScreen
+import com.ruru.rubato.settings.SettingsHost
 
 /** 「星軌夜」的一般畫面配色（design-style〈方向 B〉）；Material 3 只當元件底（D-18） */
 @Composable
@@ -76,6 +79,7 @@ fun RubatoApp(vm: AppViewModel) {
                     Screen.RESULT -> ResultScreen(vm)
                     Screen.SETTINGS -> PrototypeSettingsScreen(vm.settings, vm::updateSettings) { vm.go(Screen.HOME) }
                     Screen.MEASURE -> MeasurementScreen { vm.go(Screen.HOME) }
+                    Screen.APP_SETTINGS -> SettingsHost { vm.go(Screen.HOME) }
                     Screen.PLAY -> Unit
                 }
             }
@@ -129,6 +133,7 @@ private fun HomeScreen(vm: AppViewModel) {
         Text("原型專用（之後會拿掉或藏起來）", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(stringResource(R.string.settings_title)) }
             OutlinedButton(onClick = { vm.go(Screen.SETTINGS) }) { Text("試玩設定") }
             OutlinedButton(onClick = { vm.go(Screen.MEASURE) }) { Text("量測") }
         }

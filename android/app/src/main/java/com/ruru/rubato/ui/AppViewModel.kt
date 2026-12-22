@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 試玩原型的畫面（簡化版的 S1～S7，加上原型專用的試玩設定、量測） */
-enum class Screen { HOME, RANGE, GENERATE, PLAY, RESULT, SETTINGS, MEASURE }
+enum class Screen { HOME, RANGE, GENERATE, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS }
 
 sealed interface GenerationUi {
     data object Idle : GenerationUi

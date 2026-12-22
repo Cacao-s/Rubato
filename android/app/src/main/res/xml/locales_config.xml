@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App 內可選的語言（D-27）；簡體中文的手機不用列，直接顯示繁體中文（D-69） -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="zh-Hant" />
+</locale-config>

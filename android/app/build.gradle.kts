@@ -18,6 +18,12 @@ val syncSharedSchema = tasks.register<Sync>("syncSharedSchema") {
     into(layout.buildDirectory.dir("generated/sharedSchema/com/ruru/rubato/db"))
 }
 
+// shared/licenses 的授權檔打包進 App 的 assets/licenses，S17 授權頁讀它（D-08）
+val syncLicenses = tasks.register<Sync>("syncLicenses") {
+    from(sharedDir.resolve("licenses"))
+    into(layout.buildDirectory.dir("generated/licenseAssets/licenses"))
+}
+
 android {
     namespace = "com.ruru.rubato"
     compileSdk = 36
@@ -48,6 +54,12 @@ android {
     buildFeatures {
         compose = true
     }
+
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/licenseAssets").get().asFile)
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    dependsOn(syncLicenses)
 }
 
 sqldelight {
@@ -75,6 +87,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)
+    // App 內切換語言（D-27）
+    implementation(libs.appcompat)
     // Basic Pitch、YAMNet 的執行環境（D-42）
     implementation(libs.litert)
 

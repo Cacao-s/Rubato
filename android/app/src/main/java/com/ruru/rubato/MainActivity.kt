@@ -2,7 +2,7 @@ package com.ruru.rubato
 
 import android.media.AudioManager
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModelProvider
@@ -11,7 +11,7 @@ import com.ruru.rubato.ui.RubatoApp
 import com.ruru.rubato.ui.RubatoTheme
 import com.ruru.rubato.ui.Screen
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private lateinit var vm: AppViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {

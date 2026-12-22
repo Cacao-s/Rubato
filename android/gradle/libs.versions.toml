@@ -3,6 +3,7 @@ agp = "9.5.3"
 kotlin = "2.4.21"
 composeBom = "2026.06.01"
 activityCompose = "1.13.0"
+appcompat = "1.7.1"
 sqldelight = "2.4.1"
 junit = "4.13.2"
 kotlinxSerialization = "1.13.0"
@@ -16,6 +17,7 @@ compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = 
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 sqldelight-jvm = { group = "app.cash.sqldelight", name = "sqlite-driver", version.ref = "sqldelight" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
