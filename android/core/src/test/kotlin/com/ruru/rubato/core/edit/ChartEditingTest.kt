@@ -64,14 +64,15 @@ class ChartEditingTest {
     @Test
     fun `eleventh simultaneous manual point is rejected, ten fit`() {
         var s = state()
+        // 5,000 ms 判定線在中間；4,000 ms 在最上面，最左邊的點會被暫停鍵推開、和旁邊的點太近
         val xs = (0 until 10).map { 0.06 + it * 0.08 }
         xs.forEachIndexed { i, x ->
-            val r = ChartEditing.add(s, ChartEditing.manualTap(4_000, x))
+            val r = ChartEditing.add(s, ChartEditing.manualTap(5_000, x))
             assertTrue("point $i", r is AddResult.Added)
             s = (r as AddResult.Added).state
         }
         assertEquals(10, s.manualCount)
-        val eleventh = ChartEditing.add(s, ChartEditing.manualTap(4_000, 0.9))
+        val eleventh = ChartEditing.add(s, ChartEditing.manualTap(5_000, 0.9))
         assertTrue(eleventh is AddResult.Rejected)
         assertEquals(AddRejection.TOO_MANY_SIMULTANEOUS, (eleventh as AddResult.Rejected).reason)
     }

@@ -3,13 +3,16 @@ package com.ruru.rubato.core.generator
 import com.ruru.rubato.core.chart.HoldNote
 import com.ruru.rubato.core.chart.LineNote
 import com.ruru.rubato.core.chart.LinePoint
+import com.ruru.rubato.core.chart.NoteKind
 import com.ruru.rubato.core.chart.NoteSource
 import com.ruru.rubato.core.chart.Sweep
 import com.ruru.rubato.core.chart.SweepDirection
 import com.ruru.rubato.core.chart.TapNote
 import com.ruru.rubato.core.geometry.Geometry
+import com.ruru.rubato.core.geometry.yAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +33,54 @@ class NotePlacementTest {
         assertEquals(Geometry.X_MAX, NotePlacement.clampX(1.2), 0.0)
         // 長條本身可以超出畫面：長按到下一趟，長條在下緣外面也沒關係
         assertTrue(placement.check(HoldNote(1_500, 0.5, 3_000, NoteSource.MANUAL), emptyList()).ok)
+    }
+
+    @Test
+    fun targetsMustStayClearOfThePauseKey() {
+        // t 0：判定線在最上面，左上角暫停鍵旁邊放不下（使用者 2026-12-22：暫停鍵不能被節奏點蓋住）
+        val clear = Geometry.pauseClearX(sweep.yAt(0L))
+        assertEquals(PlacementProblem.OUT_OF_BOUNDS, placement.check(tap(0, Geometry.X_MIN), emptyList()).problem)
+        assertEquals(PlacementProblem.OUT_OF_BOUNDS, placement.check(HoldNote(0, 0.1, 500, NoteSource.MANUAL), emptyList()).problem)
+        assertTrue(placement.check(tap(0, clear), emptyList()).ok)
+        // 往下走開了就可以放到最左邊
+        assertTrue(placement.check(tap(500, Geometry.X_MIN), emptyList()).ok)
+        // 畫線：往上掃回最上面時，最後一個點落在暫停鍵旁邊也不行
+        val upLine = LineNote(3_700, 0.3, listOf(LinePoint(3_850, 0.25), LinePoint(4_000, Geometry.X_MIN)), NoteSource.MANUAL)
+        assertEquals(PlacementProblem.OUT_OF_BOUNDS, placement.check(upLine, emptyList()).problem)
+        // 長條經過暫停鍵沒關係：頭在下面、往上的長條穿過左上角
+        assertTrue(placement.check(HoldNote(3_400, Geometry.X_MIN, 1_000, NoteSource.MANUAL), emptyList()).ok)
+    }
+
+    @Test
+    fun clearOfPausePushesTargetsRightInsteadOfRejecting() {
+        val clear = Geometry.pauseClearX(sweep.yAt(0L))
+        val pushed = placement.clearOfPause(tap(0, Geometry.X_MIN))
+        assertTrue("${pushed.x}", pushed.x >= clear && pushed.x < clear + 0.001)
+        assertTrue(placement.check(pushed, emptyList()).ok)
+        // 沒碰到的原樣回傳
+        val low = tap(500, Geometry.X_MIN)
+        assertSame(low, placement.clearOfPause(low))
+        // 畫線每個點各自推，沒碰到的點不動
+        val line = LineNote(3_700, 0.3, listOf(LinePoint(3_850, 0.25), LinePoint(4_000, Geometry.X_MIN)), NoteSource.MANUAL)
+        val cleared = placement.clearOfPause(line)
+        assertEquals(0.3, cleared.x, 0.0)
+        assertEquals(0.25, cleared.points[0].x, 0.0)
+        assertFalse(Geometry.touchesPause(cleared.points[1].x, sweep.yAt(4_000L)))
+        assertTrue(placement.inBounds(cleared))
+    }
+
+    @Test
+    fun generatorNeverPlacesOnThePauseKey() {
+        val placer = Placer(placement, PlacementConfig())
+        // 音高要它放最左邊：最上面那一刻只能放到暫停鍵右邊
+        val top = placer.best(NoteSpec(0, NoteKind.TAP, 0.8, targetX = doubleArrayOf(0.0)))!!
+        assertFalse("${top.x}", Geometry.touchesPause(top.x, sweep.yAt(0L)))
+        // 往下走開的地方，同樣靠左就放得到更左邊
+        val lower = placer.best(NoteSpec(500, NoteKind.TAP, 0.8, targetX = doubleArrayOf(0.0)))!!
+        assertTrue("${lower.x} < ${top.x}", lower.x < top.x)
+        // 未啟用的候選（不管衝突、只守邊界）也一樣
+        val candidate = placer.best(NoteSpec(4_000, NoteKind.TAP, 0.3, targetX = doubleArrayOf(0.0)), requireFit = false)!!
+        assertFalse("${candidate.x}", Geometry.touchesPause(candidate.x, sweep.yAt(4_000L)))
     }
 
     @Test

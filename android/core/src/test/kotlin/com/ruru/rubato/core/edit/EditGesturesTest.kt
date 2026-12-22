@@ -8,7 +8,9 @@ import com.ruru.rubato.core.chart.TapNote
 import com.ruru.rubato.core.edit.EditFixtures.auto
 import com.ruru.rubato.core.edit.EditFixtures.chart
 import com.ruru.rubato.core.geometry.Geometry
+import com.ruru.rubato.core.geometry.yAt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -40,6 +42,26 @@ class EditGesturesTest {
         assertEquals(2_000L, tap.t)
         assertEquals(NoteSource.MANUAL, tap.source)
         assertEquals(Geometry.X_MIN, tap.x, 1e-9)
+    }
+
+    @Test
+    fun `points next to the pause key are pushed right, not rejected`() {
+        // 4,000 ms 判定線在最上面，左上角是暫停鍵（使用者 2026-12-22：暫停鍵不能被節奏點蓋住）
+        val y = chart().sweep.yAt(4_000L)
+        val tap = builder.tap(4_000, 0.06)
+        assertFalse(Geometry.touchesPause(tap.x, y))
+        assertTrue(ChartEditing.add(EditFixtures.state(), tap) is AddResult.Added)
+        assertEquals(tap.x, builder.holdPaused(4_000, 0.06, null).x, 0.0)
+        // 沒經過手勢、直接加的點也推開，和預覽同一個位置
+        val added = ChartEditing.add(EditFixtures.state(), ChartEditing.manualTap(4_000, 0.06)) as AddResult.Added
+        assertEquals(tap.x, added.note.x, 0.0)
+        // 畫線：從下面畫上來，最後一個點到暫停鍵旁邊
+        val recorder = LineRecorder(wholeBeats, 3_000, 0.3)
+        recorder.update(4_000, 0.06)
+        val line = recorder.finish() as LineNote
+        assertFalse(Geometry.touchesPause(line.points.last().x, y))
+        // 離開最上面就不推
+        assertEquals(0.06, builder.tap(5_000, 0.06).x, 0.0)
     }
 
     @Test

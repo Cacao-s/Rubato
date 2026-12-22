@@ -13,10 +13,14 @@ import com.ruru.rubato.core.geometry.directionAt
 import com.ruru.rubato.core.geometry.firstFlatSegment
 import com.ruru.rubato.core.geometry.yAt
 import kotlin.math.abs
+import kotlin.math.ceil
 
 /** 擺放檢查不通過的原因；修改畫面的提示對到這幾種（design S8〈手動加點違反規則時〉） */
 enum class PlacementProblem {
-    /** 要按的地方超出左右邊界（WD-07）。修改畫面直接收進邊界內，不擋 */
+    /**
+     * 要按的地方超出左右邊界（WD-07），或碰到左上角的暫停鍵（使用者 2026-12-22）。
+     * 修改畫面直接收進邊界內、從暫停鍵往右推開，不擋
+     */
     OUT_OF_BOUNDS,
 
     /** 畫線有一段太平，和水平線的夾角小於 [Geometry.LINE_MIN_ANGLE_DEG]：「線條要有斜度，不能是橫的」（F2） */
@@ -48,6 +52,7 @@ data class PlacementCheck(val problem: PlacementProblem?, val blockers: List<Not
  * WD-07、WD-09 的硬條件（D-46）：自動產生、整首加減、手動加點共用。
  * - 畫線不能是橫的：每一段和水平線的夾角 ≥ [Geometry.LINE_MIN_ANGLE_DEG]（F2，2026-12-22）。
  * - 邊緣：點擊、長按的頭、畫線的每個點都在 [Geometry.X_MIN]～[Geometry.X_MAX]；長條可以超出畫面。
+ * - 暫停鍵：上面這些要按的圓（含按的範圍 [Geometry.PAUSE_CLEARANCE]）不碰到左上角的暫停鍵（使用者 2026-12-22）；長條、連線可以經過。
  * - 遮擋：長條、畫線（含線寬）不能蓋住別的點要按的地方；兩個點在畫面上的時間有重疊才算（出現 → 判定完）。
  * - 點和點：圓心距離 ≥ (r₁ ＋ r₂) × (1 − ε)，可以疊一點。
  * - 同時：每個按下的時刻，30 ms 內的按下加上還按著的長按、畫線，不超過上限。
@@ -92,10 +97,35 @@ class NotePlacement(
         return if (worst == null) PlacementCheck.OK else PlacementCheck(worst, blockers)
     }
 
-    /** 要按的地方都在左右邊界內（長條不算） */
+    /** 要按的地方都在左右邊界內、也不碰到暫停鍵（長條、連線不算） */
     fun inBounds(note: Note): Boolean {
-        if (!inRange(note.x)) return false
-        return note !is LineNote || note.points.all { inRange(it.x) }
+        if (!inRange(note.x) || underPause(note.x, note.t)) return false
+        return note !is LineNote || note.points.all { inRange(it.x) && !underPause(it.x, it.t) }
+    }
+
+    private fun underPause(x: Double, t: Long): Boolean = Geometry.touchesPause(x, sweep.yAt(t))
+
+    /**
+     * 修改畫面：碰到暫停鍵的點擊、長按的頭、畫線的每個點，各自往右推到剛好不碰（design S8，和超出左右邊界一樣直接收好，不擋）。
+     * 推過的 x 取到 3 位小數時無條件進位，存檔後還是不碰。沒碰到的原樣回傳。
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Note> clearOfPause(note: T): T {
+        val x = pushedX(note.x, note.t)
+        val cleared: Note = when (note) {
+            is TapNote -> if (x == note.x) note else note.copy(x = x)
+            is HoldNote -> if (x == note.x) note else note.copy(x = x)
+            is LineNote -> {
+                val points = note.points.map { point -> pushedX(point.x, point.t).let { if (it == point.x) point else point.copy(x = it) } }
+                if (x == note.x && points == note.points) note else note.copy(x = x, points = points)
+            }
+        }
+        return cleared as T
+    }
+
+    private fun pushedX(x: Double, t: Long): Double {
+        val min = Geometry.pauseClearX(sweep.yAt(t))
+        return if (x >= min) x else ceil(min * 1000.0) / 1000.0
     }
 
     /** 畫線有一段和水平線的夾角小於 [Geometry.LINE_MIN_ANGLE_DEG]（只有畫線會是 true） */

@@ -43,7 +43,7 @@ enum class AddRejection {
             PlacementProblem.COVERS_OTHERS -> COVERS_OTHERS
             PlacementProblem.TOO_CLOSE -> TOO_CLOSE
             PlacementProblem.TOO_MANY_SIMULTANEOUS -> TOO_MANY_SIMULTANEOUS
-            // 超出左右邊界的在建立點的時候就收進邊界內，不會走到這裡
+            // 超出左右邊界、碰到暫停鍵的，在加點之前就收好了，不會走到這裡
             PlacementProblem.OUT_OF_BOUNDS -> TOO_CLOSE
             PlacementProblem.LINE_TOO_FLAT -> FLAT_LINE
         }
@@ -83,12 +83,14 @@ object ChartEditing {
 
     /**
      * 加一個手動的點。[maxFingers] 是這台手機測到的手指數（還沒測就是 null）。
-     * 先看範圍、重複，再照 [NotePlacement] 檢查；沒過就不加。
+     * 碰到暫停鍵的先往右推開（[NotePlacement.clearOfPause]，不擋）；再看範圍、重複，照 [NotePlacement] 檢查，沒過就不加。
      */
-    fun add(state: EditState, note: Note, maxFingers: Int? = null): AddResult {
+    fun add(state: EditState, requested: Note, maxFingers: Int? = null): AddResult {
+        val placement = NotePlacement(state.chart.sweep)
+        val note = placement.clearOfPause(requested)
         if (note.t < state.rangeStartMs || note.t >= state.rangeEndMs) return AddResult.Rejected(AddRejection.OUT_OF_RANGE, note)
         findDuplicate(state, note)?.let { return AddResult.Rejected(AddRejection.DUPLICATE, note, listOf(it)) }
-        val check = NotePlacement(state.chart.sweep).check(note, state.playable, MAX_SIMULTANEOUS)
+        val check = placement.check(note, state.playable, MAX_SIMULTANEOUS)
         if (!check.ok) return AddResult.Rejected(AddRejection.of(check.problem!!), note, check.blockers)
         val chart = state.chart.copy(notes = (state.chart.notes + note).sortedWith(NOTE_ORDER))
         val next = state.copy(chart = chart)

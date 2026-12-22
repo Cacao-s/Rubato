@@ -53,6 +53,17 @@ object Geometry {
     const val HIT_RADIUS_FACTOR = 1.3
     const val HIT_RADIUS = NOTE_RADIUS * HIT_RADIUS_FACTOR
 
+    /**
+     * 暫停鍵的範圍：遊玩區左上角 x 0～[PAUSE_RIGHT]、y 0～[PAUSE_BOTTOM]，節奏點不能蓋住（使用者 2026-12-22）。
+     * S5 的暫停鍵是離遊玩區左上 8 dp、6 dp 的 48 dp 方塊，右下角在 56 dp、54 dp；
+     * 遊玩區最矮 360 dp（寬 640 dp）時換算成 x 0.0875、y 0.15，取 0.09、0.15。比這更矮的螢幕，S5 把暫停鍵縮進這個範圍。
+     */
+    const val PAUSE_RIGHT = 0.09
+    const val PAUSE_BOTTOM = 0.15
+
+    /** 節奏點離暫停鍵要多遠：要按的圓連同按的範圍（[HIT_RADIUS]）都不碰到 */
+    const val PAUSE_CLEARANCE = HIT_RADIUS
+
     /** 節奏點提前多久出現，預設一趟（design〈T_pre 的建議〉，原型做成開關再定） */
     val DEFAULT_T_PRE = TPre.ONE_PASS
 
@@ -61,6 +72,20 @@ object Geometry {
         val dx = (x1 - x2) * ASPECT
         val dy = y1 - y2
         return sqrt(dx * dx + dy * dy)
+    }
+
+    /** 圓心在 ([x], [y])、半徑 [radius]（高度單位）的圓有沒有碰到暫停鍵的範圍；剛好貼著不算 */
+    fun touchesPause(x: Double, y: Double, radius: Double = PAUSE_CLEARANCE): Boolean {
+        val dx = maxOf(0.0, (x - PAUSE_RIGHT) * ASPECT)
+        val dy = maxOf(0.0, y - PAUSE_BOTTOM)
+        return dx * dx + dy * dy < radius * radius - 1e-12
+    }
+
+    /** 高度 [y]、半徑 [radius] 的圓不碰到暫停鍵，x 至少要多少；這個高度碰不到時回傳 0 */
+    fun pauseClearX(y: Double, radius: Double = PAUSE_CLEARANCE): Double {
+        val dy = maxOf(0.0, y - PAUSE_BOTTOM)
+        if (dy >= radius) return 0.0
+        return PAUSE_RIGHT + sqrt(radius * radius - dy * dy) / ASPECT
     }
 }
 

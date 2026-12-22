@@ -105,6 +105,27 @@ class JudgeLineTest {
         assertEquals(0.5, Geometry.distance(0.3, 0.2, 0.3, 0.7), EPS)
     }
 
+    @Test
+    fun pauseKeyAreaKeepsHitCirclesAway() {
+        // 暫停鍵的範圍蓋得住 48 dp 的暫停鍵（離遊玩區左上 8 dp、6 dp），遊玩區最矮算 360 dp
+        assertTrue(56.0 / (360.0 * Geometry.ASPECT) <= Geometry.PAUSE_RIGHT)
+        assertTrue(54.0 / 360.0 <= Geometry.PAUSE_BOTTOM + EPS)
+        // 和暫停鍵下緣同高：圓心要在暫停鍵右邊一個按的範圍以外
+        val level = Geometry.PAUSE_BOTTOM
+        val clear = Geometry.pauseClearX(level)
+        assertEquals(Geometry.PAUSE_RIGHT + Geometry.HIT_RADIUS / Geometry.ASPECT, clear, EPS)
+        assertTrue(Geometry.touchesPause(clear - 0.001, level))
+        assertFalse(Geometry.touchesPause(clear, level))
+        assertTrue(Geometry.touchesPause(Geometry.X_MIN, 0.0))
+        // 靠近右下角：圓剛好碰到角
+        val y = Geometry.PAUSE_BOTTOM + 0.05
+        assertEquals(Geometry.HIT_RADIUS, Geometry.distance(Geometry.pauseClearX(y), y, Geometry.PAUSE_RIGHT, Geometry.PAUSE_BOTTOM), EPS)
+        // 往下離開一個按的範圍就碰不到，最左邊也可以
+        val below = Geometry.PAUSE_BOTTOM + Geometry.HIT_RADIUS + 1e-6
+        assertEquals(0.0, Geometry.pauseClearX(below), 0.0)
+        assertFalse(Geometry.touchesPause(Geometry.X_MIN, below))
+    }
+
     private companion object {
         const val EPS = 1e-9
     }

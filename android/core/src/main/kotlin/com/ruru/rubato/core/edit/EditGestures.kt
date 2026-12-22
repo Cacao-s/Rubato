@@ -9,6 +9,7 @@ import com.ruru.rubato.core.chart.Sweep
 import com.ruru.rubato.core.chart.SweepDirection
 import com.ruru.rubato.core.chart.TapNote
 import com.ruru.rubato.core.generator.BeatIndex
+import com.ruru.rubato.core.generator.NotePlacement
 import com.ruru.rubato.core.geometry.Geometry
 import com.ruru.rubato.core.geometry.directionAt
 import com.ruru.rubato.core.geometry.passIndex
@@ -84,12 +85,17 @@ class PassPage(val sweep: Sweep, val passIndex: Long) {
 }
 
 /**
- * 把手勢變成節奏點（design S8〈增加模式：三種手勢〉）：時間吸到拍子格線，左右收進邊界，只組出點，不檢查規則（規則在 [ChartEditing.add]）。
+ * 把手勢變成節奏點（design S8〈增加模式：三種手勢〉）：時間吸到拍子格線，左右收進邊界、從暫停鍵推開，
+ * 只組出點，不檢查規則（規則在 [ChartEditing.add]）。
  */
 class GestureBuilder(private val chart: Chart, snap: SnapDivision = SnapDivision.DEFAULT) {
     var snap: SnapDivision = snap
 
     private val index: BeatIndex? = if (chart.timing.beats.size >= 2) BeatIndex(chart.timing.beats.toLongArray()) else null
+    private val placement = NotePlacement(chart.sweep)
+
+    /** 碰到左上角暫停鍵的點往右推開（預覽和加上去的位置一樣） */
+    fun <T : Note> clearOfPause(note: T): T = placement.clearOfPause(note)
 
     /** 吸到格線；關閉或沒有拍點時原樣回傳 */
     fun snapTime(t: Long): Long {
@@ -106,7 +112,7 @@ class GestureBuilder(private val chart: Chart, snap: SnapDivision = SnapDivision
         return maxOf(1L, beatMs(t) / division)
     }
 
-    fun tap(t: Long, x: Double): TapNote = ChartEditing.manualTap(snapTime(t), x)
+    fun tap(t: Long, x: Double): TapNote = clearOfPause(ChartEditing.manualTap(snapTime(t), x))
 
     /**
      * 暫停時長按：頭在 [t]（已經是點到的位置換成的時間）、拖到 [dragEndT]（沒拖就是 null＝1 拍）。
@@ -115,7 +121,7 @@ class GestureBuilder(private val chart: Chart, snap: SnapDivision = SnapDivision
     fun holdPaused(t: Long, x: Double, dragEndT: Long?): HoldNote {
         val head = snapTime(t)
         val duration = if (dragEndT == null) beatMs(head) else maxOf(unitMs(head), snapTime(dragEndT) - head)
-        return ChartEditing.manualHold(head, x, duration)
+        return clearOfPause(ChartEditing.manualHold(head, x, duration))
     }
 
     /**
@@ -124,7 +130,7 @@ class GestureBuilder(private val chart: Chart, snap: SnapDivision = SnapDivision
     fun holdPlaying(pressT: Long, releaseT: Long, x: Double): Note {
         val head = snapTime(pressT)
         val duration = snapTime(releaseT) - head
-        return if (duration < beatMs(head) / 2) ChartEditing.manualTap(head, x) else ChartEditing.manualHold(head, x, duration)
+        return clearOfPause(if (duration < beatMs(head) / 2) ChartEditing.manualTap(head, x) else ChartEditing.manualHold(head, x, duration))
     }
 
     /** [t] 之後的下一條格線（「一格▶」）；沒有拍點時往後一個 1/4 趟 */
@@ -180,10 +186,10 @@ class LineRecorder(private val builder: GestureBuilder, startT: Long, startX: Do
     }
 
     /** 目前記到的樣子，給畫面畫預覽；只有線頭時是 null */
-    fun preview(): LineNote? = if (points.isEmpty()) null else ChartEditing.manualLine(headT, headX, points.toList())
+    fun preview(): LineNote? = if (points.isEmpty()) null else builder.clearOfPause(ChartEditing.manualLine(headT, headX, points.toList()))
 
     /** 放開手指：至少 2 個點（線頭加一個）才是畫線，只有線頭就當點擊 */
-    fun finish(): Note = preview() ?: ChartEditing.manualTap(headT, headX)
+    fun finish(): Note = preview() ?: builder.clearOfPause(ChartEditing.manualTap(headT, headX))
 }
 
 /**

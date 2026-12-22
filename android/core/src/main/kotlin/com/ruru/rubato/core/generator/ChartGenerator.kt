@@ -66,7 +66,7 @@ class NoRhythmException(message: String) : Exception(message)
  */
 object ChartGenerator {
     /** 產生器版本，寫進 `analyzed[].gen`；規則改了要改版 */
-    const val VERSION = "1.1.0"
+    const val VERSION = "1.2.0"
 
     /** 建立遊戲：在 [rangeStartMs, rangeEndMs)（歌曲時間）產生整份譜面 */
     fun generate(
