@@ -26,7 +26,7 @@ PLACEHOLDER = re.compile(r"%\d+\$[sd]")
 
 def escape(text: str) -> str:
     text = text.replace("\\", "\\\\").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    text = text.replace("'", "\'").replace('"', '\\"').replace("\n", "\n")
+    text = text.replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n")
     if text.startswith("@") or text.startswith("?"):
         text = "\\" + text
     return text
