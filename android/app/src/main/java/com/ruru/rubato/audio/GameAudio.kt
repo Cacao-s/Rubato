@@ -5,6 +5,7 @@ import android.view.SurfaceHolder
 import com.ruru.rubato.core.audio.DecodedPcm
 import com.ruru.rubato.core.audio.GainEnvelope
 import com.ruru.rubato.core.audio.OutputDevice
+import com.ruru.rubato.core.audio.OutputKind
 import com.ruru.rubato.core.audio.SongClock
 
 /**
@@ -23,7 +24,11 @@ class GameAudio(
     private val appContext = context.applicationContext
     private val outputs = OutputDeviceTracker(appContext)
 
-    val player: SongPlayer = if (pcm != null) MusicPlayer(pcm, envelope) else SilentSongPlayer()
+    val player: SongPlayer = if (pcm != null) MusicPlayer(
+            pcm,
+            envelope,
+            if (outputs.current()?.kind == OutputKind.BLUETOOTH) MusicPlayer.BLUETOOTH_BUFFER_MS else MusicPlayer.INITIAL_BUFFER_MS,
+        ) else SilentSongPlayer()
     val hitSounds = HitSoundPlayer(appContext)
     private val monitor = AudioInterruptionMonitor(appContext, outputs, ::handleInterruption)
 

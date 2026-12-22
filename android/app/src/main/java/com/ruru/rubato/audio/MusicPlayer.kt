@@ -34,6 +34,8 @@ import java.util.concurrent.LinkedBlockingQueue
 class MusicPlayer(
     private val pcm: DecodedPcm,
     private val envelope: GainEnvelope = GainEnvelope.NONE,
+    /** 緩衝起始大小；輸出是藍牙時給大一點（藍牙路徑可能卡住將近半秒，D-32） */
+    private val initialBufferMs: Int = INITIAL_BUFFER_MS,
 ) : SongPlayer {
 
     private sealed interface Command {
@@ -75,6 +77,19 @@ class MusicPlayer(
     /** 時間模型目前靠什麼走（時間戳或播放位置）；給原型量測、除錯用。 */
     @Volatile
     var clockState: AudioClockModel.State = AudioClockModel.State.IDLE
+        private set
+
+    /** 實機量測用（RubatoMeasure）：音樂這條 `AudioTrack` 的 underrun 次數、目前緩衝大小（毫秒）、`WRITE_BLOCKING` 單次最長的耗時（毫秒） */
+    @Volatile
+    var underrunCount: Int = 0
+        private set
+
+    @Volatile
+    var bufferMs: Int = 0
+        private set
+
+    @Volatile
+    var maxWriteBlockMs: Long = 0
         private set
 
     /** 實際出聲的裝置（延遲校正值依裝置記，D-63）；還沒播或拿不到時是 null。 */
@@ -182,7 +197,7 @@ class MusicPlayer(
         private val model = AudioClockModel(sampleRate)
         private val timestamp = AudioTimestamp()
         private var track: AudioTrack = buildTrack()
-        private var tuner: BufferSizeTuner = newTuner(msToFrames(INITIAL_BUFFER_MS))
+        private var tuner: BufferSizeTuner = newTuner(msToFrames(initialBufferMs))
         private var chunkOffset = 0
         private var cursor = 0L
         private var segmentGeneration = 0
@@ -231,7 +246,10 @@ class MusicPlayer(
         }
 
         fun step() {
+            val writeStart = System.nanoTime()
             val result = writeChunk(AudioTrack.WRITE_BLOCKING)
+            val blockedMs = (System.nanoTime() - writeStart) / 1_000_000
+            if (blockedMs > maxWriteBlockMs) maxWriteBlockMs = blockedMs
             if (result < 0) {
                 recover(result, model.songTimeAt(System.nanoTime()))
                 return
@@ -250,6 +268,8 @@ class MusicPlayer(
             if (now >= nextTuneAtNanos) {
                 nextTuneAtNanos = now + TUNE_INTERVAL_NANOS
                 tuner.onCheck(track.underrunCount)?.let { track.bufferSizeInFrames = it }
+                underrunCount = maxOf(underrunCount, track.underrunCount)
+                bufferMs = track.bufferSizeInFrames * 1000 / sampleRate
             }
         }
 
@@ -387,7 +407,7 @@ class MusicPlayer(
 
         private fun newTuner(initialFrames: Int): BufferSizeTuner {
             val capacity = track.bufferCapacityInFrames
-            val minFrames = minOf(msToFrames(INITIAL_BUFFER_MS), capacity)
+            val minFrames = minOf(msToFrames(initialBufferMs), capacity)
             return BufferSizeTuner(
                 initialFrames = initialFrames,
                 minFrames = minFrames,
@@ -400,12 +420,14 @@ class MusicPlayer(
         private fun msToFrames(ms: Int): Int = sampleRate * ms / 1_000
     }
 
-    private companion object {
+    companion object {
         const val TAG = "MusicPlayer"
         const val CHUNKS_PER_SECOND = 100
-        const val INITIAL_BUFFER_MS = 100
-        const val BUFFER_STEP_MS = 50
-        const val CAPACITY_MS = 400
+        /** 音樂靠時間戳對時，不需要低延遲（D-32），緩衝可以很大；實機 Pixel 4＋藍牙耳機卡過 466 ms，所以起始 300 ms、藍牙 500 ms、容量 2 秒 */
+        const val INITIAL_BUFFER_MS = 300
+        const val BLUETOOTH_BUFFER_MS = 500
+        const val BUFFER_STEP_MS = 100
+        const val CAPACITY_MS = 2_000
         const val BYTES_PER_FRAME = 4
         const val TUNE_INTERVAL_NANOS = 100_000_000L
         const val MAX_RECOVERIES = 3

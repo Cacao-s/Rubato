@@ -72,6 +72,10 @@ object Measurements {
         val clockState: String,
         val output: String,
         val hasMusic: Boolean,
+        /** 音樂 AudioTrack 的 underrun 次數、目前緩衝（毫秒）、WRITE_BLOCKING 單次最長耗時（毫秒）；沒有音樂是 null */
+        val musicUnderruns: Int? = null,
+        val musicBufferMs: Int? = null,
+        val musicMaxWriteBlockMs: Long? = null,
         val settings: PrototypeSettings,
     ) {
         /** 按下到響的估計：觸控送到 App 的時間 ＋ 打擊音效輸出延遲 ＋ 等下一批混音（平均半批） */
@@ -150,7 +154,7 @@ object Measurements {
                 "hitOutput=${value.hitOutputLatencyMs?.let { fmt(it) } ?: "-"}ms burst=${fmt(value.hitBurstMs)}ms " +
                 "tapToSound~${value.estimatedTapToSoundMs?.let { fmt(it) } ?: "-"}ms lowLatency=${value.hitLowLatency} " +
                 "rate=${value.hitSampleRate} buffer=${value.hitBufferFrames} clock=${value.clockState} output=${value.output} " +
-                "music=${value.hasMusic} settings=${value.settings}",
+                "music=${value.hasMusic} musicUnderruns=${value.musicUnderruns ?: "-"} musicBuffer=${value.musicBufferMs ?: "-"}ms musicMaxWriteBlock=${value.musicMaxWriteBlockMs ?: "-"}ms settings=${value.settings}",
         )
     }
 

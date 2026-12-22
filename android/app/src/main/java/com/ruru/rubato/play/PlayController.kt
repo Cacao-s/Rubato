@@ -402,6 +402,9 @@ class PlayController(
                 clockState = lastClockState,
                 output = audio.outputDevice?.let { "${it.kind.code}:${it.name}" } ?: "-",
                 hasMusic = audio.hasMusic,
+                musicUnderruns = (audio.player as? MusicPlayer)?.underrunCount,
+                musicBufferMs = (audio.player as? MusicPlayer)?.bufferMs,
+                musicMaxWriteBlockMs = (audio.player as? MusicPlayer)?.maxWriteBlockMs,
                 settings = settings,
             ),
         )
