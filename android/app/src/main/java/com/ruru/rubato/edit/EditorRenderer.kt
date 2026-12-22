@@ -140,8 +140,7 @@ class EditorRenderer(private val resources: Resources) {
                 stroke.color = withAlpha(theme.SUBTLE, if (head) 0.75f else 0.4f)
                 val y = layout.screenY(sweep.yAt(t))
                 canvas.drawLine(left, y, right, y, stroke)
-                text.color = withAlpha(theme.SUBTLE, 0.8f)
-                canvas.drawText(labels?.label(i) ?: "", right - layout.size(0.02), y - layout.size(0.01), text)
+                drawBeatLabel(canvas, layout, labels?.label(i) ?: "", right - layout.size(0.02), y - layout.size(0.01))
             }
             val division = if (snap == SnapDivision.OFF || snap == SnapDivision.WHOLE) 1 else snap.division
             if (division > 1 && i + 1 < beats.size) {
@@ -159,6 +158,22 @@ class EditorRenderer(private val resources: Resources) {
             i++
         }
         text.textAlign = Paint.Align.LEFT
+    }
+
+    /**
+     * 「第幾拍」靠右對齊在 [right]、基線在 [baseline]。初雪右上的樹枝、麻雀和右下的腳印會蓋到標籤，
+     * 墊一塊背景色的圓角底，標籤一定看得清楚；底只到基線下一點，不蓋到格線
+     */
+    private fun drawBeatLabel(canvas: Canvas, layout: PlayLayout, label: String, right: Float, baseline: Float) {
+        if (snow) {
+            val pad = layout.size(0.008)
+            val top = baseline + text.ascent() - pad / 2
+            val bottom = baseline + pad / 2
+            fill.color = theme.BG_TOP
+            canvas.drawRoundRect(right - text.measureText(label) - pad, top, right + pad, bottom, pad, pad, fill)
+        }
+        text.color = withAlpha(theme.SUBTLE, 0.8f)
+        canvas.drawText(label, right, baseline, text)
     }
 
     /** 判定線：兩端不加記號（使用者 2026-12-22） */
