@@ -345,15 +345,6 @@ class SnowArt {
         canvas.drawLine(x0, y0 - 4f * k, x1, y1 - 4f * k, stroke)
     }
 
-    /** 同時要按的兩個點之間：一根很細的枯枝，中間一個小杈 */
-    fun drawConnector(canvas: Canvas, x0: Float, x1: Float, y: Float, alpha: Float) {
-        stroke.color = alpha(FirstSnowTheme.BRANCH, 0.7f * alpha)
-        stroke.strokeWidth = 2.5f * k
-        canvas.drawLine(x0, y, x1, y, stroke)
-        val mid = (x0 + x1) / 2
-        canvas.drawLine(mid, y, mid + 16f * k, y - 12f * k, stroke)
-    }
-
     /** 麻雀：[facingRight] 是往右看；[s] 是形狀縮放（頭 0.82、後面的點 0.42，乘上 [unit]） */
     fun drawSparrow(canvas: Canvas, x: Float, y: Float, s: Float, facingRight: Boolean, color: Int, alpha: Float) {
         sparrow(canvas, x, y, s, facingRight, color, alpha)

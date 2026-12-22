@@ -106,7 +106,6 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         val lo = lowerBound(game.sortedTimes, windowStart)
         val hi = upperBound(game.sortedTimes, windowEnd)
         for (k in lo until hi) drawBody(canvas, layout, scene, game.order[k], now)
-        drawConnectors(canvas, layout, scene, lo, hi, now)
         for (k in hi - 1 downTo lo) drawHead(canvas, layout, scene, game.order[k], now)
 
         for (effect in scene.frame.effects) drawEffect(canvas, layout, effect, now)
@@ -372,27 +371,6 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
             val passed = state == NoteState.ACTIVE && point.t <= now
             art.drawSparrow(canvas, x, y - 8f * unit, unit * 0.42f, x >= px, color, alpha * if (passed) 0.25f else 1f)
             px = x
-        }
-    }
-
-    /** 同時要按的點：中間一條很淡的月白細線（design、design-style） */
-    private fun drawConnectors(canvas: Canvas, layout: PlayLayout, scene: PlayScene, lo: Int, hi: Int, now: Double) {
-        val game = scene.game
-        stroke.strokeWidth = layout.size(0.004)
-        for (k in lo until hi - 1) {
-            if (game.sortedTimes[k] != game.sortedTimes[k + 1]) continue
-            val a = game.notes[game.order[k]]
-            val b = game.notes[game.order[k + 1]]
-            if (scene.frame.states[game.order[k]] != NoteState.PENDING || scene.frame.states[game.order[k + 1]] != NoteState.PENDING) continue
-            val alpha = minOf(noteAlpha(a, scene, now), noteAlpha(b, scene, now))
-            if (alpha <= 0f) continue
-            val y = layout.screenY(a.headY(game.sweep))
-            if (snow) {
-                art.drawConnector(canvas, layout.screenX(a.x), layout.screenX(b.x), y, alpha)
-                continue
-            }
-            stroke.color = withAlpha(theme.JUDGE_LINE, 0.35f * alpha)
-            canvas.drawLine(layout.screenX(a.x), y, layout.screenX(b.x), y, stroke)
         }
     }
 

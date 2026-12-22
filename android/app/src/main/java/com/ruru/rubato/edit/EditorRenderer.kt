@@ -78,7 +78,6 @@ class EditorRenderer(private val resources: Resources) {
         for (note in next) drawBody(canvas, layout, sweep, note, NEXT_ALPHA, null)
         for (note in next) drawHead(canvas, layout, sweep, note, NEXT_ALPHA, null)
         for (note in here) drawBody(canvas, layout, sweep, note, 1f, null)
-        drawConnectors(canvas, layout, sweep, here)
         for (note in here.asReversed()) drawHead(canvas, layout, sweep, note, 1f, null)
 
         drawJudgeLine(canvas, layout, sweep, c.timeMs)
@@ -260,18 +259,6 @@ class EditorRenderer(private val resources: Resources) {
         val dot = layout.size(Geometry.LINE_DOT_RADIUS)
         fill.color = withAlpha(color, 0.95f * alpha)
         for (point in note.points) canvas.drawCircle(layout.screenX(point.x), layout.screenY(sweep.yAt(point.t)), dot, fill)
-    }
-
-    private fun drawConnectors(canvas: Canvas, layout: PlayLayout, sweep: Sweep, notes: List<Note>) {
-        stroke.strokeWidth = layout.size(0.004)
-        stroke.color = withAlpha(theme.JUDGE_LINE, 0.35f)
-        val sorted = notes.sortedBy { it.t }
-        for (k in 0 until sorted.size - 1) {
-            if (sorted[k].t != sorted[k + 1].t) continue
-            val y = layout.screenY(sweep.yAt(sorted[k].t))
-            if (snow) art.drawConnector(canvas, layout.screenX(sorted[k].x), layout.screenX(sorted[k + 1].x), y, 1f)
-            else canvas.drawLine(layout.screenX(sorted[k].x), y, layout.screenX(sorted[k + 1].x), y, stroke)
-        }
     }
 
     private fun drawHead(canvas: Canvas, layout: PlayLayout, sweep: Sweep, note: Note, alpha: Float, tint: Int?) {
