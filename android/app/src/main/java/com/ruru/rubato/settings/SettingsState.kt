@@ -13,6 +13,7 @@ import com.ruru.rubato.core.calibration.CalibrationEntry
 import com.ruru.rubato.core.calibration.CalibrationTable
 import com.ruru.rubato.db.DbGameSettingsStore
 import com.ruru.rubato.db.RubatoDb
+import com.ruru.rubato.play.AppTheme
 
 /**
  * S9～S11 共用的設定狀態：讀寫「跟著備份」的遊戲設定（[GameSettingsStore]）和「這台手機」的偏好設定（[DeviceStore]）。
@@ -60,7 +61,10 @@ class SettingsState(
         AppCompatDelegate.setApplicationLocales(language.toLocales())
     }
 
-    fun setTheme(id: String) = update(game.copy(themeId = id))
+    fun setTheme(id: String) {
+        update(game.copy(themeId = id))
+        AppTheme.select(id)
+    }
 
     fun setHitSound(on: Boolean) = update(game.copy(hitSound = on))
 

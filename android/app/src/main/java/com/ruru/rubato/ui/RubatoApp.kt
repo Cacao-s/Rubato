@@ -23,6 +23,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -35,7 +41,7 @@ import com.ruru.rubato.create.GenerateScreen
 import com.ruru.rubato.create.RangeScreen
 import com.ruru.rubato.edit.EditorScreen
 import com.ruru.rubato.play.PlayScreen
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.prototype.MeasurementScreen
 import com.ruru.rubato.prototype.PrototypeSettingsScreen
 import com.ruru.rubato.library.GamesScreen
@@ -49,22 +55,40 @@ import com.ruru.rubato.settings.HowToPlayScreen
 import com.ruru.rubato.settings.SettingsHost
 import com.ruru.rubato.settings.TouchTestScreen
 
-/** 「星軌夜」的一般畫面配色（design-style〈方向 B〉）；Material 3 只當元件底（D-18） */
+/** 目前主題的一般畫面配色（design-style 各主題的〈配色〉）；Material 3 只當元件底（D-18），選了主題馬上跟著換 */
 @Composable
 fun RubatoTheme(content: @Composable () -> Unit) {
+    val theme = AppTheme.colors
+    val activity = LocalContext.current as? ComponentActivity
+    SideEffect {
+        val transparent = android.graphics.Color.TRANSPARENT
+        activity?.enableEdgeToEdge(
+            statusBarStyle = if (theme.bright) SystemBarStyle.light(transparent, transparent) else SystemBarStyle.dark(transparent),
+            navigationBarStyle = if (theme.bright) SystemBarStyle.light(transparent, transparent) else SystemBarStyle.dark(transparent),
+        )
+    }
+    val primary = Color(theme.accent)
+    val onPrimary = Color(theme.onAccent)
+    val secondary = Color(theme.hold)
+    val background = Color(theme.bgTop)
+    val onBackground = Color(theme.hud)
+    val surfaceVariant = Color(theme.bgBottom)
+    val onSurfaceVariant = Color(theme.subtle)
+    val colorScheme = if (theme.bright) {
+        lightColorScheme(
+            primary = primary, onPrimary = onPrimary, secondary = secondary,
+            background = background, onBackground = onBackground, surface = background, onSurface = onBackground,
+            surfaceVariant = surfaceVariant, onSurfaceVariant = onSurfaceVariant, outline = onSurfaceVariant,
+        )
+    } else {
+        darkColorScheme(
+            primary = primary, onPrimary = onPrimary, secondary = secondary,
+            background = background, onBackground = onBackground, surface = background, onSurface = onBackground,
+            surfaceVariant = surfaceVariant, onSurfaceVariant = onSurfaceVariant, outline = onSurfaceVariant,
+        )
+    }
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(StarTrailTheme.ACCENT),
-            onPrimary = Color(StarTrailTheme.BG_TOP),
-            secondary = Color(StarTrailTheme.HOLD),
-            background = Color(StarTrailTheme.BG_TOP),
-            onBackground = Color(StarTrailTheme.HUD),
-            surface = Color(StarTrailTheme.BG_TOP),
-            onSurface = Color(StarTrailTheme.HUD),
-            surfaceVariant = Color(StarTrailTheme.BG_BOTTOM),
-            onSurfaceVariant = Color(StarTrailTheme.SUBTLE),
-            outline = Color(StarTrailTheme.SUBTLE),
-        ),
+        colorScheme = colorScheme,
         content = content,
     )
 }

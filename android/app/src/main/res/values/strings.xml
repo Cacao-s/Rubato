@@ -358,7 +358,8 @@
     <string name="settings_touch">Touch test</string>
     <string name="settings_touch_button">Test</string>
     <string name="settings_ui_sound">Result and button sounds</string>
-    <string name="theme_star_trail">Starlit Night</string>
+    <string name="theme_1_name">Star Trails</string>
+    <string name="theme_2_name">First Snow</string>
     <string name="touch_done">Done</string>
     <string name="touch_instruction">Put your fingers down one at a time, as many as you can</string>
     <string name="touch_no_swipe">Keep your fingers still. Some phones take a screenshot when three fingers swipe down.</string>

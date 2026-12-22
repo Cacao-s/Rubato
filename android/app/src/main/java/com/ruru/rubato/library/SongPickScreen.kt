@@ -49,7 +49,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ruru.rubato.R
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.db.SongKind
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.PageHeader
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +93,7 @@ fun SongPickScreen(vm: AppViewModel) {
             Box(Modifier.weight(1f)) { PageHeader(title, vm::closeSongPicker) }
             if (vm.loadingSong) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
         }
-        vm.message?.let { Text(it.text(), color = Color(StarTrailTheme.GOOD), modifier = Modifier.padding(vertical = 4.dp)) }
+        vm.message?.let { Text(it.text(), color = Color(AppTheme.GOOD), modifier = Modifier.padding(vertical = 4.dp)) }
         if (vm.nearPermissionLimit) {
             Text(stringResource(R.string.s2_near_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

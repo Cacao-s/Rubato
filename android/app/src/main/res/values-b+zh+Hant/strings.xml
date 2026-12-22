@@ -358,7 +358,8 @@
     <string name="settings_touch">觸控測試</string>
     <string name="settings_touch_button">測試</string>
     <string name="settings_ui_sound">結算與按鈕音效</string>
-    <string name="theme_star_trail">星軌夜</string>
+    <string name="theme_1_name">星軌</string>
+    <string name="theme_2_name">初雪</string>
     <string name="touch_done">完成</string>
     <string name="touch_instruction">把手指一根一根放上來，越多越好</string>
     <string name="touch_no_swipe">手指放上去不要滑動；有些手機三指往下滑會截圖</string>

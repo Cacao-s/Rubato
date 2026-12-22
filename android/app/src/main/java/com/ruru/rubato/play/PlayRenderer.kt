@@ -1,5 +1,6 @@
 package com.ruru.rubato.play
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -9,6 +10,7 @@ import android.graphics.Shader
 import com.ruru.rubato.core.chart.HoldNote
 import com.ruru.rubato.core.chart.LineNote
 import com.ruru.rubato.core.chart.Note
+import com.ruru.rubato.core.chart.Sweep
 import com.ruru.rubato.core.chart.SweepDirection
 import com.ruru.rubato.core.chart.TapNote
 import com.ruru.rubato.core.geometry.Geometry
@@ -51,8 +53,10 @@ class PlayScene(val game: PlayGame, val title: String, val silent: Boolean) {
  *
  * 每格不配置新物件（字串除外的量測文字每半秒換一次），避免 GC 讓畫面頓一下。
  */
-class PlayRenderer {
-    private val theme = StarTrailTheme
+class PlayRenderer(private val backgroundImage: Bitmap? = null) {
+    private val theme = AppTheme
+    private val snow: Boolean = AppTheme.colors.art == ThemeArt.FIRST_SNOW
+    private val art = SnowArt()
 
     private val bgPaint = Paint()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -65,7 +69,7 @@ class PlayRenderer {
         textAlign = Paint.Align.CENTER
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
-        color = StarTrailTheme.BG_TOP
+        color = AppTheme.BG_TOP
     }
     private val path = Path()
     private val arc = RectF()
@@ -80,8 +84,12 @@ class PlayRenderer {
     fun draw(canvas: Canvas, layout: PlayLayout, scene: PlayScene) {
         configure(layout)
         val now = scene.displayMs
-        canvas.drawRect(0f, 0f, layout.surfaceWidth.toFloat(), layout.surfaceHeight.toFloat(), bgPaint)
-        drawStars(canvas)
+        if (snow) {
+            art.drawBackground(canvas, layout, backgroundImage)
+        } else {
+            canvas.drawRect(0f, 0f, layout.surfaceWidth.toFloat(), layout.surfaceHeight.toFloat(), bgPaint)
+            drawStars(canvas)
+        }
         drawProgress(canvas, layout, scene, now)
         drawJudgeLine(canvas, layout, scene, now)
 
@@ -103,6 +111,7 @@ class PlayRenderer {
     private fun configure(layout: PlayLayout) {
         if (configured === layout) return
         configured = layout
+        if (snow) art.configure(layout)
         bgPaint.shader = LinearGradient(
             0f, 0f, 0f, layout.surfaceHeight.toFloat(),
             theme.BG_TOP, theme.BG_BOTTOM, Shader.TileMode.CLAMP,
@@ -157,6 +166,10 @@ class PlayRenderer {
     private fun drawJudgeLine(canvas: Canvas, layout: PlayLayout, scene: PlayScene, now: Double) {
         val sweep = scene.game.sweep
         val y = layout.screenY(sweep.yAt(now))
+        if (snow) {
+            art.drawJudgeLine(canvas, layout, y, sweep.directionAt(now) == SweepDirection.DOWN)
+            return
+        }
         val w = layout.surfaceWidth.toFloat()
         val glow = layout.size(0.018)
         val core = layout.size(0.0035)
@@ -242,10 +255,15 @@ class PlayRenderer {
         val half = layout.size(Geometry.HOLD_WIDTH) / 2f
         val top = layout.screenY(minOf(y0, y1))
         val bottom = layout.screenY(maxOf(y0, y1))
-        fill.color = withAlpha(color, 0.30f * alpha)
-        canvas.drawRect(cx - half, top, cx + half, bottom, fill)
-        fill.color = withAlpha(color, 0.75f * alpha)
-        canvas.drawRect(cx - half * 0.3f, top, cx + half * 0.3f, bottom, fill)
+        if (snow) {
+            val headEdge = if (sign > 0) top else bottom
+            art.drawHoldBar(canvas, cx, half * 2, headEdge, if (sign > 0) bottom else top, color, alpha, late)
+        } else {
+            fill.color = withAlpha(color, 0.30f * alpha)
+            canvas.drawRect(cx - half, top, cx + half, bottom, fill)
+            fill.color = withAlpha(color, 0.75f * alpha)
+            canvas.drawRect(cx - half * 0.3f, top, cx + half * 0.3f, bottom, fill)
+        }
         if (end < 0.0 || end > 1.0) {
             // 長條超出遊玩區邊緣：畫到邊緣為止，邊上一個「還有」的小箭頭（design、WD-07）
             val edgeY = layout.screenY(y1) - sign.toFloat() * layout.size(0.03)
@@ -276,6 +294,10 @@ class PlayRenderer {
         val color = if (late) theme.MISS else theme.LINE
         var px = layout.screenX(note.x)
         var py = layout.screenY(note.headY(sweep))
+        if (snow) {
+            drawSparrowLine(canvas, layout, sweep, note, state, alpha, color, now)
+            return
+        }
         val band = layout.size(Geometry.LINE_WIDTH)
         val coreWidth = layout.size(0.006)
         for (point in note.points) {
@@ -300,6 +322,29 @@ class PlayRenderer {
         }
     }
 
+    /** 初雪的畫線：細枝加帶子，枝上停著麻雀（頭大、後面的小），麻雀看向前進的方向 */
+    private fun drawSparrowLine(canvas: Canvas, layout: PlayLayout, sweep: Sweep, note: LineNote, state: NoteState, alpha: Float, color: Int, now: Double) {
+        var px = layout.screenX(note.x)
+        var py = layout.screenY(note.headY(sweep))
+        for (point in note.points) {
+            val x = layout.screenX(point.x)
+            val y = layout.screenY(point.y(sweep))
+            val passed = state == NoteState.ACTIVE && point.t <= now
+            art.drawLineSegment(canvas, px, py, x, y, color, alpha * if (passed) 0.25f else 1f)
+            px = x
+            py = y
+        }
+        val unit = layout.size(Geometry.NOTE_RADIUS) / SnowArt.NOTE_UNITS
+        px = layout.screenX(note.x)
+        for (point in note.points) {
+            val x = layout.screenX(point.x)
+            val y = layout.screenY(point.y(sweep))
+            val passed = state == NoteState.ACTIVE && point.t <= now
+            art.drawSparrow(canvas, x, y - 8f * unit, unit * 0.42f, x >= px, color, alpha * if (passed) 0.25f else 1f)
+            px = x
+        }
+    }
+
     /** 同時要按的點：中間一條很淡的月白細線（design、design-style） */
     private fun drawConnectors(canvas: Canvas, layout: PlayLayout, scene: PlayScene, lo: Int, hi: Int, now: Double) {
         val game = scene.game
@@ -311,8 +356,12 @@ class PlayRenderer {
             if (scene.frame.states[game.order[k]] != NoteState.PENDING || scene.frame.states[game.order[k + 1]] != NoteState.PENDING) continue
             val alpha = minOf(noteAlpha(a, scene, now), noteAlpha(b, scene, now))
             if (alpha <= 0f) continue
-            stroke.color = withAlpha(theme.JUDGE_LINE, 0.35f * alpha)
             val y = layout.screenY(a.headY(game.sweep))
+            if (snow) {
+                art.drawConnector(canvas, layout.screenX(a.x), layout.screenX(b.x), y, alpha)
+                continue
+            }
+            stroke.color = withAlpha(theme.JUDGE_LINE, 0.35f * alpha)
             canvas.drawLine(layout.screenX(a.x), y, layout.screenX(b.x), y, stroke)
         }
     }
@@ -328,7 +377,7 @@ class PlayRenderer {
                 is HoldNote -> {
                     val cx = layout.screenX(note.x)
                     val cy = layout.screenY(note.headY(game.sweep))
-                    drawStar(canvas, cx, cy, r, theme.HOLD, 1f)
+                    if (snow) art.drawHoldHead(canvas, cx, cy, r / SnowArt.NOTE_UNITS, theme.HOLD, 1f, false) else drawStar(canvas, cx, cy, r, theme.HOLD, 1f)
                     // 剩餘環：逆時針減少，減完＝長按結束
                     val remaining = (1.0 - (now - note.t) / note.durationMs).coerceIn(0.0, 1.0).toFloat()
                     drawRing(canvas, cx, cy, r * 1.08f, layout.size(0.012), theme.HUD, 1f, -360f * remaining)
@@ -350,7 +399,21 @@ class PlayRenderer {
         }
         val cx = layout.screenX(note.x)
         val cy = layout.screenY(note.headY(game.sweep))
-        drawStar(canvas, cx, cy, r * scale, color, alpha * if (late) 0.6f else 1f)
+        val headAlpha = alpha * if (late) 0.6f else 1f
+        if (snow) {
+            val unit = r * scale / SnowArt.NOTE_UNITS
+            when (note) {
+                is HoldNote -> art.drawHoldHead(canvas, cx, cy, unit, color, headAlpha, late)
+                is LineNote -> {
+                    val firstX = note.points.firstOrNull()?.let { layout.screenX(it.x) } ?: cx
+                    art.drawSparrow(canvas, cx + 2f * unit, cy + 4f * unit, unit * 0.82f, firstX >= cx, color, headAlpha)
+                }
+                is TapNote -> art.drawTap(canvas, cx, cy, unit, color, headAlpha, late)
+            }
+            if (!late) drawRing(canvas, cx, cy, r * scale * 1.08f, layout.size(0.010), color, alpha * 0.2f, 360f)
+        } else {
+            drawStar(canvas, cx, cy, r * scale, color, headAlpha)
+        }
         if (!late) {
             // 進度環：出現時 0，到判定時間剛好畫滿（design〈節奏點從出現到消失〉）
             val progress = note.approachProgress(game.sweep, now, game.tPre).toFloat()
@@ -395,6 +458,13 @@ class PlayRenderer {
         val t = now.coerceIn(note.t.toDouble(), note.endMs.toDouble())
         val cx = layout.screenX(x)
         val cy = layout.screenY(sweep.yAt(t))
+        if (snow) {
+            val nx = note.points.firstOrNull { now <= it.t }?.let { layout.screenX(it.x) } ?: cx
+            val unit = r / SnowArt.NOTE_UNITS
+            art.drawSparrow(canvas, cx + 2f * unit, cy + 4f * unit, unit * 0.82f, nx >= cx, theme.LINE, 1f)
+            drawRing(canvas, cx, cy, r * 1.08f, layout.size(0.010), theme.LINE, 0.9f, 360f)
+            return
+        }
         fill.color = withAlpha(theme.LINE, 0.35f)
         canvas.drawCircle(cx, cy, r * 0.9f, fill)
         drawRing(canvas, cx, cy, r * 0.9f, layout.size(0.010), theme.HUD, 0.9f, 360f)
@@ -410,7 +480,10 @@ class PlayRenderer {
             fill.color = withAlpha(theme.MISS, 0.7f * (1f - (age / MISS_FADE_MS).toFloat()))
             canvas.drawCircle(cx, cy, layout.size(effect.fadeRadius), fill)
         }
-        if (effect.burst && age < BURST_MS) {
+        if (effect.burst && age < BURST_MS && snow) {
+            val p = (age / BURST_MS).toFloat()
+            art.drawBurst(canvas, cx, cy, r, if (effect.small) 0.6f else 1f, p, effect.grade == Grade.PERFECT)
+        } else if (effect.burst && age < BURST_MS) {
             // 爆開：一個擴散圈加 8 顆小星（每組粒子上限 15，D-24）
             val p = (age / BURST_MS).toFloat()
             val size = if (effect.small) 0.6f else 1f

@@ -32,7 +32,7 @@ import com.ruru.rubato.library.rankText
 import com.ruru.rubato.library.scoreText
 import androidx.compose.ui.res.stringResource
 import com.ruru.rubato.R
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
 import java.util.Locale
 
 /** S7 結算：分數、評級、最大連擊、各判定次數、和最佳紀錄比（F4）。先不放動畫 */
@@ -58,10 +58,10 @@ fun ResultScreen(vm: AppViewModel) {
             Box(
                 Modifier
                     .size(140.dp)
-                    .border(3.dp, Color(StarTrailTheme.ACCENT), RoundedCornerShape(12.dp)),
+                    .border(3.dp, Color(AppTheme.ACCENT), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(rankLabel(summary.rank), fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Color(StarTrailTheme.ACCENT))
+                Text(rankLabel(summary.rank), fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Color(AppTheme.ACCENT))
             }
             Spacer(Modifier.width(40.dp))
             Column {
@@ -69,18 +69,18 @@ fun ResultScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(8.dp))
                 result.best?.let { best ->
                     when (best.outcome) {
-                        BestOutcome.FIRST -> Text(stringResource(R.string.s7_new), color = Color(StarTrailTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
-                        BestOutcome.NEW_RECORD -> Text(stringResource(R.string.s7_new_record), color = Color(StarTrailTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
+                        BestOutcome.FIRST -> Text(stringResource(R.string.s7_new), color = Color(AppTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
+                        BestOutcome.NEW_RECORD -> Text(stringResource(R.string.s7_new_record), color = Color(AppTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
                         else -> Unit
                     }
                 }
                 Text(stringResource(R.string.s7_max_combo, summary.maxCombo), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    GradeCount(stringResource(R.string.s7_perfect), summary.perfect, StarTrailTheme.PERFECT)
-                    GradeCount(stringResource(R.string.s7_great), summary.great, StarTrailTheme.GREAT)
-                    GradeCount(stringResource(R.string.s7_good), summary.good, StarTrailTheme.GOOD)
-                    GradeCount(stringResource(R.string.s7_miss), summary.miss, StarTrailTheme.MISS)
+                    GradeCount(stringResource(R.string.s7_perfect), summary.perfect, AppTheme.PERFECT)
+                    GradeCount(stringResource(R.string.s7_great), summary.great, AppTheme.GREAT)
+                    GradeCount(stringResource(R.string.s7_good), summary.good, AppTheme.GOOD)
+                    GradeCount(stringResource(R.string.s7_miss), summary.miss, AppTheme.MISS)
                 }
             }
         }
@@ -94,7 +94,7 @@ fun ResultScreen(vm: AppViewModel) {
             if (shown != null) {
                 Row {
                     Text(shown, style = MaterialTheme.typography.titleMedium)
-                    if (best.chartChanged) Text("  ${stringResource(R.string.common_chart_changed)}", color = Color(StarTrailTheme.GOOD))
+                    if (best.chartChanged) Text("  ${stringResource(R.string.common_chart_changed)}", color = Color(AppTheme.GOOD))
                 }
             }
         }

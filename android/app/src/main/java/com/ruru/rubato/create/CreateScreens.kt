@@ -25,7 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.GenerationUi
 import com.ruru.rubato.ui.PageHeader
@@ -146,7 +146,7 @@ fun GenerateScreen(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (generated.modelProblems.isNotEmpty()) {
-                    Text(stringResource(R.string.s4_model_problems, generated.modelProblems.joinToString("; ")), color = Color(StarTrailTheme.GOOD))
+                    Text(stringResource(R.string.s4_model_problems, generated.modelProblems.joinToString("; ")), color = Color(AppTheme.GOOD))
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -161,7 +161,7 @@ fun GenerateScreen(vm: AppViewModel) {
         is GenerationUi.Failed -> {
             BackHandler { vm.go(Screen.RANGE) }
             Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
-                Text(stringResource(R.string.s4_failed, state.message.text()), style = MaterialTheme.typography.titleLarge, color = Color(StarTrailTheme.GOOD))
+                Text(stringResource(R.string.s4_failed, state.message.text()), style = MaterialTheme.typography.titleLarge, color = Color(AppTheme.GOOD))
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text(stringResource(R.string.common_other_song)) }

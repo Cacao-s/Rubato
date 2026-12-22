@@ -93,6 +93,7 @@ class PlayController(
         ),
         ::onInterrupted,
     ).also {
+        AppTheme.loadHitSound(context, it.hitSounds.sampleRate)?.let { sound -> it.hitSounds.sound = sound }
         it.hitSounds.enabled = options.hitSound
         it.hitSounds.playOnBluetooth = options.hitOnBluetooth
     }
@@ -107,7 +108,7 @@ class PlayController(
     private var resumeFromMs = game.leadStartMs
     private val compensationMs = options.compensationMs.toDouble()
     private val scene = PlayScene(game, song.displayTitle, silent = song.pcm == null)
-    private val renderer = PlayRenderer()
+    private val renderer = PlayRenderer(AppTheme.loadBackground(context))
     private val renderCues = PlayGame.HitCount()
     private val touchCues = PlayGame.HitCount()
     private val judgeNow: () -> Double = { audio.songTimeAt(System.nanoTime()) / 1000.0 - compensationMs - JUDGE_LAG_MS }

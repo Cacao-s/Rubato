@@ -73,7 +73,7 @@ fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
     }
     BackHandler { controller.onBack() }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(StarTrailTheme.BG_TOP))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(AppTheme.BG_TOP))) {
         AndroidView(factory = { PlayView(it, controller) }, modifier = Modifier.fillMaxSize())
 
         val aspect = 16f / 9f
@@ -118,7 +118,7 @@ private fun PauseButton(modifier: Modifier, onClick: () -> Unit) {
                 Box(
                     Modifier
                         .size(width = 5.dp, height = 18.dp)
-                        .background(Color(StarTrailTheme.HUD), RoundedCornerShape(2.dp)),
+                        .background(Color(AppTheme.HUD), RoundedCornerShape(2.dp)),
                 )
             }
         }
@@ -145,10 +145,10 @@ private fun Overlay(content: @Composable () -> Unit) {
 private fun Panel(content: @Composable () -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = Color(StarTrailTheme.BG_BOTTOM),
+        color = Color(AppTheme.BG_BOTTOM),
         modifier = Modifier
             .widthIn(max = 460.dp)
-            .border(1.dp, Color(StarTrailTheme.SUBTLE).copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
+            .border(1.dp, Color(AppTheme.SUBTLE).copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
     ) {
         Column(Modifier.padding(24.dp)) { content() }
     }
@@ -170,21 +170,21 @@ private fun PausePanel(controller: PlayController, phase: PlayPhase.Paused, onEx
     Panel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.s6_paused), style = MaterialTheme.typography.titleLarge)
-            Text("${clock(elapsed)} / ${clock(length)}", color = Color(StarTrailTheme.SUBTLE))
+            Text("${clock(elapsed)} / ${clock(length)}", color = Color(AppTheme.SUBTLE))
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(song.displayTitle, color = Color(StarTrailTheme.SUBTLE), modifier = Modifier.weight(1f), maxLines = 1)
-            Text(stringResource(R.string.common_difficulty, song.difficulty), color = Color(StarTrailTheme.SUBTLE))
+            Text(song.displayTitle, color = Color(AppTheme.SUBTLE), modifier = Modifier.weight(1f), maxLines = 1)
+            Text(stringResource(R.string.common_difficulty, song.difficulty), color = Color(AppTheme.SUBTLE))
         }
         Text(stringResource(R.string.s6_score_combo, String.format(Locale.US, "%07d", summary.score), controller.game.combo()))
         phase.reason?.let {
             Spacer(Modifier.height(8.dp))
-            Text("! ${it.text()}", color = Color(StarTrailTheme.ACCENT))
+            Text("! ${it.text()}", color = Color(AppTheme.ACCENT))
         }
         phase.notice?.let {
             Spacer(Modifier.height(8.dp))
-            Text(it.text(), color = Color(StarTrailTheme.GOOD))
+            Text(it.text(), color = Color(AppTheme.GOOD))
         }
         Spacer(Modifier.height(16.dp))
         Button(onClick = { controller.resume() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.s6_resume)) }

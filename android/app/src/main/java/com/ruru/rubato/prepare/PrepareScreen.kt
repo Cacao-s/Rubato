@@ -27,7 +27,7 @@ import com.ruru.rubato.library.scoreText
 import androidx.compose.ui.res.stringResource
 import com.ruru.rubato.R
 import com.ruru.rubato.edit.ChartChanged
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.settings.formatOffset
 import com.ruru.rubato.settings.outputLabel
 import com.ruru.rubato.ui.AppViewModel
@@ -60,7 +60,7 @@ fun PrepareScreen(vm: AppViewModel) {
                 val best = state.bestRec
                 if (best != null) {
                     Text(stringResource(R.string.s14_best, rankText(best.rank), scoreText(best.score)))
-                    if (ChartChanged.isChanged(best.scoreChartRev, state.chartRev)) Text(stringResource(R.string.common_chart_changed), color = Color(StarTrailTheme.GOOD))
+                    if (ChartChanged.isChanged(best.scoreChartRev, state.chartRev)) Text(stringResource(R.string.common_chart_changed), color = Color(AppTheme.GOOD))
                 }
             }
         }
@@ -77,12 +77,12 @@ fun PrepareScreen(vm: AppViewModel) {
             )
             Spacer(Modifier.height(8.dp))
             if (state.callNotice) {
-                Text(stringResource(R.string.s14_call_notice), color = Color(StarTrailTheme.GOOD))
+                Text(stringResource(R.string.s14_call_notice), color = Color(AppTheme.GOOD))
                 OutlinedButton(onClick = vm::retryPrepare) { Text(stringResource(R.string.common_retry)) }
             }
             when (val alert = state.alerts.firstOrNull()) {
                 is PrepareAlert.MissingMusic -> {
-                    Text(stringResource(R.string.s14_missing_music), color = Color(StarTrailTheme.GOOD))
+                    Text(stringResource(R.string.s14_missing_music), color = Color(AppTheme.GOOD))
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(onClick = { vm.openReassignPicker(game.id) }) { Text(stringResource(R.string.s14_reassign)) }
@@ -90,7 +90,7 @@ fun PrepareScreen(vm: AppViewModel) {
                     }
                 }
                 is PrepareAlert.Uncalibrated -> {
-                    Text(stringResource(R.string.s14_uncalibrated, outputLabel(alert.device)), color = Color(StarTrailTheme.GOOD))
+                    Text(stringResource(R.string.s14_uncalibrated, outputLabel(alert.device)), color = Color(AppTheme.GOOD))
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = { vm.go(Screen.CALIBRATE) }) { Text(stringResource(R.string.s14_calibrate_first)) }
@@ -101,12 +101,12 @@ fun PrepareScreen(vm: AppViewModel) {
                     if (alert.fingers == null) {
                         Text(
                             stringResource(R.string.s14_touch_unknown, alert.simultaneous, alert.guaranteed),
-                            color = Color(StarTrailTheme.GOOD),
+                            color = Color(AppTheme.GOOD),
                         )
                     } else {
                         Text(
                             stringResource(R.string.s14_touch_known, alert.simultaneous, alert.fingers),
-                            color = Color(StarTrailTheme.GOOD),
+                            color = Color(AppTheme.GOOD),
                         )
                     }
                     Spacer(Modifier.height(8.dp))

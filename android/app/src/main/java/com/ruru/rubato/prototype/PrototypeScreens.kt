@@ -30,7 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.core.geometry.TPre
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.ui.PageHeader
 
 /** 試玩設定頁：**只給試玩原型用**，數字定案後拿掉或藏起來 */
@@ -43,7 +43,7 @@ fun PrototypeSettingsScreen(settings: PrototypeSettings, onChange: (PrototypeSet
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         PageHeader("試玩設定", onBack)
-        Text("只給試玩原型用，數字定了之後會拿掉或藏起來。改了下一局生效。", color = Color(StarTrailTheme.ACCENT))
+        Text("只給試玩原型用，數字定了之後會拿掉或藏起來。改了下一局生效。", color = Color(AppTheme.ACCENT))
         Spacer(Modifier.height(16.dp))
 
         Section("節奏點提前幾趟出現（T_pre）")
@@ -118,7 +118,7 @@ fun MeasurementScreen(onBack: () -> Unit) {
         PageHeader("量測", onBack)
         Text(
             "只給試玩原型用。同樣的數字也寫在 logcat：adb logcat -s ${Measurements.TAG}",
-            color = Color(StarTrailTheme.ACCENT),
+            color = Color(AppTheme.ACCENT),
         )
 
         Section("這台手機")

@@ -21,16 +21,20 @@ import com.ruru.rubato.core.geometry.Geometry
 import com.ruru.rubato.core.geometry.directionAt
 import com.ruru.rubato.core.geometry.yAt
 import com.ruru.rubato.play.PlayLayout
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.play.SnowArt
+import com.ruru.rubato.play.ThemeArt
 import java.util.Locale
 
 /**
  * S8 遊玩區的繪製（design〈共用：遊玩區〉〈版面〉）：和遊玩時一樣的 16:9 遊玩區、一樣的幾何和配色，
  * 畫的是「一趟一頁」——判定線就是播放位置，拍子格線是橫線，下一趟的點畫淡色只能看。
- * 遊玩的 `PlayRenderer` 不動；這裡共用 [PlayLayout]、[StarTrailTheme]、[Geometry]，節奏點的樣子照它畫。
+ * 遊玩的 `PlayRenderer` 不動；這裡共用 [PlayLayout]、[AppTheme]、[Geometry]，節奏點的樣子照它畫。
  */
 class EditorRenderer(private val resources: Resources) {
-    private val theme = StarTrailTheme
+    private val theme = AppTheme
+    private val snow = AppTheme.colors.art == ThemeArt.FIRST_SNOW
+    private val art = SnowArt()
     private val bg = Paint()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -49,7 +53,7 @@ class EditorRenderer(private val resources: Resources) {
             configured = layout
             bg.shader = LinearGradient(0f, 0f, 0f, layout.surfaceHeight.toFloat(), theme.BG_TOP, theme.BG_BOTTOM, Shader.TileMode.CLAMP)
         }
-        canvas.drawRect(0f, 0f, layout.surfaceWidth.toFloat(), layout.surfaceHeight.toFloat(), bg)
+        if (snow) art.drawBackground(canvas, layout, null) else canvas.drawRect(0f, 0f, layout.surfaceWidth.toFloat(), layout.surfaceHeight.toFloat(), bg)
         val state = c.state
         val sweep = state.chart.sweep
         val page = c.page
@@ -140,6 +144,10 @@ class EditorRenderer(private val resources: Resources) {
 
     private fun drawJudgeLine(canvas: Canvas, layout: PlayLayout, sweep: Sweep, timeMs: Long) {
         val y = layout.screenY(sweep.yAt(timeMs))
+        if (snow) {
+            art.drawJudgeLine(canvas, layout, y, sweep.directionAt(timeMs.toDouble()) == SweepDirection.DOWN)
+            return
+        }
         val w = layout.surfaceWidth.toFloat()
         val glow = layout.size(0.018)
         val core = layout.size(0.0035)
@@ -193,10 +201,14 @@ class EditorRenderer(private val resources: Resources) {
         val half = layout.size(Geometry.HOLD_WIDTH) / 2f
         val top = layout.screenY(minOf(y0, y1))
         val bottom = layout.screenY(maxOf(y0, y1))
-        fill.color = withAlpha(color, 0.30f * alpha)
-        canvas.drawRect(cx - half, top, cx + half, bottom, fill)
-        fill.color = withAlpha(color, 0.75f * alpha)
-        canvas.drawRect(cx - half * 0.3f, top, cx + half * 0.3f, bottom, fill)
+        if (snow) {
+            art.drawHoldBar(canvas, cx, half * 2, if (sign > 0) top else bottom, if (sign > 0) bottom else top, color, alpha, false)
+        } else {
+            fill.color = withAlpha(color, 0.30f * alpha)
+            canvas.drawRect(cx - half, top, cx + half, bottom, fill)
+            fill.color = withAlpha(color, 0.75f * alpha)
+            canvas.drawRect(cx - half * 0.3f, top, cx + half * 0.3f, bottom, fill)
+        }
         if (end < 0.0 || end > 1.0) {
             val edgeY = layout.screenY(y1) - sign.toFloat() * layout.size(0.03)
             path.reset()
@@ -214,6 +226,23 @@ class EditorRenderer(private val resources: Resources) {
     private fun drawLineBody(canvas: Canvas, layout: PlayLayout, sweep: Sweep, note: LineNote, alpha: Float, color: Int) {
         var px = layout.screenX(note.x)
         var py = layout.screenY(sweep.yAt(note.t))
+        if (snow) {
+            val unit = layout.size(Geometry.NOTE_RADIUS) / SnowArt.NOTE_UNITS
+            for (point in note.points) {
+                val x = layout.screenX(point.x)
+                val y = layout.screenY(sweep.yAt(point.t))
+                art.drawLineSegment(canvas, px, py, x, y, color, alpha)
+                px = x
+                py = y
+            }
+            px = layout.screenX(note.x)
+            for (point in note.points) {
+                val x = layout.screenX(point.x)
+                art.drawSparrow(canvas, x, layout.screenY(sweep.yAt(point.t)) - 8f * unit, unit * 0.42f, x >= px, color, alpha)
+                px = x
+            }
+            return
+        }
         val band = layout.size(Geometry.LINE_WIDTH)
         val core = layout.size(0.006)
         for (point in note.points) {
@@ -240,7 +269,8 @@ class EditorRenderer(private val resources: Resources) {
         for (k in 0 until sorted.size - 1) {
             if (sorted[k].t != sorted[k + 1].t) continue
             val y = layout.screenY(sweep.yAt(sorted[k].t))
-            canvas.drawLine(layout.screenX(sorted[k].x), y, layout.screenX(sorted[k + 1].x), y, stroke)
+            if (snow) art.drawConnector(canvas, layout.screenX(sorted[k].x), layout.screenX(sorted[k + 1].x), y, 1f)
+            else canvas.drawLine(layout.screenX(sorted[k].x), y, layout.screenX(sorted[k + 1].x), y, stroke)
         }
     }
 
@@ -249,6 +279,15 @@ class EditorRenderer(private val resources: Resources) {
         val cx = layout.screenX(note.x)
         val cy = layout.screenY(sweep.yAt(note.t))
         val color = colorOf(note, tint)
+        if (snow) {
+            val unit = r / SnowArt.NOTE_UNITS
+            when (note) {
+                is HoldNote -> art.drawHoldHead(canvas, cx, cy, unit, color, alpha, false)
+                is LineNote -> art.drawSparrow(canvas, cx + 2f * unit, cy + 4f * unit, unit * 0.82f, (note.points.firstOrNull()?.let { layout.screenX(it.x) } ?: cx) >= cx, color, alpha)
+                is TapNote -> art.drawTap(canvas, cx, cy, unit, color, alpha, false)
+            }
+            return
+        }
         fill.color = withAlpha(color, 0.22f * alpha)
         canvas.drawCircle(cx, cy, r * 1.15f, fill)
         fill.color = withAlpha(color, 0.85f * alpha)
@@ -332,7 +371,7 @@ class EditorRenderer(private val resources: Resources) {
     }
 
     companion object {
-        const val NEXT_ALPHA = StarTrailTheme.NEXT_PASS_ALPHA
+        const val NEXT_ALPHA = AppTheme.NEXT_PASS_ALPHA
 
         /** 一般畫面是「分:秒」，修改要對到拍子，顯示到 0.1 秒（design S8） */
         fun clock(ms: Long): String {

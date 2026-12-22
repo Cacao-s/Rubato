@@ -54,7 +54,7 @@ import com.ruru.rubato.create.clock
 import com.ruru.rubato.db.GameListItem
 import com.ruru.rubato.db.ListSort
 import com.ruru.rubato.edit.ChartChanged
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.Screen
 import com.ruru.rubato.ui.rankLabel
@@ -119,7 +119,7 @@ fun GamesScreen(vm: AppViewModel) {
             OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(stringResource(R.string.settings_title)) }
             DebugMenu(vm)
         }
-        vm.message?.let { Text(it.text(), color = Color(StarTrailTheme.GOOD), modifier = Modifier.padding(vertical = 4.dp)) }
+        vm.message?.let { Text(it.text(), color = Color(AppTheme.GOOD), modifier = Modifier.padding(vertical = 4.dp)) }
         if (vm.nearPermissionLimit) {
             Text(stringResource(R.string.s1_near_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -244,11 +244,11 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
                     stringResource(R.string.s1_best, rankText(best.rank), scoreText(best.score), best.maxCombo),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                if (item.chartChanged) Text(stringResource(R.string.common_chart_changed), color = Color(StarTrailTheme.GOOD))
+                if (item.chartChanged) Text(stringResource(R.string.common_chart_changed), color = Color(AppTheme.GOOD))
             }
             if (missing) {
                 Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.s1_missing_detail), color = Color(StarTrailTheme.GOOD))
+                Text(stringResource(R.string.s1_missing_detail), color = Color(AppTheme.GOOD))
                 OutlinedButton(onClick = { vm.openReassignPicker(item.id) }) {
                     Text(stringResource(R.string.s1_reassign))
                 }

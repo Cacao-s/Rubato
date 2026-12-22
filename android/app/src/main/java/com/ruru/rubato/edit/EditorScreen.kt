@@ -53,7 +53,7 @@ import com.ruru.rubato.core.edit.RangePlan
 import com.ruru.rubato.R
 import com.ruru.rubato.core.edit.SnapDivision
 import com.ruru.rubato.play.PlayLayout
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToLong
 
@@ -109,7 +109,7 @@ private fun TopBar(c: EditorController) {
 @Composable
 private fun MissingBanner(onPick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Color(StarTrailTheme.BG_BOTTOM)).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().background(Color(AppTheme.BG_BOTTOM)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(R.string.s8_music_missing), Modifier.weight(1f))
@@ -240,21 +240,21 @@ private fun Timeline(c: EditorController) {
         ) {
             val w = size.width
             val h = size.height
-            drawRect(Color(StarTrailTheme.BG_BOTTOM))
+            drawRect(Color(AppTheme.BG_BOTTOM))
             if (wave != null) {
                 val bar = w / wave.size
                 for (i in wave.indices) {
                     val half = wave[i] * h * 0.25f
-                    drawRect(Color(StarTrailTheme.SUBTLE).copy(alpha = 0.5f), Offset(i * bar, h * 0.3f - half), androidx.compose.ui.geometry.Size(bar, half * 2 + 1f))
+                    drawRect(Color(AppTheme.SUBTLE).copy(alpha = 0.5f), Offset(i * bar, h * 0.3f - half), androidx.compose.ui.geometry.Size(bar, half * 2 + 1f))
                 }
             }
             val span = (s.rangeEndMs - s.rangeStartMs).toFloat()
             for (note in s.playable) {
                 val x = (note.t - s.rangeStartMs) / span * w
-                drawLine(Color(StarTrailTheme.TAP), Offset(x, h * 0.62f), Offset(x, h * 0.95f), 1.5f)
+                drawLine(Color(AppTheme.TAP), Offset(x, h * 0.62f), Offset(x, h * 0.95f), 1.5f)
             }
             val px = (c.timeMs - s.rangeStartMs) / span * w
-            drawLine(Color(StarTrailTheme.ACCENT), Offset(px, 0f), Offset(px, h), 3f)
+            drawLine(Color(AppTheme.ACCENT), Offset(px, 0f), Offset(px, h), 3f)
         }
     }
 }
@@ -289,7 +289,7 @@ private fun DensityPanel(c: EditorController) {
             }
             Text(stringResource(R.string.s30_auto_count, c.densityBeforeAuto, s.autoCount, s.manualCount))
             Text(stringResource(R.string.s30_difficulty, c.densityBeforeDifficulty, s.difficulty))
-            if (c.densityMaxedOut) Text(stringResource(R.string.s30_maxed_out), color = Color(StarTrailTheme.PERFECT))
+            if (c.densityMaxedOut) Text(stringResource(R.string.s30_maxed_out), color = Color(AppTheme.PERFECT))
             Text(stringResource(R.string.s30_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.s30_reset_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -342,7 +342,7 @@ private fun RangePanel(c: EditorController, onPick: () -> Unit) {
                 Text(stringResource(R.string.s31_progress, it.segment + 1, it.total))
                 LinearProgressIndicator(progress = { it.fraction }, modifier = Modifier.fillMaxWidth())
             }
-            c.rangeMessage?.let { Text(it.resolve(resources), color = Color(StarTrailTheme.GOOD)) }
+            c.rangeMessage?.let { Text(it.resolve(resources), color = Color(AppTheme.GOOD)) }
         }
     }
 }
@@ -356,7 +356,7 @@ private fun ExitDialog(c: EditorController) {
         text = {
             Column {
                 Text(stringResource(R.string.s32_body))
-                if (!c.canSave) Text(stringResource(R.string.s32_need_note), color = Color(StarTrailTheme.GOOD))
+                if (!c.canSave) Text(stringResource(R.string.s32_need_note), color = Color(AppTheme.GOOD))
             }
         },
         confirmButton = { Button(onClick = { c.saveAndLeave() }, enabled = c.canSave) { Text(stringResource(R.string.s32_save_leave)) } },

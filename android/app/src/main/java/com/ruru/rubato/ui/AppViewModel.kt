@@ -58,6 +58,7 @@ import com.ruru.rubato.library.SongAccess
 import com.ruru.rubato.library.SongMatch
 import com.ruru.rubato.library.SongMismatch
 import com.ruru.rubato.library.UriPermissions
+import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.share.ImportDraft
 import com.ruru.rubato.share.LevelTransfer
 import com.ruru.rubato.play.PlayController
@@ -196,6 +197,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             message = UiText(R.string.s13_restored, restored)
             RestoreNotice.applyLanguage(gameSettings.load().language)
         }
+        AppTheme.select(gameSettings.load().themeId)
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { seedDemoSong() }

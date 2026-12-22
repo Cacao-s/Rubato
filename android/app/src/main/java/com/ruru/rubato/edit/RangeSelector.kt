@@ -21,7 +21,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
-import com.ruru.rubato.play.StarTrailTheme
+import com.ruru.rubato.play.AppTheme
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -78,21 +78,21 @@ fun RangeSelector(
         ) {
             val w = size.width
             val h = size.height
-            drawRect(Color(StarTrailTheme.BG_BOTTOM))
+            drawRect(Color(AppTheme.BG_BOTTOM))
             if (waveform != null) {
                 val bar = w / waveform.size
                 for (i in waveform.indices) {
                     val half = waveform[i] * h * 0.45f
-                    drawRect(Color(StarTrailTheme.SUBTLE).copy(alpha = 0.55f), Offset(i * bar, h / 2 - half), Size(bar, half * 2 + 1f))
+                    drawRect(Color(AppTheme.SUBTLE).copy(alpha = 0.55f), Offset(i * bar, h / 2 - half), Size(bar, half * 2 + 1f))
                 }
             }
             val span = maxMs.coerceAtLeast(1).toFloat()
             val x1 = startMs / span * w
             val x2 = endMs / span * w
-            drawRect(Color(StarTrailTheme.ACCENT).copy(alpha = 0.18f), Offset(x1, 0f), Size((x2 - x1).coerceAtLeast(0f), h))
+            drawRect(Color(AppTheme.ACCENT).copy(alpha = 0.18f), Offset(x1, 0f), Size((x2 - x1).coerceAtLeast(0f), h))
             for (x in listOf(x1, x2)) {
-                drawLine(Color(StarTrailTheme.ACCENT), Offset(x, 0f), Offset(x, h), 4f)
-                drawCircle(Color(StarTrailTheme.ACCENT), 7f, Offset(x, h / 2))
+                drawLine(Color(AppTheme.ACCENT), Offset(x, 0f), Offset(x, h), 4f)
+                drawCircle(Color(AppTheme.ACCENT), 7f, Offset(x, h / 2))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
