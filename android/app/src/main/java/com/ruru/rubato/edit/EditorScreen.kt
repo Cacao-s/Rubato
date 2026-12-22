@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -114,16 +116,30 @@ private fun MissingBanner(onPick: () -> Unit) {
     ) {
         Text(stringResource(R.string.s8_music_missing), Modifier.weight(1f))
         TextButton(onClick = onPick) { Text(stringResource(R.string.s8_reassign)) }
+/** Pixel 4 橫拿的中間區域只有約 190dp 高：晶片的最小觸控高度從 48dp 降到 40dp，欄位才排得下 */
+private val CompactTarget = 40.dp
+
+@Composable
+private fun CompactChip(selected: Boolean, label: String, onClick: () -> Unit) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides CompactTarget) {
+        FilterChip(selected, onClick, { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) })
+    }
+}
+
     }
 }
 
 @Composable
 private fun LeftColumn(c: EditorController) {
-    Column(Modifier.width(112.dp).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        Modifier.width(168.dp).padding(horizontal = 6.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         Text(stringResource(R.string.s8_mode), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilterChip(c.mode == EditMode.ADD, { c.mode = EditMode.ADD }, { Text(stringResource(R.string.s8_mode_add)) })
-        FilterChip(c.mode == EditMode.REMOVE, { c.mode = EditMode.REMOVE }, { Text(stringResource(R.string.s8_mode_remove)) })
-        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            CompactChip(c.mode == EditMode.ADD, stringResource(R.string.s8_mode_add)) { c.mode = EditMode.ADD }
+            CompactChip(c.mode == EditMode.REMOVE, stringResource(R.string.s8_mode_remove)) { c.mode = EditMode.REMOVE }
+        }
         if (c.mode == EditMode.ADD) {
             for (hint in listOf(R.string.s8_hint_add_tap, R.string.s8_hint_add_hold, R.string.s8_hint_add_line)) {
                 Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -137,30 +153,29 @@ private fun LeftColumn(c: EditorController) {
 @Composable
 private fun RightColumn(c: EditorController) {
     Column(
-        Modifier.width(132.dp).padding(horizontal = 6.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.width(300.dp).padding(horizontal = 6.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(stringResource(R.string.s8_snap), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (option in listOf(SnapDivision.HALF, SnapDivision.QUARTER)) {
-                FilterChip(c.snap == option, { c.snap = option }, { Text(stringResource(option.labelRes)) })
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.s8_snap), Modifier.width(54.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for (option in listOf(SnapDivision.HALF, SnapDivision.QUARTER, SnapDivision.THIRD, SnapDivision.OFF)) {
+                CompactChip(c.snap == option, stringResource(option.labelRes)) { c.snap = option }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (option in listOf(SnapDivision.THIRD, SnapDivision.OFF)) {
-                FilterChip(c.snap == option, { c.snap = option }, { Text(stringResource(option.labelRes)) })
-            }
-        }
-        Text(stringResource(R.string.s8_speed), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.s8_speed), Modifier.width(54.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
             for ((value, label) in listOf(1f to "1×", 0.75f to "0.75×", 0.5f to "0.5×")) {
-                FilterChip(c.speed == value, { c.changeSpeed(value) }, { Text(label) })
+                CompactChip(c.speed == value, label) { c.changeSpeed(value) }
             }
         }
-        OutlinedButton(onClick = { c.requestTrial() }) { Text(stringResource(R.string.s8_trial)) }
-        Text(stringResource(R.string.s8_points), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(R.string.s8_points_auto, c.state.autoCount))
-        Text(stringResource(R.string.s8_points_manual, c.state.manualCount))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { c.requestTrial() }) { Text(stringResource(R.string.s8_trial), maxLines = 1) }
+            Column {
+                Text(stringResource(R.string.s8_points), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.s8_points_auto, c.state.autoCount), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.s8_points_manual, c.state.manualCount), style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
 
