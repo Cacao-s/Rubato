@@ -262,7 +262,7 @@
     "s30_current": { "zh-Hant": "目前 %1$s 倍", "en": "Current: %1$sx" },
     "s30_auto_count": { "zh-Hant": "自動產生的點 %1$d → %2$d", "en": "Auto notes %1$d → %2$d" },
     "s30_manual_count": { "zh-Hant": "你加的點 %1$d 個（不受影響）", "en": "Your notes %1$d (not affected)" },
-    "s30_difficulty": { "zh-Hant": "難度  %1$d → %2$d", "en": "Difficulty  %1$d → %2$d" },
+    "s30_difficulty": { "zh-Hant": "難度 %1$d → %2$d", "en": "Difficulty %1$d → %2$d" },
     "s30_maxed_out": { "zh-Hant": "能加的點都加上了", "en": "All the notes that fit have been added" },
     "s30_hint": { "zh-Hant": "拉桿只動自動產生的點；長按、畫線整條一起加減。", "en": "The slider only changes auto-generated notes; hold notes and lines are added or removed whole." },
     "s30_reset_hint": { "zh-Hant": "重設不會找回你刪掉的點。", "en": "Reset does not bring back notes you deleted." },

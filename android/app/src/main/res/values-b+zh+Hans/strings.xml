@@ -192,7 +192,7 @@
     <string name="s2_title_reassign">"幫「%1$s」重新指定歌"</string>
     <string name="s30_auto_count">"自動產生的點 %1$d → %2$d"</string>
     <string name="s30_current">"目前 %1$s 倍"</string>
-    <string name="s30_difficulty">"難度  %1$d → %2$d"</string>
+    <string name="s30_difficulty">"難度 %1$d → %2$d"</string>
     <string name="s30_done">"完成"</string>
     <string name="s30_hint">"拉桿只動自動產生的點；長按、畫線整條一起加減。"</string>
     <string name="s30_less">"少"</string>

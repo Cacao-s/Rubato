@@ -292,6 +292,7 @@ private fun DensityPanel(c: EditorController) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.s30_less))
+                Spacer(Modifier.width(12.dp))
                 Slider(
                     value = value,
                     onValueChange = {
@@ -303,6 +304,7 @@ private fun DensityPanel(c: EditorController) {
                     steps = 14,
                     modifier = Modifier.weight(1f),
                 )
+                Spacer(Modifier.width(12.dp))
                 Text(stringResource(R.string.s30_more))
                 Spacer(Modifier.width(24.dp))
                 Text(stringResource(R.string.s30_current, "%.1f".format(java.util.Locale.US, value)), color = MaterialTheme.colorScheme.primary)

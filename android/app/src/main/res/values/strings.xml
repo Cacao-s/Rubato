@@ -191,7 +191,7 @@
     <string name="s2_title_reassign">"Pick a song for “%1$s”"</string>
     <string name="s30_auto_count">"Auto notes %1$d → %2$d"</string>
     <string name="s30_current">"Current: %1$sx"</string>
-    <string name="s30_difficulty">"Difficulty  %1$d → %2$d"</string>
+    <string name="s30_difficulty">"Difficulty %1$d → %2$d"</string>
     <string name="s30_done">"Done"</string>
     <string name="s30_hint">"The slider only changes auto-generated notes; hold notes and lines are added or removed whole."</string>
     <string name="s30_less">"Fewer"</string>
