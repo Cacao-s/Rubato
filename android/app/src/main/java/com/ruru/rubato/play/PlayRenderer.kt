@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import com.ruru.rubato.core.chart.HoldNote
 import com.ruru.rubato.core.chart.LineNote
 import com.ruru.rubato.core.chart.Note
@@ -53,7 +54,7 @@ class PlayScene(val game: PlayGame, val title: String, val silent: Boolean) {
  *
  * 每格不配置新物件（字串除外的量測文字每半秒換一次），避免 GC 讓畫面頓一下。
  */
-class PlayRenderer(private val backgroundImage: Bitmap? = null) {
+class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scoreTypeface: Typeface? = null) {
     private val theme = AppTheme
     private val snow: Boolean = AppTheme.colors.art == ThemeArt.FIRST_SNOW
     private val art = SnowArt()
@@ -108,6 +109,23 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null) {
         drawStats(canvas, layout, scene)
     }
 
+    /** 分數、連擊、判定文字用主題字型；歌名、難度、量測文字用系統字型（D-26） */
+    private fun useScoreFont() {
+        if (scoreTypeface == null) return
+        text.typeface = scoreTypeface
+        text.fontVariationSettings = WEIGHT_SETTINGS
+        outline.typeface = scoreTypeface
+        outline.fontVariationSettings = WEIGHT_SETTINGS
+    }
+
+    private fun useSystemFont() {
+        if (scoreTypeface == null) return
+        text.typeface = null
+        text.fontVariationSettings = null
+        outline.typeface = null
+        outline.fontVariationSettings = null
+    }
+
     private fun configure(layout: PlayLayout) {
         if (configured === layout) return
         configured = layout
@@ -117,6 +135,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null) {
             theme.BG_TOP, theme.BG_BOTTOM, Shader.TileMode.CLAMP,
         )
         stars = buildStars(layout)
+        useScoreFont()
         text.textSize = layout.size(SCORE_SIZE)
         digitCell = text.measureText("0") * 1.08f
         titleSource = ""
@@ -535,6 +554,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null) {
         }
         // 歌名－歌手：左下；難度：右下
         val small = layout.size(0.032)
+        useSystemFont()
         text.textSize = small
         text.color = theme.SUBTLE
         val baseline = layout.top + layout.size(0.955)
@@ -544,6 +564,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null) {
         text.textAlign = Paint.Align.RIGHT
         canvas.drawText(scene.difficultyLabel, right, baseline, text)
         text.textAlign = Paint.Align.CENTER
+        useScoreFont()
     }
 
     private fun fitTitle(scene: PlayScene, layout: PlayLayout, size: Float): String {
@@ -565,6 +586,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null) {
         val lines = scene.stats
         if (lines.isEmpty()) return
         val size = layout.size(0.02)
+        useSystemFont()
         outline.textSize = size
         outline.strokeWidth = size * 0.25f
         outline.textAlign = Paint.Align.LEFT
@@ -580,6 +602,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null) {
         }
         text.textAlign = Paint.Align.CENTER
         outline.textAlign = Paint.Align.CENTER
+        useScoreFont()
     }
 
     /** 判定文字、連擊：外面描一圈背景主色（design-style〈判定文字加描邊〉，不用 BlurMaskFilter） */
@@ -652,5 +675,6 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null) {
         const val TEXT_MS = 500.0
         const val PARTICLES = 8
         const val SCORE_SIZE = 0.062
+        val WEIGHT_SETTINGS = "'wght' ${AppTheme.FONT_WEIGHT}"
     }
 }

@@ -64,11 +64,11 @@ fun ResultScreen(vm: AppViewModel) {
                     .border(3.dp, Color(AppTheme.ACCENT), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(rankLabel(summary.rank), fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Color(AppTheme.ACCENT))
+                Text(rankLabel(summary.rank), fontFamily = AppTheme.fontFamily, fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Color(AppTheme.ACCENT))
             }
             Spacer(Modifier.width(40.dp))
             Column {
-                Text(stringResource(R.string.s7_score, String.format(Locale.US, "%07d", summary.score)), style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.s7_score, String.format(Locale.US, "%07d", summary.score)), style = MaterialTheme.typography.headlineMedium, fontFamily = AppTheme.fontFamily)
                 Spacer(Modifier.height(8.dp))
                 result.best?.let { best ->
                     when (best.outcome) {
@@ -115,7 +115,7 @@ fun ResultScreen(vm: AppViewModel) {
 private fun GradeCount(label: String, count: Int, color: Int) {
     Column {
         Text(label, color = Color(color))
-        Text("$count", style = MaterialTheme.typography.titleLarge)
+        Text("$count", style = MaterialTheme.typography.titleLarge, fontFamily = AppTheme.fontFamily)
     }
 }
 

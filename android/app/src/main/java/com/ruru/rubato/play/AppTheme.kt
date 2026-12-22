@@ -3,9 +3,15 @@ package com.ruru.rubato.play
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ruru.rubato.R
 import com.ruru.rubato.core.audio.HitSound
 import com.ruru.rubato.core.judge.Grade
 import java.io.IOException
@@ -35,6 +41,8 @@ class ThemeColors(
     val subtle: Int,
     val accent: Int,
     val onAccent: Int,
+    /** 分數、連擊、判定文字的字型（D-26）；可變字型，字重在畫的地方指定 */
+    val fontRes: Int,
 )
 
 /**
@@ -50,6 +58,7 @@ object AppTheme {
         tap = StarTrailTheme.TAP, hold = StarTrailTheme.HOLD, line = StarTrailTheme.LINE,
         perfect = StarTrailTheme.PERFECT, great = StarTrailTheme.GREAT, good = StarTrailTheme.GOOD, miss = StarTrailTheme.MISS,
         hud = StarTrailTheme.HUD, subtle = StarTrailTheme.SUBTLE, accent = StarTrailTheme.ACCENT, onAccent = StarTrailTheme.BG_TOP,
+        fontRes = R.font.outfit,
     )
 
     val firstSnow = ThemeColors(
@@ -58,6 +67,7 @@ object AppTheme {
         tap = FirstSnowTheme.TAP, hold = FirstSnowTheme.HOLD, line = FirstSnowTheme.LINE,
         perfect = FirstSnowTheme.PERFECT, great = FirstSnowTheme.GREAT, good = FirstSnowTheme.GOOD, miss = FirstSnowTheme.MISS,
         hud = FirstSnowTheme.HUD, subtle = FirstSnowTheme.SUBTLE, accent = FirstSnowTheme.ACCENT, onAccent = FirstSnowTheme.ON_ACCENT,
+        fontRes = R.font.josefin_sans,
     )
 
     /** 清單的第一個是預設主題（`theme_id` 是空的或找不到時用它） */
@@ -92,6 +102,17 @@ object AppTheme {
         Grade.GOOD -> GOOD
         Grade.MISS -> MISS
     }
+
+    /** 分數、連擊、判定文字的字重（可變字型的 `wght` 軸） */
+    const val FONT_WEIGHT = 600
+
+    /** Canvas 畫字用：目前主題的字型（Outfit 或 Josefin Sans）；中文字照系統字型補 */
+    fun typeface(context: Context): Typeface = context.resources.getFont(colors.fontRes)
+
+    /** Compose 用：同一個字型，字重固定 [FONT_WEIGHT] */
+    @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+    val fontFamily: FontFamily
+        get() = FontFamily(Font(colors.fontRes, FontWeight(FONT_WEIGHT), variationSettings = FontVariation.Settings(FontVariation.weight(FONT_WEIGHT))))
 
     fun gradeText(grade: Grade): String = StarTrailTheme.gradeText(grade)
 

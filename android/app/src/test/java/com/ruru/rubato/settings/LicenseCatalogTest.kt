@@ -18,7 +18,7 @@ class LicenseCatalogTest {
         val dir = File("../../shared/licenses")
         val files = dir.listFiles { f -> f.extension == "txt" }.orEmpty().sortedBy { it.name }
         val names = files.map { it.name }
-        for (expected in listOf("librosa", "basic-pitch", "yamnet", "litert", "guava")) {
+        for (expected in listOf("librosa", "basic-pitch", "yamnet", "litert", "guava", "outfit", "josefinsans")) {
             assertTrue("missing license for $expected in $names", names.any { it.startsWith(expected) })
         }
         for (f in files) {
