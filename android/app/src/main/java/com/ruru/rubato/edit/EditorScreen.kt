@@ -229,7 +229,13 @@ private fun Timeline(c: EditorController) {
             TextButton(onClick = { c.stepForward() }) { Text(stringResource(R.string.s8_step_forward)) }
             Text(EditorRenderer.position(c.timeMs, s.rangeEndMs))
             val song = c.songState
-            if (song is SongState.Loading) Text(stringResource(R.string.s8_loading_song, (song.progress * 100).toInt()), color = MaterialTheme.colorScheme.primary)
+            if (song is SongState.Loading) {
+                Text(
+                    stringResource(R.string.s8_loading_song, (song.progress * 100).toInt()),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+            }
         }
         val wave = c.waveform
         Canvas(

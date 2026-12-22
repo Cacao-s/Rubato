@@ -25,11 +25,12 @@ PLACEHOLDER = re.compile(r"%\d+\$[sd]")
 
 
 def escape(text: str) -> str:
+    # aapt 會裁掉沒加引號的字串頭尾空白、把連續空白縮成一格（AGP 編譯時全形空白也算）；整串包在雙引號裡，空白就照 JSON 原樣保留
     text = text.replace("\\", "\\\\").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    text = text.replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n")
+    text = text.replace("'", "\\'").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
     if text.startswith("@") or text.startswith("?"):
         text = "\\" + text
-    return text
+    return f'"{text}"'
 
 
 def validate(strings: dict) -> None:

@@ -234,7 +234,7 @@
     "s8_next_pass": { "zh-Hant": "趟▶", "en": "Pass ▶" },
     "s8_step_back": { "zh-Hant": "◀一格", "en": "◀ Step" },
     "s8_step_forward": { "zh-Hant": "一格▶", "en": "Step ▶" },
-    "s8_loading_song": { "zh-Hant": "   讀取歌曲 %1$d%%", "en": "   Loading song %1$d%%" },
+    "s8_loading_song": { "zh-Hant": "讀取歌曲 %1$d%%", "en": "Loading song %1$d%%" },
     "s8_pass_header": { "zh-Hant": "第 %1$d 趟  %2$s～%3$s   %4$s", "en": "Pass %1$d  %2$s–%3$s   %4$s" },
     "s8_sweep_down": { "zh-Hant": "往下掃 ▼", "en": "Sweeping down ▼" },
     "s8_sweep_up": { "zh-Hant": "往上掃 ▲", "en": "Sweeping up ▲" },

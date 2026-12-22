@@ -5,8 +5,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
+py=python3
+"$py" -c "" 2>/dev/null || py=python
+
 echo "== 多語系：翻譯齊全、產生的檔案和 shared/i18n/strings.json 一致（D-27） =="
-(python3 tools/codegen/i18n.py --check 2>/dev/null) || python tools/codegen/i18n.py --check
+"$py" -I tools/codegen/i18n.py --check
+
+echo "== 多語系產生器：頭尾空白、連續空白、引號、換行照 JSON 原樣保留 =="
+"$py" -I tools/codegen/test_i18n.py
 
 echo "== 單元測試與編譯 =="
 cd android
