@@ -1,8 +1,6 @@
 package com.ruru.rubato.edit
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,17 +18,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,11 +64,10 @@ fun EditorScreen(c: EditorController) {
         while (isActive) androidx.compose.runtime.withFrameNanos { c.tick() }
     }
     BackHandler { c.requestExit() }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(c::reassignSong) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar(c)
-            if (c.songState == SongState.Missing) MissingBanner { picker.launch(arrayOf("audio/*")) }
+            if (c.songState == SongState.Missing) MissingBanner { c.requestReassign() }
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 LeftColumn(c)
                 Box(Modifier.weight(1f).fillMaxSize()) { PlayArea(c) }
@@ -80,11 +77,11 @@ fun EditorScreen(c: EditorController) {
         }
         when (c.panel) {
             EditPanel.DENSITY -> Box(Modifier.align(Alignment.BottomCenter)) { DensityPanel(c) }
-            EditPanel.RANGE -> Box(Modifier.align(Alignment.BottomCenter)) { RangePanel(c) { picker.launch(arrayOf("audio/*")) } }
+            EditPanel.RANGE -> Box(Modifier.align(Alignment.BottomCenter)) { RangePanel(c) { c.requestReassign() } }
             EditPanel.NONE -> Unit
         }
         if (c.showDraftDialog) DraftDialog(c)
-        c.songMismatch?.let { SongMismatchDialog(it, c) { picker.launch(arrayOf("audio/*")) } }
+        c.songMismatch?.let { SongMismatchDialog(it, c) { c.requestReassign() } }
         if (c.showExitDialog) ExitDialog(c)
     }
 }
@@ -116,6 +113,9 @@ private fun MissingBanner(onPick: () -> Unit) {
     ) {
         Text(stringResource(R.string.s8_music_missing), Modifier.weight(1f))
         TextButton(onClick = onPick) { Text(stringResource(R.string.s8_reassign)) }
+    }
+}
+
 /** Pixel 4 橫拿的中間區域只有約 190dp 高：晶片的最小觸控高度從 48dp 降到 40dp，欄位才排得下 */
 private val CompactTarget = 40.dp
 
@@ -123,9 +123,6 @@ private val CompactTarget = 40.dp
 private fun CompactChip(selected: Boolean, label: String, onClick: () -> Unit) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides CompactTarget) {
         FilterChip(selected, onClick, { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) })
-    }
-}
-
     }
 }
 

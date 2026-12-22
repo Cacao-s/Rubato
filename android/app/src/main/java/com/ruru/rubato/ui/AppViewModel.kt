@@ -287,6 +287,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pickReturn = when {
             mode is PickMode.ImportFind -> Screen.IMPORT_LEVEL
             screen == Screen.PREPARE -> Screen.PREPARE
+            screen == Screen.EDIT -> Screen.EDIT
             else -> Screen.GAMES
         }
         message = null
@@ -396,7 +397,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         message = if (outcome.others > 0) UiText(R.string.s1_msg_reassigned_others, outcome.others) else UiText(R.string.s1_msg_reassigned)
-        if (pickReturn == Screen.PREPARE) openPrepare(gameId) else screen = Screen.GAMES
+        when (pickReturn) {
+            Screen.PREPARE -> openPrepare(gameId)
+            Screen.EDIT -> {
+                editor?.takeIf { it.gameId == gameId }?.onSongReassigned(ref.uri, ref.title, ref.durationMs)
+                screen = Screen.EDIT
+            }
+            else -> screen = Screen.GAMES
+        }
     }
 
     private fun songRefOf(info: SongInfo): SongRef? {
@@ -861,6 +869,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     editor = null
                     go(Screen.GAMES)
                 },
+                onReassign = { openReassignPicker(gameId) },
             ).also { it.maxFingers = device.touchMaxFingers }
             prepare?.job?.cancel()
             screen = Screen.EDIT

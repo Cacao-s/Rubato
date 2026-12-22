@@ -1,7 +1,6 @@
 package com.ruru.rubato.edit
 
 import android.content.Context
-import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -104,13 +103,15 @@ class EditorController(
     private val nanoClock: () -> Long = System::nanoTime,
     private val onTrial: (PlayableSong, trialStartMs: Long) -> Unit,
     private val onLeave: () -> Unit,
+    /** 「重新指定」「換一首」：走 S2 重新指定用途，選好由 [onSongReassigned] 接回來（design S2、S8） */
+    private val onReassign: () -> Unit = {},
 ) {
     val gameId: String = game.gameId
     val title: String = game.title ?: context.getString(R.string.common_untitled)
     val artist: String? = game.artist
     val displayTitle: String get() = if (artist.isNullOrBlank()) title else "$title - $artist"
     private var songSource: AudioSource? = game.songUri?.let(SongSources::decode)
-    private val songDurationMs: Long? = game.songDurationMs
+    private var songDurationMs: Long? = game.songDurationMs
     private var chartRev: Int = game.chartRev
 
     private var session = EditSession(EditState(game.chart, game.rangeStartMs, game.rangeEndMs))
@@ -119,7 +120,7 @@ class EditorController(
     var pendingDraft: EditDraft? by mutableStateOf(draft?.takeIf { it.baseChartRev == chartRev })
         private set
 
-    private val recordedTagTitle: String? = game.songTagTitle
+    private var recordedTagTitle: String? = game.songTagTitle
 
     /** 正在比對歌對不對得上；比對完才決定出 S16 還是直接出 S33 */
     var checkingSong: Boolean by mutableStateOf(false)
@@ -846,13 +847,23 @@ class EditorController(
         reloadAudioIfNeeded()
     }
 
-    /** 找不到音樂時，S31、S8 上方的「重新指定」：換成新的檔案，重新讀 */
-    fun reassignSong(uri: Uri) {
-        songSource = AudioSource.ContentUri(uri)
+    /** 找不到音樂、S33 前歌對不上時的「重新指定」「換一首」：去 S2 重新指定 */
+    fun requestReassign() {
+        pause()
+        onReassign()
+    }
+
+    /** S2 重新指定完成（資料庫已更新）：換成新的歌重新讀；S16 在 S2 已經處理過，S33 前的比對不用再做 */
+    fun onSongReassigned(uri: String, tagTitle: String?, durationMs: Long) {
+        songSource = SongSources.decode(uri)
+        songDurationMs = durationMs
+        recordedTagTitle = tagTitle
+        songMismatch = null
+        checkingSong = false
+        releaseWhole()
         pcm = null
         songState = SongState.Loading(0f)
         loadSong()
-        if (pendingDraft != null && songMismatch != null) checkSong()
     }
 
     // ───── 讀歌、波形 ─────
