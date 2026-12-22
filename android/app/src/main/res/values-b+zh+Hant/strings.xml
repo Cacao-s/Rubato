@@ -144,7 +144,7 @@
     <string name="s1_best">"最佳 %1$s　%2$s　最大連擊 %3$d"</string>
     <string name="s1_best_none">"最佳 －　還沒玩過"</string>
     <string name="s1_delete">"刪除"</string>
-    <string name="s1_delete_body">"關卡和最佳紀錄都會刪掉，手機裡的歌不會刪"</string>
+    <string name="s1_delete_body">"關卡和最佳紀錄都會刪掉，\n手機裡的歌不會刪"</string>
     <string name="s1_delete_title">"刪除「%1$s」？"</string>
     <string name="s1_edit">"修改"</string>
     <string name="s1_empty_hint">"從手機挑一首 MP3，App 會自動做成關卡"</string>

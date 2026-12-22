@@ -144,7 +144,7 @@
     <string name="s1_best">"Best %1$s  %2$s  Max combo %3$d"</string>
     <string name="s1_best_none">"Best －  Not played yet"</string>
     <string name="s1_delete">"Delete"</string>
-    <string name="s1_delete_body">"The level and best record will be deleted. The song on your phone stays."</string>
+    <string name="s1_delete_body">"The level and best record will be deleted.\nThe song on your phone stays."</string>
     <string name="s1_delete_title">"Delete \"%1$s\"?"</string>
     <string name="s1_edit">"Edit"</string>
     <string name="s1_empty_hint">"Pick an MP3 from your phone and the app turns it into a level"</string>

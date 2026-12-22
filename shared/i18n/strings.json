@@ -120,7 +120,7 @@
     "s1_edit": { "zh-Hant": "修改", "en": "Edit" },
     "s1_delete": { "zh-Hant": "刪除", "en": "Delete" },
     "s1_delete_title": { "zh-Hant": "刪除「%1$s」？", "en": "Delete \"%1$s\"?" },
-    "s1_delete_body": { "zh-Hant": "關卡和最佳紀錄都會刪掉，手機裡的歌不會刪", "en": "The level and best record will be deleted. The song on your phone stays." },
+    "s1_delete_body": { "zh-Hant": "關卡和最佳紀錄都會刪掉，\n手機裡的歌不會刪", "en": "The level and best record will be deleted.\nThe song on your phone stays." },
     "s1_msg_permission": { "zh-Hant": "沒辦法長期記住這首歌（可能到手機的上限了），之後可能要重新指定", "en": "Couldn't keep access to this song (the phone's limit may have been reached). You may have to choose it again later." },
     "s1_msg_too_short": { "zh-Hant": "這首歌不到 10 秒，換一首試試", "en": "This song is shorter than 10 seconds. Try another one." },
     "s1_msg_mp3_only": { "zh-Hant": "目前只支援 MP3", "en": "Only MP3 is supported for now" },
