@@ -57,6 +57,7 @@ class GameRepository(private val db: RubatoDatabase) {
             maxSimul = row.max_simul.toInt(),
             createdAt = row.created_at,
             lastPlayedAt = row.last_played_at,
+            label = SongLabel(row.song_title, row.song_artist, row.song_file_name, row.song_duration_ms),
             best = row.best_score?.let {
                 BestRecord(it, rankOf(row.best_rank), row.best_max_combo?.toInt() ?: 0, row.best_chart_rev?.toInt() ?: 1)
             },
@@ -65,21 +66,25 @@ class GameRepository(private val db: RubatoDatabase) {
 
     fun count(): Int = db.gameQueries.gameList().executeAsList().size
 
+    /** 分享用：整列（含譜面）。清單查詢不讀譜面，所以另外一條 */
+    fun row(id: String): Game? = db.gameQueries.gameById(id).executeAsOneOrNull()
+
     fun chart(id: String): StoredChart? =
         db.gameQueries.chartById(id).executeAsOneOrNull()?.let { StoredChart(it.chart_json, it.chart_rev.toInt()) }
 
     /** 建立（S4 完成，D-50）：一個交易新增一列，`chart_rev` = 1 */
-    fun create(song: SongRef?, rangeStartMs: Long, rangeEndMs: Long, chart: Chart, nowMs: Long, id: String = UUID.randomUUID().toString()): String {
+    fun create(song: SongRef?, rangeStartMs: Long, rangeEndMs: Long, chart: Chart, nowMs: Long, id: String = UUID.randomUUID().toString(), label: SongLabel? = null): String {
         val derived = GameDerived.of(chart, rangeStartMs, rangeEndMs)
+        val names = song?.let { SongLabel(it.title, it.artist, it.fileName, it.durationMs) } ?: label
         db.gameQueries.insertGame(
             Game(
                 id = id,
                 song_uri = song?.uri,
                 song_source = song?.source,
-                song_title = song?.title,
-                song_artist = song?.artist,
-                song_file_name = song?.fileName,
-                song_duration_ms = song?.durationMs ?: (rangeEndMs),
+                song_title = names?.title,
+                song_artist = names?.artist,
+                song_file_name = names?.fileName,
+                song_duration_ms = names?.durationMs ?: rangeEndMs,
                 range_start_ms = rangeStartMs,
                 range_end_ms = rangeEndMs,
                 chart_json = ChartJson.encode(chart),

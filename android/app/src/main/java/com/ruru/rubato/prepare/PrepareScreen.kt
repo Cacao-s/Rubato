@@ -1,8 +1,6 @@
 package com.ruru.rubato.prepare
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +42,6 @@ import com.ruru.rubato.ui.Screen
 fun PrepareScreen(vm: AppViewModel) {
     val state = vm.prepare ?: return
     val game = state.game
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.onSongPicked(uri) }
     BackHandler { vm.go(Screen.GAMES) }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
         PageHeader(stringResource(R.string.s14_title)) { vm.go(Screen.GAMES) }
@@ -88,7 +85,7 @@ fun PrepareScreen(vm: AppViewModel) {
                     Text(stringResource(R.string.s14_missing_music), color = Color(StarTrailTheme.GOOD))
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(onClick = { vm.beginReassign(game.id); picker.launch(arrayOf("audio/*")) }) { Text(stringResource(R.string.s14_reassign)) }
+                        OutlinedButton(onClick = { vm.openReassignPicker(game.id) }) { Text(stringResource(R.string.s14_reassign)) }
                         Button(onClick = vm::acceptMissingMusic) { Text(stringResource(R.string.common_start)) }
                     }
                 }

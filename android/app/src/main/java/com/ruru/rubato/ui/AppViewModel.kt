@@ -1,6 +1,7 @@
 package com.ruru.rubato.ui
 
 import android.app.Application
+import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.content.pm.PackageManager
@@ -24,6 +25,9 @@ import com.ruru.rubato.core.chart.ChartStats
 import com.ruru.rubato.core.difficulty.Difficulty
 import com.ruru.rubato.core.generator.NoRhythmException
 import com.ruru.rubato.core.score.ScoreSummary
+import com.ruru.rubato.core.share.LevelFileException
+import com.ruru.rubato.core.share.LevelFileProblem
+import com.ruru.rubato.core.share.LevelSong
 import com.ruru.rubato.create.Generated
 import com.ruru.rubato.create.GenerationPipeline
 import com.ruru.rubato.create.GenerationStage
@@ -41,16 +45,20 @@ import com.ruru.rubato.db.GameRepository
 import com.ruru.rubato.db.ListSort
 import com.ruru.rubato.db.RubatoDb
 import com.ruru.rubato.db.SongKind
+import com.ruru.rubato.db.SongLabel
 import com.ruru.rubato.db.SongRef
 import com.ruru.rubato.db.sortedBy
 import com.ruru.rubato.demo.DemoSong
 import com.ruru.rubato.edit.EditorController
 import com.ruru.rubato.edit.SongSources
 import com.ruru.rubato.library.LibraryPrefs
+import com.ruru.rubato.library.PickMode
 import com.ruru.rubato.library.SongAccess
 import com.ruru.rubato.library.SongMatch
 import com.ruru.rubato.library.SongMismatch
 import com.ruru.rubato.library.UriPermissions
+import com.ruru.rubato.share.ImportDraft
+import com.ruru.rubato.share.LevelTransfer
 import com.ruru.rubato.play.PlayController
 import com.ruru.rubato.play.PlayOptions
 import com.ruru.rubato.play.PlayableSong
@@ -69,7 +77,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 畫面（design〈導覽結構〉）：S1 我的遊戲、S3 選範圍、S4 產生中、S14 準備開始、S15、S10、S11、S5～S6 遊玩、S7 結算、S8 修改；原型專用的試玩設定、量測 */
-enum class Screen { GAMES, RANGE, GENERATE, PREPARE, HOW_TO, CALIBRATE, TOUCH_TEST, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS, EDIT }
+enum class Screen { GAMES, SONG_PICK, IMPORT_LEVEL, RANGE, GENERATE, PREPARE, HOW_TO, CALIBRATE, TOUCH_TEST, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS, EDIT }
 
 sealed interface GenerationUi {
     data object Idle : GenerationUi
@@ -89,8 +97,14 @@ class ResultUi(
     val best: BestUpdate?,
 )
 
-/** S16 歌對不上：等玩家選「換一首」或「照樣使用」 */
-class ReassignPrompt(val game: GameListItem, val info: SongInfo, val mismatch: SongMismatch)
+/** S16 歌對不上（D-70）：等玩家選「換一首」（[discard]）或「照樣使用」（[use]）。重新指定音樂和匯入找歌共用 */
+class SongMismatchPrompt(
+    val old: SongLabel,
+    val info: SongInfo,
+    val mismatch: SongMismatch,
+    val use: () -> Unit,
+    val discard: () -> Unit,
+)
 
 /** S14 準備開始：一個遊戲的讀取進度、提醒和玩家已經處理掉的事 */
 class PrepareState(val game: GameListItem) {
@@ -150,12 +164,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var loadingSong: Boolean by mutableStateOf(false)
         private set
-    var reassignPrompt: ReassignPrompt? by mutableStateOf(null)
-        private set
     var nearPermissionLimit: Boolean by mutableStateOf(false)
         private set
-
-    private var reassignTarget: String? = null
 
     // ---- 建立遊戲 ----
     var song: SongInfo? by mutableStateOf(null)
@@ -260,45 +270,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 選歌（S2）----
 
-    /** S1 的「重新指定音樂」：接著開檔案挑選器，選好走 [onSongPicked] */
-    fun beginReassign(gameId: String) {
-        reassignTarget = gameId
-    }
+    var pickMode: PickMode by mutableStateOf(PickMode.NewGame)
+        private set
+    private var pickReturn: Screen = Screen.GAMES
 
-    fun beginNew() {
-        reassignTarget = null
-    }
-
-    /** S2：檔案挑選器選好（D-09：ACTION_OPEN_DOCUMENT，要長期存取權限） */
-    fun onSongPicked(uri: Uri?) {
-        val target = reassignTarget
-        if (uri == null) {
-            reassignTarget = null
-            return
+    /** 開 S2：新增遊戲、重新指定音樂、幫匯入的關卡找歌（design S2）；「←」回到來的畫面 */
+    fun openSongPicker(mode: PickMode) {
+        pickMode = mode
+        pickReturn = when {
+            mode is PickMode.ImportFind -> Screen.IMPORT_LEVEL
+            screen == Screen.PREPARE -> Screen.PREPARE
+            else -> Screen.GAMES
         }
+        message = null
+        screen = Screen.SONG_PICK
+    }
+
+    fun openReassignPicker(gameId: String) {
+        val game = list.firstOrNull { it.id == gameId } ?: return
+        openSongPicker(PickMode.Reassign(gameId, game.label))
+    }
+
+    fun closeSongPicker() {
+        message = null
+        screen = pickReturn
+    }
+
+    /** S2：音樂清單選好（[SongKind.MEDIA_STORE]，不用長期權限）或檔案挑選器選好（[SongKind.DOCUMENT]，D-09 要長期存取權限） */
+    fun onSongPicked(uri: Uri?, kind: String = SongKind.DOCUMENT) {
+        if (uri == null) return
+        val mode = pickMode
         message = null
         loadingSong = true
         viewModelScope.launch {
             try {
                 val (info, permitted) = withContext(Dispatchers.IO) {
-                    val info = SongInfoLoader.load(getApplication(), uri)
-                    info to UriPermissions.take(getApplication(), uri)
+                    val info = SongInfoLoader.load(getApplication(), uri, kind)
+                    info to (kind != SongKind.DOCUMENT || UriPermissions.take(getApplication(), uri))
                 }
                 if (!permitted) message = UiText(R.string.s1_msg_permission)
-                if (target != null) {
-                    reassignTarget = null
-                    onReassignPicked(target, info)
-                    return@launch
+                when (mode) {
+                    PickMode.NewGame -> {
+                        if (info.durationMs < MIN_LENGTH_MS) {
+                            message = UiText(R.string.s1_msg_too_short)
+                            releaseIfUnused(info)
+                            return@launch
+                        }
+                        song = info
+                        rangeStartMs = 0
+                        rangeLengthMs = minOf(DEFAULT_LENGTH_MS, info.durationMs)
+                        screen = Screen.RANGE
+                    }
+                    is PickMode.Reassign -> onReassignPicked(mode, info)
+                    is PickMode.ImportFind -> onImportSongPicked(mode, info)
                 }
-                if (info.durationMs < MIN_LENGTH_MS) {
-                    message = UiText(R.string.s1_msg_too_short)
-                    releaseIfUnused(info)
-                    return@launch
-                }
-                song = info
-                rangeStartMs = 0
-                rangeLengthMs = minOf(DEFAULT_LENGTH_MS, info.durationMs)
-                screen = Screen.RANGE
             } catch (_: NotMp3Exception) {
                 message = UiText(R.string.s1_msg_mp3_only)
             } catch (e: CancellationException) {
@@ -312,6 +337,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun releaseIfUnused(info: SongInfo) = withContext(Dispatchers.IO) {
+        if (info.sourceKind != SongKind.DOCUMENT) return@withContext
         SongSources.encode(info.source)?.let { if (games.usageOf(it) == 0) UriPermissions.release(getApplication(), it) }
     }
 
@@ -322,30 +348,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { releaseIfUnused(picked) }
     }
 
-    // ---- 重新指定音樂（S16、DQ-01）----
+    // ---- 歌對不上（S16、D-70）、重新指定音樂（DQ-01）----
 
-    private suspend fun onReassignPicked(gameId: String, info: SongInfo) {
-        val game = list.firstOrNull { it.id == gameId } ?: return
-        val old = game.song
-        val mismatch = old?.let { SongMatch.check(it.title, it.durationMs, info.tagTitle, info.durationMs) }
-        if (mismatch != null) {
-            reassignPrompt = ReassignPrompt(game, info, mismatch)
+    var mismatchPrompt: SongMismatchPrompt? by mutableStateOf(null)
+        private set
+
+    private suspend fun onReassignPicked(mode: PickMode.Reassign, info: SongInfo) {
+        val mismatch = SongMatch.check(mode.label.title, mode.label.durationMs, info.tagTitle, info.durationMs)
+        if (mismatch == null) {
+            applyReassign(mode.gameId, info)
         } else {
-            applyReassign(gameId, info)
+            mismatchPrompt = SongMismatchPrompt(
+                old = mode.label,
+                info = info,
+                mismatch = mismatch,
+                use = { viewModelScope.launch { applyReassign(mode.gameId, info) } },
+                discard = { viewModelScope.launch { releaseIfUnused(info) } },
+            )
         }
     }
 
-    fun confirmReassign() {
-        val prompt = reassignPrompt ?: return
-        reassignPrompt = null
-        viewModelScope.launch { applyReassign(prompt.game.id, prompt.info) }
+    /** S16「照樣使用」「換一首」：「換一首」留在 S2 */
+    fun confirmMismatch() {
+        val prompt = mismatchPrompt ?: return
+        mismatchPrompt = null
+        prompt.use()
     }
 
-    /** S16「換一首」：不用這首，釋放剛拿的權限 */
-    fun cancelReassign() {
-        val prompt = reassignPrompt ?: return
-        reassignPrompt = null
-        viewModelScope.launch { releaseIfUnused(prompt.info) }
+    fun cancelMismatch() {
+        val prompt = mismatchPrompt ?: return
+        mismatchPrompt = null
+        prompt.discard()
     }
 
     private suspend fun applyReassign(gameId: String, info: SongInfo) {
@@ -356,12 +389,180 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         message = if (outcome.others > 0) UiText(R.string.s1_msg_reassigned_others, outcome.others) else UiText(R.string.s1_msg_reassigned)
-        if (screen == Screen.PREPARE) openPrepare(gameId)
+        if (pickReturn == Screen.PREPARE) openPrepare(gameId) else screen = Screen.GAMES
     }
 
     private fun songRefOf(info: SongInfo): SongRef? {
         val uri = SongSources.encode(info.source) ?: return null
-        return SongRef(uri, SongKind.DOCUMENT, info.tagTitle, info.artist, info.fileName, info.durationMs)
+        return SongRef(uri, info.sourceKind, info.tagTitle, info.artist, info.fileName, info.durationMs)
+    }
+
+    // ---- S12 分享（S1「分享」→ 對話框）----
+
+    var sharing: GameListItem? by mutableStateOf(null)
+        private set
+    private val levelTransfer = LevelTransfer(app, games)
+
+    fun openShare(gameId: String) {
+        sharing = list.firstOrNull { it.id == gameId }
+    }
+
+    fun closeShare() {
+        sharing = null
+    }
+
+    /** 「傳給朋友」：寫到暫存檔，回系統分享畫面的 Intent */
+    suspend fun shareIntent(gameId: String): Intent? = try {
+        withContext(Dispatchers.IO) { levelTransfer.build(gameId, System.currentTimeMillis())?.let(levelTransfer::shareIntent) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        message = UiText(R.string.s12_save_failed, e.message ?: e.javaClass.simpleName)
+        null
+    }
+
+    /** 「存成檔案」要的預設檔名：歌名.rubato */
+    suspend fun levelFileName(gameId: String): String? = withContext(Dispatchers.IO) {
+        levelTransfer.build(gameId, System.currentTimeMillis())?.fileName
+    }
+
+    /** 「存成檔案」：系統儲存畫面選好位置後寫入 */
+    fun saveLevelTo(gameId: String, uri: Uri?) {
+        sharing = null
+        if (uri == null) return
+        viewModelScope.launch {
+            message = try {
+                withContext(Dispatchers.IO) {
+                    val built = levelTransfer.build(gameId, System.currentTimeMillis()) ?: throw IllegalStateException("no game")
+                    levelTransfer.writeTo(uri, built)
+                }
+                UiText(R.string.s12_saved)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                UiText(R.string.s12_save_failed, e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    // ---- S12 匯入 ----
+
+    var importDraft: ImportDraft? by mutableStateOf(null)
+        private set
+
+    /** 讀關卡檔（S1 的「匯入關卡」選好檔，或在別的 App 點關卡檔）：驗證通過才進 S12 匯入畫面 */
+    fun onLevelFilePicked(uri: Uri?) {
+        if (uri == null) return
+        if (screen in setOf(Screen.PLAY, Screen.EDIT, Screen.GENERATE, Screen.CALIBRATE, Screen.TOUCH_TEST)) return
+        viewModelScope.launch {
+            try {
+                val level = withContext(Dispatchers.IO) { levelTransfer.read(uri) }
+                val draft = ImportDraft(level)
+                list.firstOrNull { game ->
+                    val old = game.song
+                    old != null && game.id !in missingIds && sameSong(level.song, old)
+                }?.let {
+                    draft.song = it.song
+                    draft.sameSongTitle = it.title
+                }
+                importDraft = draft
+                message = null
+                screen = Screen.IMPORT_LEVEL
+            } catch (e: LevelFileException) {
+                message = UiText(if (e.problem == LevelFileProblem.TOO_NEW) R.string.s12_err_too_new else R.string.s12_err_not_level)
+                if (screen != Screen.GAMES) screen = Screen.GAMES
+            }
+        }
+    }
+
+    /** 手機裡已經有同一首歌：歌名都有標籤而且相同，長度差在容許值內（design S12） */
+    private fun sameSong(level: LevelSong, mine: SongRef): Boolean {
+        val a = level.title?.trim()
+        val b = mine.title?.trim()
+        return a != null && b != null && a.equals(b, ignoreCase = true) &&
+            kotlin.math.abs(level.durationMs - mine.durationMs) <= SongMatch.DURATION_TOLERANCE_MS
+    }
+
+    fun openImportSongPicker() {
+        val draft = importDraft ?: return
+        openSongPicker(PickMode.ImportFind(SongLabel(draft.level.song.title, draft.level.song.artist, draft.level.song.fileName, draft.level.song.durationMs)))
+    }
+
+    private fun onImportSongPicked(mode: PickMode.ImportFind, info: SongInfo) {
+        val draft = importDraft ?: return
+        val ref = songRefOf(info) ?: return
+        fun use() {
+            val previous = draft.song
+            draft.song = ref
+            draft.sameSongTitle = null
+            screen = Screen.IMPORT_LEVEL
+            if (previous != null && previous.uri != ref.uri) viewModelScope.launch { releaseUnusedUri(previous.uri) }
+        }
+        val mismatch = SongMatch.check(mode.label.title, mode.label.durationMs, info.tagTitle, info.durationMs)
+        if (mismatch == null) {
+            use()
+        } else {
+            mismatchPrompt = SongMismatchPrompt(
+                old = mode.label,
+                info = info,
+                mismatch = mismatch,
+                use = ::use,
+                discard = { viewModelScope.launch { releaseIfUnused(info) } },
+            )
+        }
+    }
+
+    private suspend fun releaseUnusedUri(uri: String) = withContext(Dispatchers.IO) {
+        if (!uri.startsWith("content://media/") && games.usageOf(uri) == 0) UriPermissions.release(getApplication(), uri)
+    }
+
+    /** 「匯入」（選了歌）或「先匯入，之後再選歌」（UQ-05）：一律新增一個遊戲，不蓋掉舊的 */
+    fun confirmImport(withSong: Boolean) {
+        val draft = importDraft ?: return
+        if (draft.busy || draft.createdId != null) return
+        val chosen = if (withSong) draft.song ?: return else null
+        draft.busy = true
+        viewModelScope.launch {
+            try {
+                val level = draft.level
+                val id = withContext(Dispatchers.IO) {
+                    val song = level.song
+                    games.create(
+                        song = chosen,
+                        rangeStartMs = level.rangeStartMs,
+                        rangeEndMs = level.rangeEndMs,
+                        chart = level.chart,
+                        nowMs = System.currentTimeMillis(),
+                        label = SongLabel(song.title, song.artist, song.fileName, song.durationMs),
+                    )
+                }
+                loadList()
+                selectedId = id
+                draft.createdId = id
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                message = UiText(R.string.s12_err_import_failed)
+            } finally {
+                draft.busy = false
+            }
+        }
+    }
+
+    /** 匯入完成的「開始玩」 */
+    fun importedPlay(gameId: String) {
+        importDraft = null
+        openPrepare(gameId)
+    }
+
+    /** 離開匯入畫面：沒匯入就丟掉選到的歌，釋放剛拿的長期權限 */
+    fun closeImport() {
+        val draft = importDraft
+        importDraft = null
+        if (draft != null && draft.createdId == null) {
+            draft.song?.let { picked -> viewModelScope.launch { releaseUnusedUri(picked.uri) } }
+        }
+        go(Screen.GAMES)
     }
 
     // ---- 建立（S3 → S4）----

@@ -1,5 +1,6 @@
 package com.ruru.rubato
 
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
@@ -20,11 +21,23 @@ class MainActivity : AppCompatActivity() {
         // 音量鍵調的是遊戲的聲音（USAGE_GAME 走 STREAM_MUSIC）
         volumeControlStream = AudioManager.STREAM_MUSIC
         vm = ViewModelProvider(this)[AppViewModel::class.java]
+        if (savedInstanceState == null) openLevelFrom(intent)
         setContent {
             RubatoTheme {
                 RubatoApp(vm)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openLevelFrom(intent)
+    }
+
+    /** 在別的 App 點關卡檔（.rubato）：進 S12 匯入（UQ-06） */
+    private fun openLevelFrom(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) intent.data?.let(vm::onLevelFilePicked)
     }
 
     override fun onStop() {

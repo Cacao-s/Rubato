@@ -39,7 +39,10 @@ import com.ruru.rubato.play.StarTrailTheme
 import com.ruru.rubato.prototype.MeasurementScreen
 import com.ruru.rubato.prototype.PrototypeSettingsScreen
 import com.ruru.rubato.library.GamesScreen
-import com.ruru.rubato.library.ReassignDialog
+import com.ruru.rubato.library.SongMismatchDialog
+import com.ruru.rubato.library.SongPickScreen
+import com.ruru.rubato.share.ImportScreen
+import com.ruru.rubato.share.ShareDialog
 import com.ruru.rubato.prepare.PrepareScreen
 import com.ruru.rubato.settings.CalibrationScreen
 import com.ruru.rubato.settings.HowToPlayScreen
@@ -81,6 +84,8 @@ fun RubatoApp(vm: AppViewModel) {
             Box(Modifier.safeDrawingPadding()) {
                 when (vm.screen) {
                     Screen.GAMES -> GamesScreen(vm)
+                    Screen.SONG_PICK -> SongPickScreen(vm)
+                    Screen.IMPORT_LEVEL -> ImportScreen(vm)
                     Screen.PREPARE -> PrepareScreen(vm)
                     Screen.HOW_TO -> HowToPlayScreen(
                         confirmLabel = stringResource(R.string.how_to_confirm_start),
@@ -103,7 +108,8 @@ fun RubatoApp(vm: AppViewModel) {
                     Screen.EDIT -> vm.editor?.let { EditorScreen(it) }
                     Screen.PLAY -> Unit
                 }
-                ReassignDialog(vm)
+                SongMismatchDialog(vm)
+                ShareDialog(vm)
             }
         }
     }

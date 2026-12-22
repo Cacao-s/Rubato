@@ -20,6 +20,9 @@ data class SongRef(
     val durationMs: Long,
 )
 
+/** 歌的歌名、歌手、檔名、長度（沒有選歌的匯入遊戲也有，UQ-05）：S1、S12、S16 顯示和比對用 */
+data class SongLabel(val title: String?, val artist: String?, val fileName: String?, val durationMs: Long)
+
 /** 最佳紀錄（`best_record`，F4） */
 data class BestRecord(val score: Long, val rank: Rank?, val maxCombo: Int, val scoreChartRev: Int)
 
@@ -38,10 +41,11 @@ data class GameListItem(
     val createdAt: Long,
     val lastPlayedAt: Long?,
     val best: BestRecord?,
+    val label: SongLabel = SongLabel(song?.title, song?.artist, song?.fileName, song?.durationMs ?: rangeEndMs),
 ) {
     /** 歌名讀不到時用檔名（M-03） */
-    val title: String get() = song?.title ?: song?.fileName?.substringBeforeLast('.') ?: "（沒有歌名）"
-    val artist: String? get() = song?.artist
+    val title: String get() = label.title ?: label.fileName?.substringBeforeLast('.') ?: "（沒有歌名）"
+    val artist: String? get() = label.artist
 
     /** 有最佳紀錄、而且關卡在那之後改過（F4、M-09） */
     val chartChanged: Boolean get() = best != null && ChartChanged.isChanged(best.scoreChartRev, chartRev)

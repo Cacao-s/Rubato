@@ -25,6 +25,7 @@ import com.ruru.rubato.core.chart.NoteCounts
 import com.ruru.rubato.core.generator.AnalysisInput
 import com.ruru.rubato.core.generator.ChartGenerator
 import com.ruru.rubato.core.geometry.JudgeLine
+import com.ruru.rubato.db.SongKind
 import com.ruru.rubato.play.PlayableSong
 import com.ruru.rubato.prototype.Measurements
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,8 @@ data class SongInfo(
     val fileName: String? = null,
     /** MP3 標籤裡的歌名；沒有標籤是 null（比對歌對不上時只比有標籤的，D-70） */
     val tagTitle: String? = null,
+    /** `song_source`：`media_store`（音樂清單）或 `document`（檔案挑選器）（data-model `game`） */
+    val sourceKind: String = SongKind.DOCUMENT,
 )
 
 /** 選到的檔案不是 MP3（F1：Phase 1 只支援 MP3） */
@@ -51,7 +54,7 @@ object SongInfoLoader {
     private val MP3_TYPES = setOf("audio/mpeg", "audio/mp3", "audio/mpeg3", "audio/x-mpeg-3")
 
     /** 讀歌名、歌手、長度。會碰檔案，在背景執行緒呼叫 */
-    fun load(context: Context, uri: Uri): SongInfo {
+    fun load(context: Context, uri: Uri, sourceKind: String = SongKind.DOCUMENT): SongInfo {
         val resolver = context.contentResolver
         val name = try {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -89,6 +92,7 @@ object SongInfoLoader {
             durationMs = duration,
             fileName = name,
             tagTitle = title?.takeIf { it.isNotBlank() },
+            sourceKind = sourceKind,
         )
     }
 

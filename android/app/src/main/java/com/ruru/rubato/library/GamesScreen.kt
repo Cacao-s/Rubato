@@ -102,8 +102,8 @@ fun CoverImage(songUri: String?, size: Dp, modifier: Modifier = Modifier) {
 /** S1 我的遊戲（UQ-01：左邊清單、右邊詳細）。原型的入口收進右上角不顯眼的「⋮」除錯選單 */
 @Composable
 fun GamesScreen(vm: AppViewModel) {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.onSongPicked(uri) }
-    val pickSong = { vm.beginNew(); picker.launch(arrayOf("audio/*")) }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.onLevelFilePicked(uri) }
+    val pickSong = { vm.openSongPicker(PickMode.NewGame) }
     val selected = vm.list.firstOrNull { it.id == vm.selectedId }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,6 +113,8 @@ fun GamesScreen(vm: AppViewModel) {
             Spacer(Modifier.weight(1f))
             if (vm.loadingSong) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp), strokeWidth = 2.dp)
             OutlinedButton(onClick = pickSong, enabled = !vm.loadingSong) { Text(stringResource(R.string.s1_add)) }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = { importPicker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.s12_import)) }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(stringResource(R.string.settings_title)) }
             DebugMenu(vm)
@@ -216,7 +218,6 @@ private fun GameRow(item: GameListItem, missing: Boolean, selected: Boolean, all
 
 @Composable
 private fun GameDetail(vm: AppViewModel, item: GameListItem) {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.onSongPicked(uri) }
     var confirmDelete by remember(item.id) { mutableStateOf(false) }
     val missing = vm.missingIds.contains(item.id)
     Column(Modifier.fillMaxSize()) {
@@ -248,7 +249,7 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
             if (missing) {
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.s1_missing_detail), color = Color(StarTrailTheme.GOOD))
-                OutlinedButton(onClick = { vm.beginReassign(item.id); picker.launch(arrayOf("audio/*")) }) {
+                OutlinedButton(onClick = { vm.openReassignPicker(item.id) }) {
                     Text(stringResource(R.string.s1_reassign))
                 }
             }
@@ -257,6 +258,7 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { vm.openPrepare(item.id) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_start)) }
             OutlinedButton(onClick = { vm.openEditor(item.id) }) { Text(stringResource(R.string.s1_edit)) }
+            OutlinedButton(onClick = { vm.openShare(item.id) }) { Text(stringResource(R.string.s12_share)) }
             OutlinedButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.s1_delete)) }
         }
     }
@@ -271,26 +273,4 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
-}
-
-/** S16 歌對不上（D-70）：關卡記的和選的歌名、長度不同，可以照樣使用 */
-@Composable
-fun ReassignDialog(vm: AppViewModel) {
-    val prompt = vm.reassignPrompt ?: return
-    val old = prompt.game.song
-    val title = stringResource(if (prompt.mismatch.titleDiffers) R.string.s16_title_song else R.string.s16_title_length)
-    AlertDialog(
-        onDismissRequest = vm::cancelReassign,
-        title = { Text(title) },
-        text = {
-            Column {
-                Text(stringResource(R.string.s16_old, old?.title ?: "－", old?.let { clock(it.durationMs) } ?: "－"))
-                Text(stringResource(R.string.s16_new, prompt.info.tagTitle ?: "－", clock(prompt.info.durationMs)))
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.s16_warning))
-            }
-        },
-        confirmButton = { TextButton(onClick = vm::confirmReassign) { Text(stringResource(R.string.s16_use_anyway)) } },
-        dismissButton = { TextButton(onClick = vm::cancelReassign) { Text(stringResource(R.string.common_other_song)) } },
-    )
 }

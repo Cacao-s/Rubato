@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 分享關卡檔（S12）：只開放 cacheDir/shared/，給系統分享畫面讀 -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>
