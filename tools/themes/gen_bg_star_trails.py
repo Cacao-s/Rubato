@@ -2,7 +2,8 @@
 """畫「星軌」的背景圖：長時間曝光的星軌、底部遠山、山後一點暖橘的光（design-style〈背景圖什麼時候產〉）。
 
 2560×1440、WebP 有損，600 KB 以內（design-style〈主題包的圖片與尺寸上限〉）。
-位置照 20:9 手機上下各裁約 7.9% 排：遠山在裁切後的底部，中間節奏點區的星軌壓到很淡。
+位置照 20:9 手機上下各裁 10% 排：遠山在裁切後的底部，中間節奏點區的星軌壓到很淡。
+19:9（Pixel 4）上下只裁約 7.9%，比 20:9 多看到一點，遠山一樣完整；16:10 平板上下不裁、左右各裁 5%。
 全部用 Pillow 畫，沒有任何外部素材，沒有授權問題。固定亂數種子，每次產出一樣的圖。
 用法：python tools/themes/gen_bg_star_trails.py [輸出路徑]（在 repo 根目錄；預設輸出 android/app/src/main/assets/themes/theme_1/background.webp）
 """
@@ -16,8 +17,9 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 W, H = 2560, 1440
 OUT = Path(__file__).resolve().parents[2] / "android/app/src/main/assets/themes/theme_1/background.webp"
 
-# 位置都用 20:9 手機畫面（2400×1080）來想，再換到 16:9 的圖上：16:9 的圖放到 20:9 的手機上，上下各裁掉約 7.9%
-CROP = 0.079
+# 位置都用 20:9 手機畫面（2400×1080）來想，再換到 16:9 的圖上：16:9 的圖放到 20:9 的手機上，上下各裁掉 10%
+# （照 20:9 排，裁最多的手機也看得到整片遠山；19:9 裁得少，山腳下多露出一點）
+CROP = 0.10
 
 
 def X(x):
