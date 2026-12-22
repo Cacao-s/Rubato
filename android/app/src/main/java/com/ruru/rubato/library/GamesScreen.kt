@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,6 +53,7 @@ import com.ruru.rubato.db.GameListItem
 import com.ruru.rubato.db.ListSort
 import com.ruru.rubato.edit.ChartChanged
 import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.settings.ScrollHintColumn
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.Screen
 import com.ruru.rubato.ui.rankLabel
@@ -235,7 +234,7 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
     var confirmDelete by remember(item.id) { mutableStateOf(false) }
     val missing = vm.missingIds.contains(item.id)
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        ScrollHintColumn(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Top) {
                 CoverImage(item.song?.uri, 96.dp)
                 Spacer(Modifier.width(16.dp))
@@ -260,15 +259,23 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
                 )
                 if (item.chartChanged) Text(stringResource(R.string.common_chart_changed), color = Color(AppTheme.GOOD))
             }
-            if (missing) {
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.s1_missing_detail), color = Color(AppTheme.GOOD))
+        }
+        // 找不到音樂：說明和補救的「重新指定音樂」跟動作按鈕一起固定在底部，不用捲動就看得到
+        if (missing) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.s1_missing_detail),
+                    color = Color(AppTheme.GOOD),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
                 OutlinedButton(onClick = { vm.openReassignPicker(item.id) }) {
-                    Text(stringResource(R.string.s1_reassign))
+                    Text(stringResource(R.string.s1_reassign), maxLines = 1)
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { vm.openPrepare(item.id) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_start)) }
             OutlinedButton(onClick = { vm.openEditor(item.id) }) { Text(stringResource(R.string.s1_edit)) }

@@ -3,17 +3,15 @@ package com.ruru.rubato.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -70,23 +68,27 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/** 內容放不下就自己捲動；底下還有東西時，底邊畫一條漸層和「▼」，讓玩家一眼看出還能往下捲 */
+/**
+ * 內容放不下就自己捲動。底下還有東西時，捲動區下緣畫一條細線，右下角寫「往下還有 ▼」。
+ * 提示放在捲動區外面、不蓋內容；靠右、帶字，不會被看成某一項的選取記號。
+ */
 @Composable
 fun ScrollHintColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
-    Box(modifier) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll), content = content)
-        if (scroll.canScrollForward) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(40.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                Text("▼", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            }
+    Column(modifier) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), content = content)
+        // 放得下就不留這條；放不下才留，捲到底時只把字藏起來，免得版面跳一下
+        if (scroll.maxValue > 0) ScrollHintBar(scroll.canScrollForward)
+    }
+}
+
+@Composable
+private fun ScrollHintBar(more: Boolean) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = if (more) MaterialTheme.colorScheme.outline.copy(alpha = 0.5f) else Color.Transparent)
+        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterEnd) {
+            if (more) Text("${stringResource(R.string.common_more_below)} ▼", color = color, style = MaterialTheme.typography.labelMedium)
         }
     }
 }

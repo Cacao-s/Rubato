@@ -95,6 +95,7 @@
     "common_start": { "zh-Hant": "開始", "en": "Start" },
     "common_untitled": { "zh-Hant": "（沒有歌名）", "en": "(no title)" },
     "common_other_song": { "zh-Hant": "換一首", "en": "Pick another song" },
+    "common_more_below": { "zh-Hant": "往下還有", "en": "More below" },
     "s1_sort_recent": { "zh-Hant": "最近玩過", "en": "Recently played" },
     "s1_sort_created": { "zh-Hant": "最近建立", "en": "Recently created" },
     "s1_sort_title": { "zh-Hant": "歌名", "en": "Title" },

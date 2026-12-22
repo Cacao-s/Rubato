@@ -37,6 +37,7 @@
     <string name="common_chart_changed">關卡改過</string>
     <string name="common_difficulty">難度 %1$d</string>
     <string name="common_edit_level">修改關卡</string>
+    <string name="common_more_below">往下還有</string>
     <string name="common_other_song">換一首</string>
     <string name="common_retry">重試</string>
     <string name="common_start">開始</string>
