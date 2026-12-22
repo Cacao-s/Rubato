@@ -18,7 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.core.audio.OutputDevice
@@ -75,10 +78,28 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 fun ScrollHintColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
-    Column(modifier) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), content = content)
-        // 放得下就不留這條；放不下才留，捲到底時只把字藏起來，免得版面跳一下
-        if (scroll.maxValue > 0) ScrollHintBar(scroll.canScrollForward)
+    Layout(
+        contents = listOf(
+            { Column(Modifier.fillMaxWidth().verticalScroll(scroll), content = content) },
+            { ScrollHintBar(scroll.canScrollForward) },
+        ),
+        modifier = modifier,
+    ) { (body, bar), constraints ->
+        // 放得下就不留這條；放不下才留，捲到底時只把字藏起來，免得版面跳一下。
+        // 用內容本身的高度判斷，不看捲動狀態：捲動狀態剛建立時當成放不下，提示條一佔位置就真的放不下，會一直留著
+        val loose = constraints.copy(minHeight = 0)
+        val fits = !constraints.hasBoundedHeight || body[0].maxIntrinsicHeight(constraints.maxWidth) <= constraints.maxHeight
+        if (fits) {
+            val content = body[0].measure(loose)
+            layout(constraints.constrainWidth(content.width), constraints.constrainHeight(content.height)) { content.place(0, 0) }
+        } else {
+            val hint = bar[0].measure(loose)
+            val content = body[0].measure(loose.copy(maxHeight = (constraints.maxHeight - hint.height).coerceAtLeast(0)))
+            layout(constraints.constrainWidth(content.width), constraints.maxHeight) {
+                content.place(0, 0)
+                hint.place(0, constraints.maxHeight - hint.height)
+            }
+        }
     }
 }
 

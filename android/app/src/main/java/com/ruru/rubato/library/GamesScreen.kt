@@ -230,7 +230,8 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
     Column(Modifier.fillMaxSize()) {
         ScrollHintColumn(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Top) {
-                CoverImage(item.song?.uri, 96.dp)
+                // 找不到音樂時讀不到封面，只會是預設圖：縮小一點，連「關卡改過」在內，Pixel 4 橫拿也不用捲動
+                CoverImage(item.song?.uri, if (missing) 64.dp else 96.dp)
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(item.displayTitle(), style = MaterialTheme.typography.titleLarge)
@@ -241,7 +242,7 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (missing) 8.dp else 12.dp))
             Text(stringResource(R.string.common_difficulty, item.difficulty), style = MaterialTheme.typography.titleMedium)
             val best = item.best
             if (best == null) {
@@ -254,22 +255,25 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
                 if (item.chartChanged) Text(stringResource(R.string.common_chart_changed), color = Color(AppTheme.GOOD))
             }
         }
-        // 找不到音樂：說明和補救的「重新指定音樂」跟動作按鈕一起固定在底部，不用捲動就看得到
+        // 找不到音樂：說明和補救的「重新指定音樂」跟動作按鈕一起固定在底部，不用捲動就看得到。
+        // 說明只排一行、上下不另外留白（按鈕本身的觸控範圍已經隔開），上面捲動的部分才留得下難度和最佳
         if (missing) {
-            Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.s1_missing_detail),
                     color = Color(AppTheme.GOOD),
                     style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
                 OutlinedButton(onClick = { vm.openReassignPicker(item.id) }) {
                     Text(stringResource(R.string.s1_reassign), maxLines = 1)
                 }
             }
+        } else {
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { vm.openPrepare(item.id) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_start)) }
             OutlinedButton(onClick = { vm.openEditor(item.id) }) { Text(stringResource(R.string.s1_edit)) }

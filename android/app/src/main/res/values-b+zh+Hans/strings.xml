@@ -154,7 +154,7 @@
     <string name="s1_menu_demo_chart">"測試譜面（無聲，含畫線）"</string>
     <string name="s1_menu_measure">"量測"</string>
     <string name="s1_menu_play_settings">"試玩設定"</string>
-    <string name="s1_missing_detail">"找不到這首歌的檔案，還是可以玩，只是沒有聲音"</string>
+    <string name="s1_missing_detail">"找不到歌曲檔案，可以玩但沒有聲音"</string>
     <string name="s1_msg_game_unreadable">"這個遊戲讀不出來"</string>
     <string name="s1_msg_mp3_only">"目前只支援 MP3"</string>
     <string name="s1_msg_permission">"沒辦法長期記住這首歌（可能到手機的上限了），之後可能要重新指定"</string>

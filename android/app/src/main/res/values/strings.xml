@@ -153,7 +153,7 @@
     <string name="s1_menu_demo_chart">"Test chart (silent, with lines)"</string>
     <string name="s1_menu_measure">"Measurements"</string>
     <string name="s1_menu_play_settings">"Play settings"</string>
-    <string name="s1_missing_detail">"Can\'t find this song\'s file. You can still play, just without sound"</string>
+    <string name="s1_missing_detail">"File missing. Plays silently."</string>
     <string name="s1_msg_game_unreadable">"Can\'t open this game"</string>
     <string name="s1_msg_mp3_only">"Only MP3 is supported for now"</string>
     <string name="s1_msg_permission">"Couldn\'t keep access to this song (the phone\'s limit may have been reached). You may have to choose it again later."</string>
@@ -166,7 +166,7 @@
     <string name="s1_note_unplayed">"Not played yet"</string>
     <string name="s1_pick_song">"+ Pick a song"</string>
     <string name="s1_range">"Range %1$s–%2$s (%3$s)"</string>
-    <string name="s1_reassign">"Choose the music again"</string>
+    <string name="s1_reassign">"Choose music again"</string>
     <string name="s1_sort_created">"Recently created"</string>
     <string name="s1_sort_difficulty">"Difficulty"</string>
     <string name="s1_sort_label">"Sort: %1$s ▾"</string>
