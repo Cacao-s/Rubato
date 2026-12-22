@@ -328,12 +328,13 @@ class EditorRenderer(private val resources: Resources) {
     private fun drawHeader(canvas: Canvas, layout: PlayLayout, sweep: Sweep, c: EditorController) {
         val page = c.page
         val index = page.passIndex - c.firstPassIndex + 1
+        val (from, to) = page.labelSpan(c.state.rangeStartMs, c.state.rangeEndMs)
         val dir = resources.getString(if (page.direction == SweepDirection.DOWN) R.string.s8_sweep_down else R.string.s8_sweep_up)
         text.textAlign = Paint.Align.LEFT
         text.textSize = layout.size(0.045)
         text.color = theme.HUD
         canvas.drawText(
-            resources.getString(R.string.s8_pass_header, index, clock(page.startMs), clock(page.endMs), dir),
+            resources.getString(R.string.s8_pass_header, index, clock(from), clock(to), dir),
             layout.screenX(0.02),
             layout.screenY(0.08),
             text,
@@ -379,6 +380,9 @@ class EditorRenderer(private val resources: Resources) {
             val sign = if (ms < 0 && tenths > 0) "-" else ""
             return String.format(Locale.US, "%s%d:%02d.%d", sign, tenths / 600, tenths / 10 % 60, tenths % 10)
         }
+
+        /** S8 下方的「目前時間 / 範圍結束」：和上方的趟、S3、S31 一樣用歌曲裡的實際時間 */
+        fun position(timeMs: Long, rangeEndMs: Long): String = "${clock(timeMs)} / ${clock(rangeEndMs)}"
     }
 }
 

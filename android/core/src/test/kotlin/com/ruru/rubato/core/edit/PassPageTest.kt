@@ -32,4 +32,26 @@ class PassPageTest {
         assertEquals(0L, range.first)
         assertEquals(0L, range.last)
     }
+
+    @Test
+    fun `the first pass label starts at the range start`() {
+        val first = PassPage(sweep, PassPage.visibleRange(sweep, 1_300, 10_000).first)
+        assertEquals(1_300L to 1_600L, first.labelSpan(1_300, 10_000))
+    }
+
+    @Test
+    fun `the last pass label ends at the range end`() {
+        val last = PassPage(sweep, PassPage.visibleRange(sweep, 0, 3_400).last)
+        assertEquals(3_100L to 3_400L, last.labelSpan(0, 3_400))
+    }
+
+    @Test
+    fun `a pass inside the range keeps its own times`() {
+        assertEquals(1_600L to 3_100L, PassPage(sweep, 1).labelSpan(0, 10_000))
+    }
+
+    @Test
+    fun `a range shorter than one pass labels just the range`() {
+        assertEquals(200L to 260L, PassPage(sweep, 0).labelSpan(200, 260))
+    }
 }

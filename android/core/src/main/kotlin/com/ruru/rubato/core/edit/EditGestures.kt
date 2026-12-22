@@ -40,6 +40,15 @@ class PassPage(val sweep: Sweep, val passIndex: Long) {
 
     fun contains(t: Long): Boolean = t >= startMs && t < endMs
 
+    /**
+     * S8 標籤上這一趟的時間（歌曲裡的實際時間，和 S3、S31 一致）：收進範圍 [[rangeStartMs], [rangeEndMs]]，
+     * 第一趟從範圍開始、最後一趟到範圍結束，不會標出範圍外的時間。
+     */
+    fun labelSpan(rangeStartMs: Long, rangeEndMs: Long): Pair<Long, Long> {
+        val from = maxOf(startMs, rangeStartMs)
+        return from to maxOf(from, minOf(endMs, rangeEndMs))
+    }
+
     /** 遊玩區高度 [y]（0～1）對到這一趟的哪個時間（超出上下界的收進這一趟） */
     fun timeAtY(y: Double): Long {
         val span = sweep.yBot - sweep.yTop

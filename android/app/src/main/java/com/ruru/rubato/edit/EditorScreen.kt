@@ -227,7 +227,7 @@ private fun Timeline(c: EditorController) {
             TextButton(onClick = { c.nextPass() }) { Text(stringResource(R.string.s8_next_pass)) }
             TextButton(onClick = { c.stepBack() }) { Text(stringResource(R.string.s8_step_back)) }
             TextButton(onClick = { c.stepForward() }) { Text(stringResource(R.string.s8_step_forward)) }
-            Text("${EditorRenderer.clock(c.timeMs - s.rangeStartMs)} / ${EditorRenderer.clock(s.rangeEndMs - s.rangeStartMs)}")
+            Text(EditorRenderer.position(c.timeMs, s.rangeEndMs))
             val song = c.songState
             if (song is SongState.Loading) Text(stringResource(R.string.s8_loading_song, (song.progress * 100).toInt()), color = MaterialTheme.colorScheme.primary)
         }

@@ -16,4 +16,10 @@ class EditorClockTest {
         assertEquals("-1:01.0", EditorRenderer.clock(-61_000))
         assertEquals("0:00.0", EditorRenderer.clock(-40))
     }
+
+    @Test
+    fun `the timeline shows song time up to the range end`() {
+        assertEquals("0:19.0 / 1:11.0", EditorRenderer.position(19_000, 71_000))
+        assertEquals("0:42.6 / 1:11.0", EditorRenderer.position(42_650, 71_000))
+    }
 }
