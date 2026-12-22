@@ -43,3 +43,28 @@ class SilentSongPlayerTest {
         assertEquals(13_500_000, player.songTimeAt(now + 500 * MS))
     }
 }
+
+class SilentSongPlayerSpeedTest {
+    private var now = 100_000 * MS
+    private val player = SilentSongPlayer { now }
+
+    @Test
+    fun slowSpeedWalksSourceTimeSlowerFromTheStartPosition() {
+        player.speed = 0.5f
+        player.playFrom(10_000_000)
+        assertEquals(10_000_000, player.songTimeAt(now))
+        assertEquals(10_500_000, player.songTimeAt(now + 1_000 * MS))
+        now += 2_000 * MS
+        player.pause()
+        assertEquals(11_000_000, player.songTimeAt(now + 60_000 * MS))
+    }
+
+    @Test
+    fun speedOnlyChangesOnTheNextPlayFrom() {
+        player.playFrom(0)
+        player.speed = 0.5f
+        assertEquals(1_000_000, player.songTimeAt(now + 1_000 * MS))
+        player.playFrom(0)
+        assertEquals(500_000, player.songTimeAt(now + 1_000 * MS))
+    }
+}

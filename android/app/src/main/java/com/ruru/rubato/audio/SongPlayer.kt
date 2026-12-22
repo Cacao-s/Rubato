@@ -29,23 +29,37 @@ interface SongPlayer : SongClock {
     fun release()
 }
 
-/** 找不到音樂（WD-05）：沒有聲音，照系統時鐘推算（D-33 方案 3）。 */
+/**
+ * 找不到音樂（WD-05）：沒有聲音，照系統時鐘推算（D-33 方案 3）。
+ * [speed] 是慢速倍率（修改關卡用，D-35）：下一次 [playFrom] 起，歌的時間照系統時間乘上它走。
+ */
 class SilentSongPlayer(private val nanoClock: () -> Long = System::nanoTime) : SongPlayer {
+    /** 從 [originUs] 起，系統時鐘走過的時間乘 [speed]；三個值一起換，讀的人才不會拿到一半新一半舊 */
+    private class Line(val originUs: Long, val speed: Double, val elapsed: ClockSnapshot)
+
     @Volatile
-    private var clock = ClockSnapshot.frozen(0)
+    private var line = Line(0, 1.0, ClockSnapshot.frozen(0))
+
+    @Volatile
+    var speed: Float = 1f
 
     override val hasAudio: Boolean get() = false
-    override val isPlaying: Boolean get() = clock.running
-    override val isClockLocked: Boolean get() = clock.running
+    override val isPlaying: Boolean get() = line.elapsed.running
+    override val isClockLocked: Boolean get() = line.elapsed.running
 
-    override fun songTimeAt(nanoTime: Long): Long = clock.songTimeAt(nanoTime)
+    override fun songTimeAt(nanoTime: Long): Long {
+        val current = line
+        val elapsed = current.elapsed.songTimeAt(nanoTime)
+        return current.originUs + if (current.speed == 1.0) elapsed else (elapsed * current.speed).toLong()
+    }
 
     override fun playFrom(songUs: Long) {
-        clock = ClockSnapshot.running(nanoClock(), songUs)
+        line = Line(songUs, speed.toDouble(), ClockSnapshot.running(nanoClock(), 0))
     }
 
     override fun pause() {
-        clock = ClockSnapshot.frozen(clock.songTimeAt(nanoClock()))
+        val current = line
+        line = Line(current.originUs, current.speed, ClockSnapshot.frozen(current.elapsed.songTimeAt(nanoClock())))
     }
 
     override fun release() = pause()

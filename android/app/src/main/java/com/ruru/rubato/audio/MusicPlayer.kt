@@ -11,9 +11,13 @@ import com.ruru.rubato.core.audio.BufferSizeTuner
 import com.ruru.rubato.core.audio.ClockSnapshot
 import com.ruru.rubato.core.audio.DecodedPcm
 import com.ruru.rubato.core.audio.GainEnvelope
+import com.ruru.rubato.audio.sonic.Sonic
 import com.ruru.rubato.core.audio.PcmReader
+import com.ruru.rubato.core.audio.SpeedMap
 import com.ruru.rubato.core.audio.framesToUs
 import com.ruru.rubato.core.audio.usToFrames
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
 
 /**
@@ -33,10 +37,14 @@ class MusicPlayer(
 ) : SongPlayer {
 
     private sealed interface Command {
-        data class PlayFrom(val generation: Int, val songUs: Long) : Command
+        data class PlayFrom(val generation: Int, val songUs: Long, val map: SpeedMap?) : Command
         data class Pause(val generation: Int) : Command
         data object Release : Command
     }
+
+    /** 慢速倍率（D-35，0.5～1.0）；下一次 [playFrom] 起生效。1 倍走原本的路，不經過 Sonic，遊玩一律是 1 倍 */
+    @Volatile
+    var speed: Float = 1f
 
     private val commands = LinkedBlockingQueue<Command>()
     private val lock = Any()
@@ -44,7 +52,10 @@ class MusicPlayer(
     private var released = false
 
     @Volatile
-    private var clock: ClockSnapshot = ClockSnapshot.frozen(pcm.startUs)
+    private var line = Line(ClockSnapshot.frozen(pcm.startUs), null)
+
+    /** 時鐘的直線加上這一段慢速播放的對照表；兩個一起換，讀的人才不會拿到一半新一半舊（D-35） */
+    private class Line(val snapshot: ClockSnapshot, val map: SpeedMap?)
 
     @Volatile
     private var requestedPlaying = false
@@ -59,7 +70,7 @@ class MusicPlayer(
 
     override val hasAudio: Boolean get() = !audioFailed
     override val isPlaying: Boolean get() = requestedPlaying
-    override val isClockLocked: Boolean get() = clock.running
+    override val isClockLocked: Boolean get() = line.snapshot.running
 
     /** 時間模型目前靠什麼走（時間戳或播放位置）；給原型量測、除錯用。 */
     @Volatile
@@ -74,15 +85,20 @@ class MusicPlayer(
             null
         }
 
-    override fun songTimeAt(nanoTime: Long): Long = clock.songTimeAt(nanoTime)
+    override fun songTimeAt(nanoTime: Long): Long {
+        val current = line
+        val time = current.snapshot.songTimeAt(nanoTime)
+        return current.map?.sourceUsAt(time) ?: time
+    }
 
     override fun playFrom(songUs: Long) {
         synchronized(lock) {
             check(!released) { "player released" }
             generation++
-            clock = ClockSnapshot.frozen(songUs)
+            val map = if (speed != 1f) SpeedMap(usToFrames(songUs, pcm.sampleRate), speed.toDouble(), pcm.sampleRate) else null
+            line = Line(ClockSnapshot.frozen(if (map != null) 0 else songUs), map)
             requestedPlaying = true
-            commands.put(Command.PlayFrom(generation, songUs))
+            commands.put(Command.PlayFrom(generation, songUs, map))
         }
     }
 
@@ -90,7 +106,7 @@ class MusicPlayer(
         synchronized(lock) {
             if (released) return
             generation++
-            clock = ClockSnapshot.frozen(clock.songTimeAt(System.nanoTime()))
+            line = Line(ClockSnapshot.frozen(line.snapshot.songTimeAt(System.nanoTime())), line.map)
             requestedPlaying = false
             commands.put(Command.Pause(generation))
         }
@@ -110,7 +126,7 @@ class MusicPlayer(
     /** 寫入執行緒算好的時鐘；期間上層又下了新指令就丟掉，不蓋掉上層剛設的值。 */
     private fun publish(generation: Int, snapshot: ClockSnapshot) {
         synchronized(lock) {
-            if (generation == this.generation) clock = snapshot
+            if (generation == this.generation) line = Line(snapshot, line.map)
         }
     }
 
@@ -123,7 +139,7 @@ class MusicPlayer(
                 when (val command = latest(if (playing) commands.poll() else commands.take())) {
                     is Command.PlayFrom ->
                         if (session != null) {
-                            session.start(command.generation, command.songUs)
+                            session.start(command.generation, command.songUs, command.map)
                         } else {
                             publish(command.generation, ClockSnapshot.running(System.nanoTime(), command.songUs))
                         }
@@ -172,19 +188,21 @@ class MusicPlayer(
         private var segmentGeneration = 0
         private var nextTuneAtNanos = 0L
         private var recoveries = 0
+        private var slow: SlowStage? = null
 
         var playing = false
             private set
         var failed = false
             private set
 
-        fun start(generation: Int, songUs: Long) {
+        fun start(generation: Int, songUs: Long, slowMap: SpeedMap? = null) {
             segmentGeneration = generation
             track.pause()
             track.flush()
             cursor = usToFrames(songUs, sampleRate)
             chunkOffset = 0
-            val baseUs = framesToUs(cursor, sampleRate)
+            val baseUs = if (slowMap != null) 0L else framesToUs(cursor, sampleRate)
+            slow = slowMap?.let { SlowStage(it) }
             var result: Int
             do {
                 result = writeChunk(AudioTrack.WRITE_NON_BLOCKING)
@@ -247,6 +265,7 @@ class MusicPlayer(
 
         /** 寫目前這一批；回傳 [FULL]（這批寫完）、[PARTIAL]（緩衝滿了）或 `AudioTrack` 的錯誤碼（負數）。 */
         private fun writeChunk(mode: Int): Int {
+            slow?.let { return writeSlow(it, mode) }
             if (chunkOffset == 0) {
                 reader.read(cursor, chunkFrames, chunk)
                 envelope.apply(chunk, chunkFrames, cursor, sampleRate)
@@ -262,13 +281,60 @@ class MusicPlayer(
             return if (written == requested) FULL else PARTIAL
         }
 
+        /** 慢速播放這一段的狀態（D-35）：Sonic、還沒寫進 `AudioTrack` 的輸出、輸入輸出各處理了幾個 frame */
+        private inner class SlowStage(val map: SpeedMap) {
+            val sonic = Sonic(sampleRate, DecodedPcm.CHANNELS, map.speed.toFloat(), 1f, sampleRate, false)
+            val input: ByteBuffer = ByteBuffer.allocate(chunk.size * 2).order(ByteOrder.nativeOrder())
+            var output: ByteBuffer = ByteBuffer.allocate(chunk.size * 8).order(ByteOrder.nativeOrder())
+            var staged = ShortArray(chunk.size * 4)
+            var stagedOffset = 0
+            var stagedEnd = 0
+            var framesIn = 0L
+            var framesOut = 0L
+
+            /** 讀一批原始的歌送進 Sonic，把變速後出來的接到 [staged]，並在對照表記一筆 */
+            fun feed() {
+                reader.read(cursor, chunkFrames, chunk)
+                envelope.apply(chunk, chunkFrames, cursor, sampleRate)
+                cursor += chunkFrames
+                input.clear()
+                input.asShortBuffer().put(chunk, 0, chunk.size)
+                input.limit(chunk.size * 2)
+                sonic.queueInput(input)
+                framesIn += chunkFrames
+                val bytes = sonic.outputSize
+                if (output.capacity() < bytes) output = ByteBuffer.allocate(bytes * 2).order(ByteOrder.nativeOrder())
+                output.clear()
+                sonic.getOutput(output)
+                val frames = bytes / BYTES_PER_FRAME
+                if (staged.size < frames * DecodedPcm.CHANNELS) staged = ShortArray(frames * DecodedPcm.CHANNELS * 2)
+                output.flip()
+                output.asShortBuffer().get(staged, 0, frames * DecodedPcm.CHANNELS)
+                stagedOffset = 0
+                stagedEnd = frames * DecodedPcm.CHANNELS
+                if (frames > 0) {
+                    framesOut += frames
+                    map.record(framesOut, framesIn - sonic.pendingInputBytes.toDouble() / BYTES_PER_FRAME)
+                }
+            }
+        }
+
+        private fun writeSlow(stage: SlowStage, mode: Int): Int {
+            while (stage.stagedOffset == stage.stagedEnd) stage.feed()
+            val requested = stage.stagedEnd - stage.stagedOffset
+            val written = track.write(stage.staged, stage.stagedOffset, requested, mode)
+            if (written < 0) return written
+            stage.stagedOffset += written
+            return if (written == requested) FULL else PARTIAL
+        }
+
         /** 寫入失敗（例如音訊服務重啟，`ERROR_DEAD_OBJECT`）：換一條新的，從目前聽到的位置接著播。 */
         private fun recover(error: Int, resumeUs: Long) {
             Log.w(TAG, "music AudioTrack write failed: $error")
             playing = false
             val size = tuner.sizeFrames
             track.release()
-            if (error != AudioTrack.ERROR_DEAD_OBJECT || ++recoveries > MAX_RECOVERIES) {
+            if (slow != null || error != AudioTrack.ERROR_DEAD_OBJECT || ++recoveries > MAX_RECOVERIES) {
                 fail(resumeUs)
                 return
             }
