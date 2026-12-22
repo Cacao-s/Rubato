@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -110,7 +111,7 @@ private fun GameColumn(state: SettingsState) {
     }
 
     SectionTitle(stringResource(R.string.settings_theme))
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         for (option in AppThemes.all) {
             ThemeThumbnail(option, selected = option.id == state.theme.id) { state.setTheme(option.id) }
         }
@@ -187,16 +188,22 @@ private fun ValueRow(value: String, buttonLabel: String, enabled: Boolean, onCli
     }
 }
 
-/** 主題縮圖：背景加三種節奏點的樣本（design S9），點了馬上套用 */
+/**
+ * 主題縮圖：背景加三種節奏點的樣本（design S9），點縮圖或名稱馬上套用。
+ * 名稱放在縮圖右邊，矮螢幕（Pixel 4）剛打開就看得到，不用捲動。
+ */
 @Composable
 private fun ThemeThumbnail(option: ThemeOption, selected: Boolean, onClick: () -> Unit) {
     val border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     val background = rememberThemeBackground(option)
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Row(
+        Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Surface(
             shape = RoundedCornerShape(10.dp),
             border = border,
-            modifier = Modifier.size(width = 112.dp, height = 62.dp).clickable(onClick = onClick),
+            modifier = Modifier.size(width = 80.dp, height = 44.dp),
         ) {
             background?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             Canvas(Modifier.fillMaxSize()) {
@@ -208,6 +215,6 @@ private fun ThemeThumbnail(option: ThemeOption, selected: Boolean, onClick: () -
                 drawCircle(Color(option.line), r, Offset(size.width * 0.72f, size.height * 0.75f))
             }
         }
-        Text(stringResource(option.nameRes), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+        Text(stringResource(option.nameRes), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
     }
 }
