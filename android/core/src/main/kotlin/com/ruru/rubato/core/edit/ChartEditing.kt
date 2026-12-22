@@ -45,6 +45,7 @@ enum class AddRejection(val message: String) {
             PlacementProblem.TOO_MANY_SIMULTANEOUS -> TOO_MANY_SIMULTANEOUS
             // 超出左右邊界的在建立點的時候就收進邊界內，不會走到這裡
             PlacementProblem.OUT_OF_BOUNDS -> TOO_CLOSE
+            PlacementProblem.LINE_TOO_FLAT -> FLAT_LINE
         }
     }
 }

@@ -111,7 +111,7 @@ class ChartEditingTest {
 
     @Test
     fun `removing a line removes the whole line`() {
-        val line = LineNote(2_000, 0.3, listOf(LinePoint(2_250, 0.4), LinePoint(2_500, 0.5)), NoteSource.MANUAL, null, true)
+        val line = LineNote(2_000, 0.3, listOf(LinePoint(2_250, 0.32), LinePoint(2_500, 0.34)), NoteSource.MANUAL, null, true)
         val s = (ChartEditing.add(state(), line) as AddResult.Added).state
         val removed = ChartEditing.remove(s, s.chart.notes.single())
         assertTrue(removed.chart.notes.isEmpty())
