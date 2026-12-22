@@ -125,8 +125,9 @@ private fun LeftColumn(c: EditorController) {
         FilterChip(c.mode == EditMode.REMOVE, { c.mode = EditMode.REMOVE }, { Text(stringResource(R.string.s8_mode_remove)) })
         Spacer(Modifier.height(4.dp))
         if (c.mode == EditMode.ADD) {
-            val hint = listOf(R.string.s8_hint_add_tap, R.string.s8_hint_add_hold, R.string.s8_hint_add_line).joinToString(separator = "\n") { stringResource(it) }
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for (hint in listOf(R.string.s8_hint_add_tap, R.string.s8_hint_add_hold, R.string.s8_hint_add_line)) {
+                Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         } else {
             Text(stringResource(R.string.s8_hint_remove), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
