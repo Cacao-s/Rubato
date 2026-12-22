@@ -43,16 +43,16 @@ private enum class Sample { TAP, HOLD, LINE }
 fun HowToPlayScreen(confirmLabel: String, onConfirm: () -> Unit, onBack: (() -> Unit)?) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
         PageHeader(stringResource(R.string.how_to_title), onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Text(stringResource(R.string.how_to_judge_line))
-            Spacer(Modifier.height(12.dp))
+        ScrollHintColumn(Modifier.weight(1f)) {
+            Text(stringResource(R.string.how_to_judge_line), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 SampleColumn(Sample.TAP, R.string.how_to_tap_title, R.string.how_to_tap_body, Modifier.weight(1f))
                 SampleColumn(Sample.HOLD, R.string.how_to_hold_title, R.string.how_to_hold_body, Modifier.weight(1f))
                 SampleColumn(Sample.LINE, R.string.how_to_line_title, R.string.how_to_line_body, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.how_to_miss), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.how_to_miss), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
             Button(onClick = onConfirm) { Text(confirmLabel) }
@@ -64,8 +64,8 @@ fun HowToPlayScreen(confirmLabel: String, onConfirm: () -> Unit, onBack: (() -> 
 private fun SampleColumn(sample: Sample, titleRes: Int, bodyRes: Int, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(titleRes), style = MaterialTheme.typography.titleMedium)
-        Canvas(Modifier.fillMaxWidth().height(150.dp).padding(vertical = 8.dp)) { drawSample(sample) }
-        Text(stringResource(bodyRes), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+        Canvas(Modifier.fillMaxWidth().height(60.dp).padding(vertical = 4.dp)) { drawSample(sample) }
+        Text(stringResource(bodyRes), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
     }
 }
 
