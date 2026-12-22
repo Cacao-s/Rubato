@@ -17,6 +17,7 @@ class PlayView(context: Context, private val controller: PlayController) : Surfa
     @Volatile
     private var layout: PlayLayout? = null
     private var loop: RenderLoop? = null
+    private var wake: (() -> Unit)? = null
 
     init {
         holder.addCallback(this)
@@ -32,7 +33,9 @@ class PlayView(context: Context, private val controller: PlayController) : Surfa
             controller.renderFrame(holder, current, frameTime, present)
         }
         controller.frameApi = loop.api
-        controller.onRenderNeeded = loop::wake
+        val wake: () -> Unit = loop::wake
+        controller.onRenderNeeded = wake
+        this.wake = wake
         this.loop = loop
         loop.start()
     }
@@ -45,7 +48,9 @@ class PlayView(context: Context, private val controller: PlayController) : Surfa
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        controller.onRenderNeeded = null
+        // 只拿掉自己接上的：這一局留在 ViewModel 裡，Activity 重建後新的遊玩畫面會接上它自己的（修正 I）
+        if (controller.onRenderNeeded === wake) controller.onRenderNeeded = null
+        wake = null
         loop?.stop()
         loop = null
         controller.onSurfaceDestroyed()

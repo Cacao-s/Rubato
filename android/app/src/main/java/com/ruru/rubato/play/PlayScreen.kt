@@ -55,6 +55,8 @@ import java.util.Locale
 /**
  * S5 遊玩、S6 暫停（D-19：遊玩區是 SurfaceView，暫停鍵和暫停選單用 Compose 疊上去）。
  * 遊玩中藏系統列（sticky 沉浸模式，D-18）；離開時恢復，並把更新率的要求還原。
+ * 這個畫面拆掉時不釋放 [controller]：Activity 重建（換語言、深淺色、字級）也會拆掉重建，
+ * 這一局要留著接著玩；釋放由 `AppViewModel` 在離開遊玩時做（修正 I）。
  */
 @Composable
 fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
@@ -70,7 +72,6 @@ fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
         onDispose {
             insets?.show(WindowInsetsCompat.Type.systemBars())
             window?.let { w -> w.attributes = w.attributes.also { it.preferredDisplayModeId = 0 } }
-            controller.release()
         }
     }
     LaunchedEffect(controller) {

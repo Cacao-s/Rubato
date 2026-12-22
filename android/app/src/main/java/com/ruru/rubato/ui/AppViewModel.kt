@@ -184,6 +184,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- S14、遊玩、S7、S8 ----
     var prepare: PrepareState? by mutableStateOf(null)
         private set
+    /**
+     * 遊玩中的這一局（S5、S6），連同它的播放器由這裡管（修正 I）：Activity 重建（換語言、深淺色、字級）時遊玩畫面會拆掉重建，
+     * 這一局和播放器留著，暫停中回來按「繼續」照樣接著玩；離開遊玩（結算、結束、試玩回 S8、ViewModel 清掉）才在 [endPlay] 釋放。
+     */
     var play: PlayController? by mutableStateOf(null)
         private set
     var result: ResultUi? by mutableStateOf(null)
@@ -807,14 +811,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (id != null) openPrepare(id) else playDemo()
     }
 
-    private fun beginPlay(song: PlayableSong, gameId: String?, songUri: String?, hasMusic: Boolean) {
+    /** 開一局（S5）；instrumentation 測試（PlayRecreateTest）也直接從這裡開 */
+    internal fun beginPlay(song: PlayableSong, gameId: String?, songUri: String?, hasMusic: Boolean) {
         message = null
         playingGameId = gameId
+        endPlay()
         play = PlayController(getApplication(), song, settings, optionsFor(hasMusic)) { summary ->
             val trial = trialFromEditor
             if (trial != null && editor != null) {
                 trialFromEditor = null
-                play = null
+                endPlay()
                 editor?.onTrialFinished(trial)
                 screen = Screen.EDIT
                 return@PlayController
@@ -828,16 +834,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 result = ResultUi(song, summary, gameId, songUri, update)
-                play = null
+                endPlay()
                 screen = Screen.RESULT
             }
         }
         screen = Screen.PLAY
     }
 
-    /** 遊玩畫面離開（結束、不記成績）：回 S1；音訊在遊玩畫面拆掉時釋放 */
+    /** 遊玩畫面離開（結束、不記成績）：回 S1，釋放這一局的音訊 */
     fun exitPlay() {
-        play = null
+        endPlay()
         val trial = trialFromEditor
         trialFromEditor = null
         if (trial != null && editor != null) {
@@ -846,6 +852,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             go(Screen.GAMES)
         }
+    }
+
+    /** 這一局不要了：釋放播放器、打擊音效、音訊焦點（遊玩畫面拆掉時不釋放，見 [play]） */
+    private fun endPlay() {
+        play?.release()
+        play = null
+    }
+
+    override fun onCleared() {
+        endPlay()
     }
 
     // ---- S8 修改關卡 ----
