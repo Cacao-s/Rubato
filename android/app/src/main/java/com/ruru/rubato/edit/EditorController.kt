@@ -85,7 +85,7 @@ class EditorController(
     val title: String = game.title
     val artist: String? = game.artist
     val displayTitle: String get() = if (artist.isNullOrBlank()) title else "$title - $artist"
-    private var songUri: Uri? = game.songUri?.let(Uri::parse)
+    private var songSource: AudioSource? = game.songUri?.let(SongSources::decode)
     private val songDurationMs: Long? = game.songDurationMs
     private var chartRev: Int = game.chartRev
 
@@ -621,14 +621,14 @@ class EditorController(
             is RangePlan.Invalid, RangePlan.Unchanged, is RangePlan.NoMusic -> return
             is RangePlan.Immediate -> finishRange(ChartEditing.withRange(old, draftStartMs, draftEndMs))
             is RangePlan.NeedAnalysis -> {
-                val uri = songUri ?: return
+                val source = songSource ?: return
                 val start = draftStartMs
                 val end = draftEndMs
                 extendProgress = ExtendProgress(0, plan.missing.size, 0f)
                 rangeMessage = null
                 extendJob = scope.launch {
                     try {
-                        val chart = RangeExtender(context).extend(old.chart, uri, plan.missing, start, end) { segment, total, fraction ->
+                        val chart = RangeExtender(context).extend(old.chart, source, plan.missing, start, end) { segment, total, fraction ->
                             extendProgress = ExtendProgress(segment, total, fraction)
                         }
                         extendProgress = null
@@ -670,7 +670,7 @@ class EditorController(
 
     /** 找不到音樂時，S31、S8 上方的「重新指定」：換成新的檔案，重新讀 */
     fun reassignSong(uri: Uri) {
-        songUri = uri
+        songSource = AudioSource.ContentUri(uri)
         pcm = null
         songState = SongState.Loading(0f)
         loadSong()
@@ -686,8 +686,8 @@ class EditorController(
     }
 
     private fun loadSong() {
-        val uri = songUri
-        if (uri == null) {
+        val source = songSource
+        if (source == null) {
             songState = SongState.Missing
             return
         }
@@ -698,7 +698,7 @@ class EditorController(
             try {
                 val decoded = withContext(Dispatchers.Default) {
                     AudioFileDecoder(context).decode(
-                        source = AudioSource.ContentUri(uri),
+                        source = source,
                         startUs = maxOf(0L, s.rangeStartMs - DECODE_LEAD_MS) * 1000,
                         endUs = (s.rangeEndMs + DECODE_TAIL_MS) * 1000,
                         onProgress = { songState = SongState.Loading(it) },

@@ -27,7 +27,7 @@ class RangeExtender(private val context: Context) {
     /** [onProgress] 第幾段（從 0）、一共幾段、這一段的進度 0～1 */
     suspend fun extend(
         chart: Chart,
-        songUri: Uri,
+        songSource: AudioSource,
         missing: List<TimeSpan>,
         newRangeStartMs: Long,
         newRangeEndMs: Long,
@@ -40,7 +40,7 @@ class RangeExtender(private val context: Context) {
             report(0f)
             val decodeStart = maxOf(0L, span.startMs - PAD_MS)
             val pcm = AudioFileDecoder(context).decode(
-                source = AudioSource.ContentUri(songUri),
+                source = songSource,
                 startUs = decodeStart * 1000,
                 endUs = (span.endMs + PAD_MS) * 1000,
                 onProgress = { report(it * DECODE_SHARE) },

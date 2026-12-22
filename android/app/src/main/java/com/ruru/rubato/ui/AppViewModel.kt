@@ -23,6 +23,7 @@ import com.ruru.rubato.demo.DemoSong
 import com.ruru.rubato.edit.EditorController
 import com.ruru.rubato.edit.FileChartStore
 import com.ruru.rubato.edit.FileEditDraftStore
+import com.ruru.rubato.edit.SongSources
 import com.ruru.rubato.edit.StoredGame
 import com.ruru.rubato.play.PlayController
 import com.ruru.rubato.play.PlayableSong
@@ -105,7 +106,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             gameId = gameId,
             title = song.title,
             artist = song.artist,
-            songUri = picked?.uri?.toString(),
+            songUri = picked?.let { SongSources.encode(it.source) },
             songDurationMs = picked?.durationMs,
             chart = song.chart,
             rangeStartMs = song.rangeStartMs,

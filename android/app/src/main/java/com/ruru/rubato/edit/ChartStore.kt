@@ -205,3 +205,19 @@ object ChartChanged {
     /** 存檔後的提示多一句（design S8〈存檔〉） */
     const val SAVE_NOTICE_SUFFIX = "最佳紀錄會標「關卡改過」"
 }
+
+/** `song_uri` 字串和解碼用的來源互轉：App 內建的歌（示範歌曲）存成 `asset:路徑` */
+object SongSources {
+    private const val ASSET_PREFIX = "asset:"
+
+    fun encode(source: com.ruru.rubato.audio.AudioSource): String? = when (source) {
+        is com.ruru.rubato.audio.AudioSource.ContentUri -> source.uri.toString()
+        is com.ruru.rubato.audio.AudioSource.Asset -> ASSET_PREFIX + source.path
+        is com.ruru.rubato.audio.AudioSource.FilePath -> source.path
+    }
+
+    fun decode(text: String): com.ruru.rubato.audio.AudioSource = when {
+        text.startsWith(ASSET_PREFIX) -> com.ruru.rubato.audio.AudioSource.Asset(text.removePrefix(ASSET_PREFIX))
+        else -> com.ruru.rubato.audio.AudioSource.ContentUri(android.net.Uri.parse(text))
+    }
+}
