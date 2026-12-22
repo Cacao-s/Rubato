@@ -273,7 +273,8 @@
     <string name="s5_call_notice">"通話結束後再試"</string>
     <string name="s5_end">"結束"</string>
     <string name="s5_silent">"（無聲）"</string>
-    <string name="s6_end_confirm">"再按一次結束（不記成績）"</string>
+    <string name="s6_end_confirm">"再按一次結束"</string>
+    <string name="s6_end_note">"不記成績"</string>
     <string name="s6_paused">"已暫停"</string>
     <string name="s6_reason_call">"有來電，已自動暫停"</string>
     <string name="s6_reason_focus_loss">"別的 App 開始播放，已自動暫停"</string>

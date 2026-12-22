@@ -34,10 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -151,7 +155,7 @@ private fun Overlay(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Panel(content: @Composable () -> Unit) {
+private fun Panel(bottomPadding: Dp = 24.dp, content: @Composable () -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Color(AppTheme.BG_BOTTOM),
@@ -159,7 +163,7 @@ private fun Panel(content: @Composable () -> Unit) {
             .widthIn(max = 460.dp)
             .border(1.dp, Color(AppTheme.SUBTLE).copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
     ) {
-        Column(Modifier.padding(24.dp)) { content() }
+        Column(Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = bottomPadding)) { content() }
     }
 }
 
@@ -176,7 +180,7 @@ private fun PausePanel(controller: PlayController, phase: PlayPhase.Paused, onEx
     val length = song.rangeEndMs - song.rangeStartMs
     val elapsed = (controller.pausedAtMs - song.rangeStartMs).coerceIn(0.0, length.toDouble()).toLong()
     val summary = controller.game.summary()
-    Panel {
+    Panel(bottomPadding = 8.dp) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.s6_paused), style = MaterialTheme.typography.titleLarge)
             Text("${clock(elapsed)} / ${clock(length)}", color = Color(AppTheme.SUBTLE))
@@ -211,6 +215,21 @@ private fun PausePanel(controller: PlayController, phase: PlayPhase.Paused, onEx
                 },
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(if (endArmed) R.string.s6_end_confirm else R.string.s5_end)) }
+        }
+        // 「不記成績」寫在「結束」下面，按鈕字才排得進一行；這一行一直排著、沒按時透明，按下去版面不會跳
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                stringResource(R.string.s6_end_note),
+                color = Color(AppTheme.SUBTLE),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier
+                    .weight(1f)
+                    .alpha(if (endArmed) 1f else 0f)
+                    .then(if (endArmed) Modifier else Modifier.clearAndSetSemantics {}),
+            )
         }
     }
 }

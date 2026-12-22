@@ -272,7 +272,8 @@
     <string name="s5_call_notice">"Try again after the call ends"</string>
     <string name="s5_end">"End"</string>
     <string name="s5_silent">"(No sound)"</string>
-    <string name="s6_end_confirm">"Tap again to end (score not saved)"</string>
+    <string name="s6_end_confirm">"Tap again to end"</string>
+    <string name="s6_end_note">"Score not saved"</string>
     <string name="s6_paused">"Paused"</string>
     <string name="s6_reason_call">"Incoming call. Paused automatically."</string>
     <string name="s6_reason_focus_loss">"Another app started playing. Paused automatically."</string>
