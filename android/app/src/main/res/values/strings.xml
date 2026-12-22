@@ -8,7 +8,7 @@
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="app_name">Rubato</string>
-    <string name="app_tagline">The rhythm of my heart</string>
+    <string name="app_tagline">The beat I fall for</string>
     <string name="calibration_current">Current value: %1$s ms</string>
     <string name="calibration_error_device_changed">The headphones changed. Start over.</string>
     <string name="calibration_error_interrupted">Calibration was interrupted. Try again.</string>
