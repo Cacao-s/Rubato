@@ -53,11 +53,17 @@ class PlayScene(val game: PlayGame, val silent: Boolean) {
  * → 特效 → 判定文字 → 資訊帶的字。暫停鍵是 Compose 疊在 SurfaceView 上面（D-19），永遠在最上層，這裡不畫。
  *
  * 每格不配置新物件（字串除外的量測文字每半秒換一次），避免 GC 讓畫面頓一下。
+ * 字型也一樣（修正 I）：主題字型套好字重的 Typeface 在這裡建一次，分數用的畫筆和系統字型的畫筆分開，畫的時候不換字型。
+ * 每格改 `fontVariationSettings` 會每次建一個新的 Typeface（連同系統的備用字型一起重開），
+ * 一格要十幾毫秒，native 記憶體也一直往上加。
  */
-class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scoreTypeface: Typeface? = null) {
+class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: Typeface? = null) {
     private val theme = AppTheme
     private val snow: Boolean = AppTheme.colors.art == ThemeArt.FIRST_SNOW
     private val art = SnowArt()
+
+    /** 分數、連擊、判定文字的字型（D-26）：主題字型套上字重；沒有主題字型用系統字型 */
+    private val scoreFace: Typeface? = scoreTypeface?.let { weighted(it) }
 
     private val bgPaint = Paint()
     private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -68,9 +74,23 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+
+    /** 分數、連擊、判定文字（主題字型） */
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = scoreFace
+    }
     private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        color = AppTheme.BG_TOP
+        typeface = scoreFace
+    }
+
+    /** 難度、無聲標示、量測文字（系統字型，D-26） */
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val labelOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
         color = AppTheme.BG_TOP
@@ -112,23 +132,6 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         drawStats(canvas, layout, scene)
     }
 
-    /** 分數、連擊、判定文字用主題字型；難度、無聲標示、量測文字用系統字型（D-26） */
-    private fun useScoreFont() {
-        if (scoreTypeface == null) return
-        text.typeface = scoreTypeface
-        text.fontVariationSettings = WEIGHT_SETTINGS
-        outline.typeface = scoreTypeface
-        outline.fontVariationSettings = WEIGHT_SETTINGS
-    }
-
-    private fun useSystemFont() {
-        if (scoreTypeface == null) return
-        text.typeface = null
-        text.fontVariationSettings = null
-        outline.typeface = null
-        outline.fontVariationSettings = null
-    }
-
     private fun configure(layout: PlayLayout) {
         if (configured === layout) return
         configured = layout
@@ -143,7 +146,6 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
             imageDst.set(0f, 0f, layout.surfaceWidth.toFloat(), layout.surfaceHeight.toFloat())
         }
         stars = buildStars(layout)
-        useScoreFont()
         text.textSize = layout.size(SCORE_SIZE)
         digitCell = text.measureText("0") * 1.08f
     }
@@ -519,42 +521,33 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
             canvas.drawText(digits, i, 1, x, layout.top + layout.size(0.075), text)
         }
         // 難度：右下。遊玩時不顯示歌名（使用者 2026-12-22），左下只在沒有聲音時標「無聲」
-        val small = layout.size(0.032)
-        useSystemFont()
-        text.textSize = small
-        text.color = theme.SUBTLE
+        label.textSize = layout.size(0.032)
+        label.color = theme.SUBTLE
         val baseline = layout.top + layout.size(0.955)
         if (scene.silent) {
-            text.textAlign = Paint.Align.LEFT
-            canvas.drawText(scene.silentLabel, layout.left + layout.size(0.04), baseline, text)
+            label.textAlign = Paint.Align.LEFT
+            canvas.drawText(scene.silentLabel, layout.left + layout.size(0.04), baseline, label)
         }
-        text.textAlign = Paint.Align.RIGHT
-        canvas.drawText(scene.difficultyLabel, right, baseline, text)
-        text.textAlign = Paint.Align.CENTER
-        useScoreFont()
+        label.textAlign = Paint.Align.RIGHT
+        canvas.drawText(scene.difficultyLabel, right, baseline, label)
     }
 
     private fun drawStats(canvas: Canvas, layout: PlayLayout, scene: PlayScene) {
         val lines = scene.stats
         if (lines.isEmpty()) return
         val size = layout.size(0.02)
-        useSystemFont()
-        outline.textSize = size
-        outline.strokeWidth = size * 0.25f
-        outline.textAlign = Paint.Align.LEFT
-        text.textSize = size
-        text.color = theme.HUD
-        text.textAlign = Paint.Align.LEFT
+        labelOutline.textSize = size
+        labelOutline.strokeWidth = size * 0.25f
+        label.textSize = size
+        label.color = theme.HUD
+        label.textAlign = Paint.Align.LEFT
         val x = layout.left + layout.size(0.17)
         var y = layout.top + layout.size(0.03)
         for (line in lines) {
-            canvas.drawText(line, x, y, outline)
-            canvas.drawText(line, x, y, text)
+            canvas.drawText(line, x, y, labelOutline)
+            canvas.drawText(line, x, y, label)
             y += size * 1.25f
         }
-        text.textAlign = Paint.Align.CENTER
-        outline.textAlign = Paint.Align.CENTER
-        useScoreFont()
     }
 
     /** 判定文字、連擊：外面描一圈背景主色（design-style〈判定文字加描邊〉，不用 BlurMaskFilter） */
@@ -628,5 +621,12 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         const val PARTICLES = 8
         const val SCORE_SIZE = 0.062
         val WEIGHT_SETTINGS = "'wght' ${AppTheme.FONT_WEIGHT}"
+
+        /** 可變字型套上字重，回傳新的 Typeface；只在建立畫面時呼叫一次 */
+        fun weighted(typeface: Typeface): Typeface =
+            Paint().apply {
+                this.typeface = typeface
+                fontVariationSettings = WEIGHT_SETTINGS
+            }.typeface ?: typeface
     }
 }
