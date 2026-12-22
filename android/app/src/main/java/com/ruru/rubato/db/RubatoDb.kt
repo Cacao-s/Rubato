@@ -21,7 +21,7 @@ object RubatoDb {
 
     fun file(context: Context): File = context.applicationContext.getDatabasePath(FILE)
 
-    /** 還原要換掉整個檔之前先關起來（S13）；之後只有重開 App 才能再用 */
+    /** 還原要換掉整個檔之前先關起來（S13）；之後下一次 get 會重新開（還原後重建 ViewModel 時） */
     @Synchronized
     fun close() {
         driver?.close()

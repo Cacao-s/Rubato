@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import androidx.appcompat.app.AppCompatDelegate
 import com.ruru.rubato.db.RubatoDatabase
 import com.ruru.rubato.db.RubatoDb
@@ -151,7 +150,7 @@ class BackupManager(context: Context, private val restart: () -> Unit = { restar
     }
 
     /**
-     * 還原：關資料庫、刪 `-wal`、`-shm`，候選檔換上，釋放沒人用的長期權限，記下還原完成的提示，然後重開 App
+     * 還原：關資料庫、刪 `-wal`、`-shm`，候選檔換上，釋放沒人用的長期權限，記下還原完成的提示，然後在同一個程序內重開 Activity
      * （舊版 schema 在重開時照 migration 升級；語言在重開後套用，見 [RestoreNotice]）。
      */
     fun restore(candidate: RestoreCandidate) {
@@ -218,10 +217,13 @@ object RestoreNotice {
     }
 }
 
-/** 還原完成後重開 App：開新的工作階段，再把舊的程序結束（資料庫換了檔，舊的連線和快取都不能再用） */
+/**
+ * 還原完成後重開 App：程序不結束（結束程序在 Pixel 4 上會連新開的 Activity 一起被收掉，回到桌面）。
+ * 資料庫檔已換、舊的連線已關；用 CLEAR_TASK 開新的 Activity，舊的 Activity 和它的 ViewModel 隨之銷毀，
+ * 新的 ViewModel 重新向 [RubatoDb] 開資料庫、重建所有 Repository，S1 再顯示「還原完成」。
+ */
 private fun restartApp(context: Context) {
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
         ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) ?: return
-    context.startActivity(launch)
-    Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 300)
+    Handler(Looper.getMainLooper()).post { context.startActivity(launch) }
 }
