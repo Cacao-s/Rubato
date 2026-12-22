@@ -30,8 +30,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
-/** S2 選到的歌 */
-data class SongInfo(val uri: Uri, val title: String, val artist: String?, val durationMs: Long)
+/** S2 選到的歌（[source] 也可以是 App 內建的示範歌曲，F7） */
+data class SongInfo(val source: AudioSource, val title: String, val artist: String?, val durationMs: Long)
 
 /** 選到的檔案不是 MP3（F1：Phase 1 只支援 MP3） */
 class NotMp3Exception : Exception("not an MP3")
@@ -72,7 +72,7 @@ object SongInfoLoader {
         if (duration == null || duration <= 0) duration = durationFromExtractor(context, uri)
         if (duration == null || duration <= 0) throw SongUnavailableException("no duration: $uri")
         return SongInfo(
-            uri = uri,
+            source = AudioSource.ContentUri(uri),
             title = title?.takeIf { it.isNotBlank() } ?: name?.substringBeforeLast('.') ?: "（沒有歌名）",
             artist = artist?.takeIf { it.isNotBlank() },
             durationMs = duration,
@@ -135,7 +135,7 @@ class GenerationPipeline(private val context: Context) {
         val decodeEndMs = endMs + maxOf(ANALYSIS_PAD_MS, DECODE_TAIL_MS)
         val t0 = System.nanoTime()
         val pcm = AudioFileDecoder(context).decode(
-            source = AudioSource.ContentUri(song.uri),
+            source = song.source,
             startUs = decodeStartMs * 1000,
             endUs = decodeEndMs * 1000,
             onProgress = { onProgress(GenerationStage.DECODE, it) },

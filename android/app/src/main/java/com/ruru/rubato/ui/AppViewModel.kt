@@ -19,6 +19,7 @@ import com.ruru.rubato.create.Generated
 import com.ruru.rubato.create.NotMp3Exception
 import com.ruru.rubato.create.SongInfo
 import com.ruru.rubato.create.SongInfoLoader
+import com.ruru.rubato.demo.DemoSong
 import com.ruru.rubato.play.PlayController
 import com.ruru.rubato.play.PlayableSong
 import com.ruru.rubato.prototype.DemoChart
@@ -162,6 +163,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playPrepared() {
         prepared?.let(::startPlay)
+    }
+
+    /** 示範歌曲（F7）：內建的歌和預設遊戲，不用選檔、不用產生 */
+    fun playDemoSong() {
+        if (loadingSong) return
+        message = null
+        loadingSong = true
+        viewModelScope.launch {
+            try {
+                startPlay(withContext(Dispatchers.IO) { DemoSong.load(getApplication()) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                message = "示範歌曲讀不出來"
+            } finally {
+                loadingSong = false
+            }
+        }
     }
 
     /** 測試譜面：沒有音樂，固定含點擊、長按、畫線 */

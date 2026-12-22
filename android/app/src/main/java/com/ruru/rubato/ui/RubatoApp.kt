@@ -106,9 +106,12 @@ private fun HomeScreen(vm: AppViewModel) {
             .padding(horizontal = 32.dp, vertical = 24.dp),
     ) {
         Text("Rubato", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-        Text("試玩原型：選一首 MP3，產生關卡、玩、看結果，量延遲和效能。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("試玩原型：玩示範歌曲，或選一首 MP3 產生關卡、玩、看結果，量延遲和效能。", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = vm::playDemoSong, enabled = !vm.loadingSong) {
+                Text("示範歌曲")
+            }
             Button(onClick = { picker.launch(arrayOf("audio/*")) }, enabled = !vm.loadingSong) {
                 Text("選 MP3")
             }
