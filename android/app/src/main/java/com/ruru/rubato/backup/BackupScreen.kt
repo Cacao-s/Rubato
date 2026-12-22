@@ -3,6 +3,7 @@ package com.ruru.rubato.backup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +34,10 @@ import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.db.GameRepository
 import com.ruru.rubato.db.RubatoDb
+import com.ruru.rubato.library.BottomNotice
+import com.ruru.rubato.library.Notice
 import com.ruru.rubato.ui.PageHeader
+import com.ruru.rubato.ui.UiText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,8 +59,7 @@ fun BackupScreen(onBack: () -> Unit) {
     var gameCount by remember { mutableStateOf<Int?>(null) }
     var lastExport by remember { mutableStateOf(manager.lastExportAt) }
     var busy by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<Int?>(null) }
-    var noticeDetail by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<Notice?>(null) }
     var candidate by remember { mutableStateOf<RestoreCandidate?>(null) }
 
     LaunchedEffect(Unit) {
@@ -70,13 +73,11 @@ fun BackupScreen(onBack: () -> Unit) {
             try {
                 withContext(Dispatchers.IO) { manager.export(uri, System.currentTimeMillis()) }
                 lastExport = manager.lastExportAt
-                notice = R.string.s13_exported
-                noticeDetail = null
+                notice = Notice(UiText(R.string.s13_exported), problem = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notice = R.string.s13_export_failed
-                noticeDetail = e.message
+                notice = Notice(UiText(R.string.s13_export_failed), problem = true, detail = e.message)
             } finally {
                 busy = false
             }
@@ -95,17 +96,16 @@ fun BackupScreen(onBack: () -> Unit) {
                 try {
                     candidate = withContext(Dispatchers.IO) { manager.inspect(uri) }
                 } catch (e: BackupException) {
-                    notice = when (e.problem) {
+                    val id = when (e.problem) {
                         BackupProblem.NOT_BACKUP -> R.string.s13_err_not_backup
                         BackupProblem.TOO_NEW -> R.string.s13_err_too_new
                         BackupProblem.CORRUPT -> R.string.s13_err_corrupt
                     }
-                    noticeDetail = null
+                    notice = Notice(UiText(id), problem = true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    notice = R.string.s13_err_corrupt
-                    noticeDetail = null
+                    notice = Notice(UiText(R.string.s13_err_corrupt), problem = true)
                 } finally {
                     busy = false
                 }
@@ -113,49 +113,46 @@ fun BackupScreen(onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
-        PageHeader(stringResource(R.string.s13_title), onBack)
-        notice?.let { id ->
-            Text(
-                stringResource(id) + noticeDetail?.let { "（$it）" }.orEmpty(),
-                color = if (id == R.string.s13_exported) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-        }
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.s13_export_title), style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(8.dp))
-                val count = gameCount
-                Text(
-                    when {
-                        count == null -> ""
-                        count == 0 -> stringResource(R.string.s13_export_body_empty)
-                        else -> stringResource(R.string.s13_export_body, count)
-                    },
-                )
-                Text(stringResource(R.string.s13_export_excludes), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    lastExport?.let { stringResource(R.string.s13_last_export, formatTime(it)) } ?: stringResource(R.string.s13_never_exported),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { exporter.launch(defaultBackupName()) }, enabled = !busy) { Text(stringResource(R.string.s13_export_button)) }
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.s13_restore_title), style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.s13_restore_body))
-                val count = gameCount
-                if (count != null && count > 0) Text(stringResource(R.string.s13_restore_replaces, count))
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { opener.launch(arrayOf("*/*")) }, enabled = !busy) { Text(stringResource(R.string.s13_pick_backup)) }
-                    if (busy) CircularProgressIndicator(Modifier.padding(start = 12.dp).height(24.dp), strokeWidth = 2.dp)
+    // 結果提示浮在右下角，幾秒後自己消失（design〈共通版面〉），不佔版面、不蓋住左邊的「匯出」
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
+            PageHeader(stringResource(R.string.s13_title), onBack)
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.s13_export_title), style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(8.dp))
+                    val count = gameCount
+                    Text(
+                        when {
+                            count == null -> ""
+                            count == 0 -> stringResource(R.string.s13_export_body_empty)
+                            else -> stringResource(R.string.s13_export_body, count)
+                        },
+                    )
+                    Text(stringResource(R.string.s13_export_excludes), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        lastExport?.let { stringResource(R.string.s13_last_export, formatTime(it)) } ?: stringResource(R.string.s13_never_exported),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { exporter.launch(defaultBackupName()) }, enabled = !busy) { Text(stringResource(R.string.s13_export_button)) }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.s13_restore_title), style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(R.string.s13_restore_body))
+                    val count = gameCount
+                    if (count != null && count > 0) Text(stringResource(R.string.s13_restore_replaces, count))
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        OutlinedButton(onClick = { opener.launch(arrayOf("*/*")) }, enabled = !busy) { Text(stringResource(R.string.s13_pick_backup)) }
+                        if (busy) CircularProgressIndicator(Modifier.padding(start = 12.dp).height(24.dp), strokeWidth = 2.dp)
+                    }
                 }
             }
         }
+        BottomNotice(notice, end = true) { shown -> if (notice === shown) notice = null }
     }
 
     candidate?.let { picked ->
@@ -203,8 +200,7 @@ fun BackupScreen(onBack: () -> Unit) {
                                     manager.discard(picked)
                                     candidate = null
                                     busy = false
-                                    notice = R.string.s13_restore_failed
-                                    noticeDetail = e.message
+                                    notice = Notice(UiText(R.string.s13_restore_failed), problem = true, detail = e.message)
                                 }
                             }
                         },

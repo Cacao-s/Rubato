@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,7 +48,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ruru.rubato.R
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.db.SongKind
-import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.PageHeader
 import kotlinx.coroutines.Dispatchers
@@ -88,45 +86,47 @@ fun SongPickScreen(vm: AppViewModel) {
         is PickMode.ImportFind -> stringResource(R.string.s2_title_import, labelTitle(mode.label), clock(mode.label.durationMs))
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { PageHeader(title, vm::closeSongPicker) }
-            if (vm.loadingSong) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { PageHeader(title, vm::closeSongPicker) }
+                if (vm.loadingSong) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+            if (vm.nearPermissionLimit) {
+                Text(stringResource(R.string.s2_near_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    enabled = granted,
+                    placeholder = { Text(stringResource(R.string.s2_search_hint)) },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                OutlinedButton(onClick = pickFile, enabled = !vm.loadingSong) { Text(stringResource(R.string.s2_pick_file)) }
+            }
+            when {
+                !granted && !asked -> Explain(
+                    text = stringResource(R.string.s2_permission_explain),
+                    primary = stringResource(R.string.s2_permission_continue) to { permissionLauncher.launch(AudioPermission.name) },
+                    secondary = stringResource(R.string.s2_pick_file_short) to pickFile,
+                )
+                !granted -> Explain(
+                    text = stringResource(R.string.s2_permission_denied),
+                    primary = stringResource(R.string.s2_open_settings) to {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    },
+                    secondary = stringResource(R.string.s2_pick_file_short) to pickFile,
+                )
+                else -> SongList(vm, query, mode, pickFile)
+            }
         }
-        vm.message?.let { Text(it.text(), color = Color(AppTheme.GOOD), modifier = Modifier.padding(vertical = 4.dp)) }
-        if (vm.nearPermissionLimit) {
-            Text(stringResource(R.string.s2_near_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                enabled = granted,
-                placeholder = { Text(stringResource(R.string.s2_search_hint)) },
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(12.dp))
-            OutlinedButton(onClick = pickFile, enabled = !vm.loadingSong) { Text(stringResource(R.string.s2_pick_file)) }
-        }
-        when {
-            !granted && !asked -> Explain(
-                text = stringResource(R.string.s2_permission_explain),
-                primary = stringResource(R.string.s2_permission_continue) to { permissionLauncher.launch(AudioPermission.name) },
-                secondary = stringResource(R.string.s2_pick_file_short) to pickFile,
-            )
-            !granted -> Explain(
-                text = stringResource(R.string.s2_permission_denied),
-                primary = stringResource(R.string.s2_open_settings) to {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                },
-                secondary = stringResource(R.string.s2_pick_file_short) to pickFile,
-            )
-            else -> SongList(vm, query, mode, pickFile)
-        }
+        BottomNotice(vm.message, onDismiss = vm::dismissMessage)
     }
 }
 

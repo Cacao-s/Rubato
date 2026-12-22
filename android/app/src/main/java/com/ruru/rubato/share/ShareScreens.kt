@@ -141,7 +141,7 @@ fun ImportScreen(vm: AppViewModel) {
                     Button(onClick = { vm.importedPlay(created) }) { Text(stringResource(R.string.common_start)) }
                 }
             } else {
-                vm.message?.let { Text(it.text(), color = MaterialTheme.colorScheme.error) }
+                vm.message?.let { Text(it.text.text(), color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     OutlinedButton(onClick = { vm.confirmImport(withSong = false) }, enabled = !draft.busy) {
                         Text(stringResource(R.string.s12_import_later))

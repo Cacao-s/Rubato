@@ -53,6 +53,7 @@ import com.ruru.rubato.demo.DemoSong
 import com.ruru.rubato.edit.EditorController
 import com.ruru.rubato.edit.SongSources
 import com.ruru.rubato.library.LibraryPrefs
+import com.ruru.rubato.library.Notice
 import com.ruru.rubato.library.PickMode
 import com.ruru.rubato.library.SongAccess
 import com.ruru.rubato.library.SongMatch
@@ -162,7 +163,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var selectedId: String? by mutableStateOf(null)
     var sort: ListSort by mutableStateOf(prefs.sort)
         private set
-    var message: UiText? by mutableStateOf(null)
+    var message: Notice? by mutableStateOf(null)
         private set
     var loadingSong: Boolean by mutableStateOf(false)
         private set
@@ -194,7 +195,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         RestoreNotice.take(app)?.let { restored ->
-            message = UiText(R.string.s13_restored, restored)
+            message = Notice(UiText(R.string.s13_restored, restored), problem = false)
             RestoreNotice.applyLanguage(gameSettings.load().language)
         }
         AppTheme.select(gameSettings.load().themeId)
@@ -221,8 +222,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { loadList() }
     }
 
-    /** S1 的結果提示時間到或被點掉；已經換成別的提示就不動 */
-    fun dismissMessage(shown: UiText) {
+    /** S1、S2 的結果提示時間到或被點掉；已經換成別的提示就不動 */
+    fun dismissMessage(shown: Notice) {
         if (message === shown) message = null
     }
 
@@ -321,11 +322,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val info = SongInfoLoader.load(getApplication(), uri, kind)
                     info to (kind != SongKind.DOCUMENT || UriPermissions.take(getApplication(), uri))
                 }
-                if (!permitted) message = UiText(R.string.s1_msg_permission)
+                if (!permitted) message = Notice(UiText(R.string.s1_msg_permission), problem = true)
                 when (mode) {
                     PickMode.NewGame -> {
                         if (info.durationMs < MIN_LENGTH_MS) {
-                            message = UiText(R.string.s1_msg_too_short)
+                            message = Notice(UiText(R.string.s1_msg_too_short), problem = true)
                             releaseIfUnused(info)
                             return@launch
                         }
@@ -338,11 +339,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is PickMode.ImportFind -> onImportSongPicked(mode, info)
                 }
             } catch (_: NotMp3Exception) {
-                message = UiText(R.string.s1_msg_mp3_only)
+                message = Notice(UiText(R.string.s1_msg_mp3_only), problem = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                message = UiText(R.string.s1_msg_unreadable)
+                message = Notice(UiText(R.string.s1_msg_unreadable), problem = true)
             } finally {
                 loadingSong = false
             }
@@ -401,7 +402,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (r.oldUri != null && r.oldUri != ref.uri && games.usageOf(r.oldUri) == 0) UriPermissions.release(getApplication(), r.oldUri)
             }
         }
-        message = if (outcome.others > 0) UiText(R.string.s1_msg_reassigned_others, outcome.others) else UiText(R.string.s1_msg_reassigned)
+        message = Notice(if (outcome.others > 0) UiText(R.string.s1_msg_reassigned_others, outcome.others) else UiText(R.string.s1_msg_reassigned), problem = false)
         when (pickReturn) {
             Screen.PREPARE -> openPrepare(gameId)
             Screen.EDIT -> {
@@ -437,7 +438,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        message = UiText(R.string.s12_save_failed, e.message ?: e.javaClass.simpleName)
+        message = Notice(UiText(R.string.s12_save_failed, e.message ?: e.javaClass.simpleName), problem = true)
         null
     }
 
@@ -456,11 +457,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val built = levelTransfer.build(gameId, System.currentTimeMillis()) ?: throw IllegalStateException("no game")
                     levelTransfer.writeTo(uri, built)
                 }
-                UiText(R.string.s12_saved)
+                Notice(UiText(R.string.s12_saved), problem = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiText(R.string.s12_save_failed, e.message ?: e.javaClass.simpleName)
+                Notice(UiText(R.string.s12_save_failed, e.message ?: e.javaClass.simpleName), problem = true)
             }
         }
     }
@@ -489,7 +490,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 message = null
                 screen = Screen.IMPORT_LEVEL
             } catch (e: LevelFileException) {
-                message = UiText(if (e.problem == LevelFileProblem.TOO_NEW) R.string.s12_err_too_new else R.string.s12_err_not_level)
+                message = Notice(UiText(if (e.problem == LevelFileProblem.TOO_NEW) R.string.s12_err_too_new else R.string.s12_err_not_level), problem = true)
                 if (screen != Screen.GAMES) screen = Screen.GAMES
             }
         }
@@ -562,7 +563,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                message = UiText(R.string.s12_err_import_failed)
+                message = Notice(UiText(R.string.s12_err_import_failed), problem = true)
             } finally {
                 draft.busy = false
             }
@@ -673,7 +674,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {
                 prepare = null
                 screen = Screen.GAMES
-                message = UiText(R.string.s1_msg_game_unreadable)
+                message = Notice(UiText(R.string.s1_msg_game_unreadable), problem = true)
             }
         }
     }

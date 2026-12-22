@@ -106,13 +106,7 @@ fun GamesScreen(vm: AppViewModel) {
     Box(Modifier.fillMaxSize()) {
         GamesContent(vm, pickSong) { importPicker.launch(arrayOf("*/*")) }
         // 浮在左邊清單的下方：不佔版面，也不蓋住右邊詳細區和底部的動作按鈕
-        vm.message?.let {
-            ResultNotice(
-                it,
-                onDismiss = vm::dismissMessage,
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.5f).padding(start = 24.dp, end = 12.dp, bottom = 12.dp),
-            )
-        }
+        BottomNotice(vm.message, onDismiss = vm::dismissMessage)
     }
 }
 
