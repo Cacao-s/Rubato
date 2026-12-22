@@ -252,8 +252,9 @@ class PlayGameTest {
     }
 
     /**
-     * 成績照判定定下來的順序算，跟畫面什麼時候顯示無關（修正 G：只改顯示的時機）。
-     * 這一段有長按、提早放開、畫線跟丟一個點、畫線途中漏掉的點擊，結果要和 [Judge] 直接算的一樣。
+     * 分數、各判定次數照判定定下來的順序算，和 [Judge] 直接算的一樣（修正 G 前後不變）；
+     * 最大連擊照畫面顯示的順序算（PM 2026-12-22）。
+     * 這一段有長按、提早放開、畫線跟丟一個點、畫線途中漏掉的點擊。
      */
     @Test
     fun theResultIsExactlyWhatTheJudgeComputes() {
@@ -290,12 +291,16 @@ class PlayGameTest {
         val summary = game.finish()
 
         val judged = Judge.judge(game.notes, sweep, events, game.judgeConfig)
-        assertEquals(ScoreTracker.of(judged.judgments.map { it.grade }, judged.unitCount).summary(), summary)
-        assertEquals(ScoreSummary(555_555, summary.rank, 4, 4, 1, 1, 3), summary)
+        val inJudgeOrder = ScoreTracker.of(judged.judgments.map { it.grade }, judged.unitCount).summary()
+        assertEquals(inJudgeOrder.copy(maxCombo = summary.maxCombo), summary)
+        assertEquals(ScoreSummary(555_555, summary.rank, summary.maxCombo, 4, 1, 1, 3), summary)
+        // 顯示的順序：A P、長按 G（1400 結束）、漏掉的點擊 M（1450）、畫線 P P M P（1600 走完）、短長按 M、B Good
+        assertEquals(2, summary.maxCombo)
+        assertEquals("judge order would give 4", 4, inJudgeOrder.maxCombo)
     }
 
     @Test
-    fun aMissDuringALineCountsInJudgeOrderForTheResult() {
+    fun theMaxComboFollowsWhatTheScreenShowed() {
         val line = LineNote(1_000, 0.5, listOf(LinePoint(1_200, 0.55), LinePoint(1_400, 0.6), LinePoint(1_600, 0.65)))
         val game = game(line, TapNote(1_300, 0.1))
         val cues = PlayGame.HitCount()
@@ -307,8 +312,9 @@ class PlayGameTest {
         val frame = PlayGame.Frame(2)
         game.snapshot(frame, 1_650.0)
         assertEquals("the line's four units are shown together after the tap's Miss", 4, frame.combo)
+        assertEquals(4, game.summary().maxCombo)
         val summary = game.finish()
-        assertEquals("judge order: P P P (tap Miss) P", 3, summary.maxCombo)
+        assertEquals("same as the screen, not the judge order (P P P, tap Miss, P = 3)", 4, summary.maxCombo)
         assertEquals(4, summary.perfect)
         assertEquals(1, summary.miss)
     }

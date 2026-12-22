@@ -23,9 +23,11 @@ import com.ruru.rubato.core.score.ScoreTracker
  * 一局遊玩的狀態（S5、S6）：判定（[JudgeSession]）、分數與連擊（[ScoreTracker]）、判定文字與特效。
  * 沒有 Android 相依，JVM 測試直接跑。
  *
- * 成績照判定定下來的順序算（[summary]、[finish]）。畫面上的判定文字、特效、分數、連擊，
- * 要等一個節奏點的判定單位全部定了才一起出現：長按在結束時、畫線在整條走完時（design〈節奏點從出現到消失〉）。
- * 打擊音效不等，照舊在定的當下響（UQ-22）。
+ * 畫面上的判定文字、特效、分數、連擊，要等一個節奏點的判定單位全部定了才一起出現：
+ * 長按在結束時、畫線在整條走完時（design〈節奏點從出現到消失〉）。打擊音效不等，照舊在定的當下響（UQ-22）。
+ *
+ * 成績（[summary]、[finish]）：分數、各判定次數照判定定下來的順序算；最大連擊照畫面顯示的順序算，
+ * 和畫面上的連擊一致（長按、畫線結束才一起計入，中間的 Miss 照出現的時間歸零；PM 2026-12-22）。
  *
  * 兩條執行緒共用，全部方法都上同一把鎖：
  * - 主執行緒：觸控（[onTouch]）、暫停（[pause]）、繼續（[resume]）、重來、結束。
@@ -172,10 +174,12 @@ class PlayGame(
     fun finish(): ScoreSummary = synchronized(lock) {
         running = false
         handle(session.finish(), HitCount())
-        tracker.summary()
+        result()
     }
 
-    fun summary(): ScoreSummary = synchronized(lock) { tracker.summary() }
+    fun summary(): ScoreSummary = synchronized(lock) { result() }
+
+    private fun result(): ScoreSummary = tracker.summary().copy(maxCombo = shown.maxCombo)
 
     /** 畫面上的連擊（S6 顯示用，和遊玩畫面上看到的一樣） */
     fun combo(): Int = synchronized(lock) { shown.combo }
