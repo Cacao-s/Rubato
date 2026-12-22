@@ -4,7 +4,7 @@
 CREATE TABLE game (
   id                 TEXT    NOT NULL PRIMARY KEY,
   song_uri           TEXT,
-  song_source        TEXT    CHECK (song_source IN ('media_store', 'document')),
+  song_source        TEXT    CHECK (song_source IN ('media_store', 'document', 'asset')),
   song_title         TEXT,
   song_artist        TEXT,
   song_file_name     TEXT,

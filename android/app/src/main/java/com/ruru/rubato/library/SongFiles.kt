@@ -11,17 +11,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.ruru.rubato.audio.AudioSource
 import com.ruru.rubato.edit.SongSources
 
-/** 歌讀不讀得到（S1、S14 執行時查，不存，data-model〈歌和遊戲的對應〉） */
+/** 歌讀不讀得到（S1、S14 執行時查，不存，data-model〈歌和遊戲的對應〉）；App 內建的歌（`asset`）永遠讀得到 */
 object SongAccess {
     fun isReadable(context: Context, songUri: String?): Boolean {
         if (songUri == null) return false
         return when (val source = SongSources.decode(songUri)) {
-            is AudioSource.Asset -> try {
-                context.assets.openFd(source.path).close()
-                true
-            } catch (_: Exception) {
-                false
-            }
+            is AudioSource.Asset -> true
             is AudioSource.ContentUri -> try {
                 context.contentResolver.openAssetFileDescriptor(source.uri, "r")?.use { true } ?: false
             } catch (_: Exception) {

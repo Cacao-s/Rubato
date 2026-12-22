@@ -51,6 +51,15 @@ class RepositoryTest {
     }
 
     @Test
+    fun demoSongIsStoredAsAssetSource() {
+        val demo = SongRef(DemoSongRef.URI, SongKind.ASSET, "Demo", "Rubato", "demo-song.mp3", 90_000)
+        games.create(demo, start, end, chart, nowMs = 1000)
+        val song = games.list().single().song
+        assertEquals("asset", song?.source)
+        assertEquals(DemoSongRef.URI, song?.uri)
+    }
+
+    @Test
     fun markPlayedUpdatesLastPlayed() {
         val id = games.create(song("content://a"), start, end, chart, nowMs = 1000)
         games.markPlayed(id, 5000)

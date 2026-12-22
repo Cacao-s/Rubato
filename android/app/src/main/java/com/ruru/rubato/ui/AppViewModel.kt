@@ -195,7 +195,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 示範歌曲（F7）：第一次打開放進清單，之後刪掉就不再放（設定裡的「恢復示範歌曲」之後做） */
     private fun seedDemoSong() {
         if (prefs.demoSeeded) return
-        val demo = SongRef(DemoSongRef.URI, SongKind.DOCUMENT, DemoSong.TITLE, DemoSong.ARTIST, "demo-song.mp3", DemoSong.DURATION_MS)
+        val demo = SongRef(DemoSongRef.URI, SongKind.ASSET, DemoSong.TITLE, DemoSong.ARTIST, "demo-song.mp3", DemoSong.DURATION_MS)
         games.create(demo, DemoSong.RANGE_START_MS, DemoSong.RANGE_END_MS, DemoSong.loadChart(getApplication()), System.currentTimeMillis())
         prefs.demoSeeded = true
     }

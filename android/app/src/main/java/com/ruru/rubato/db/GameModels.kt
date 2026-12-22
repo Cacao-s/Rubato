@@ -3,10 +3,11 @@ package com.ruru.rubato.db
 import com.ruru.rubato.core.Rank
 import com.ruru.rubato.edit.ChartChanged
 
-/** 歌的來源代碼（data-model `song_source`）；App 內建的示範歌曲也記成 [DOCUMENT]，用 [DemoSongRef] 的位置辨認 */
+/** 歌的來源代碼（data-model `song_source`）；App 內建的示範歌曲是 [ASSET]，位置見 [DemoSongRef] */
 object SongKind {
     const val MEDIA_STORE = "media_store"
     const val DOCUMENT = "document"
+    const val ASSET = "asset"
 }
 
 /** 一首歌的位置與標籤（`game` 表的歌的六個欄位，M-03） */
