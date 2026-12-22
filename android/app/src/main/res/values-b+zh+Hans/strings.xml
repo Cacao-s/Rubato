@@ -272,7 +272,7 @@
     <string name="s4_title">正在把「%1$s」做成關卡（%2$s）</string>
     <string name="s5_call_notice">通話結束後再試</string>
     <string name="s5_end">結束</string>
-    <string name="s5_silent_title">（無聲）%1$s</string>
+    <string name="s5_silent">（無聲）</string>
     <string name="s6_end_confirm">再按一次結束（不記成績）</string>
     <string name="s6_paused">已暫停</string>
     <string name="s6_reason_call">有來電，已自動暫停</string>

@@ -107,7 +107,7 @@ class PlayController(
 
     private var resumeFromMs = game.leadStartMs
     private val compensationMs = options.compensationMs.toDouble()
-    private val scene = PlayScene(game, song.displayTitle, silent = song.pcm == null)
+    private val scene = PlayScene(game, silent = song.pcm == null)
     private val renderer = PlayRenderer(AppTheme.loadBackground(context), AppTheme.typeface(context))
     private val renderCues = PlayGame.HitCount()
     private val touchCues = PlayGame.HitCount()
@@ -204,10 +204,10 @@ class PlayController(
         phase = PlayPhase.Finished
     }
 
-    /** 畫面上畫在遊玩區裡的文字（難度、無聲前綴）依目前語言，由 S5 的 Composable 傳進來 */
-    fun setSceneLabels(difficulty: String, silentTitleFormat: String) {
+    /** 畫面上畫在遊玩區裡的文字（難度、無聲標示）依目前語言，由 S5 的 Composable 傳進來 */
+    fun setSceneLabels(difficulty: String, silentLabel: String) {
         scene.difficultyLabel = difficulty
-        scene.silentTitleFormat = silentTitleFormat
+        scene.silentLabel = silentLabel
     }
 
     fun onHostPaused() = audio.onHostPaused()

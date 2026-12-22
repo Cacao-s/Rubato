@@ -30,6 +30,8 @@ class ThemeColors(
     val bgTop: Int,
     val bgBottom: Int,
     val judgeLine: Int,
+    /** 判定線範圍外疊的一層深色（使用者 2026-12-22：範圍內維持背景，範圍外調深，不畫邊界線） */
+    val outsideSweep: Int,
     val tap: Int,
     val hold: Int,
     val line: Int,
@@ -55,6 +57,7 @@ object AppTheme {
     val starTrail = ThemeColors(
         id = "theme_1", art = ThemeArt.STAR_TRAIL, bright = false,
         bgTop = StarTrailTheme.BG_TOP, bgBottom = StarTrailTheme.BG_BOTTOM, judgeLine = StarTrailTheme.JUDGE_LINE,
+        outsideSweep = StarTrailTheme.OUTSIDE_SWEEP,
         tap = StarTrailTheme.TAP, hold = StarTrailTheme.HOLD, line = StarTrailTheme.LINE,
         perfect = StarTrailTheme.PERFECT, great = StarTrailTheme.GREAT, good = StarTrailTheme.GOOD, miss = StarTrailTheme.MISS,
         hud = StarTrailTheme.HUD, subtle = StarTrailTheme.SUBTLE, accent = StarTrailTheme.ACCENT, onAccent = StarTrailTheme.BG_TOP,
@@ -64,6 +67,7 @@ object AppTheme {
     val firstSnow = ThemeColors(
         id = "theme_2", art = ThemeArt.FIRST_SNOW, bright = true,
         bgTop = FirstSnowTheme.BG_TOP, bgBottom = FirstSnowTheme.BG_BOTTOM, judgeLine = FirstSnowTheme.JUDGE_LINE,
+        outsideSweep = FirstSnowTheme.OUTSIDE_SWEEP,
         tap = FirstSnowTheme.TAP, hold = FirstSnowTheme.HOLD, line = FirstSnowTheme.LINE,
         perfect = FirstSnowTheme.PERFECT, great = FirstSnowTheme.GREAT, good = FirstSnowTheme.GOOD, miss = FirstSnowTheme.MISS,
         hud = FirstSnowTheme.HUD, subtle = FirstSnowTheme.SUBTLE, accent = FirstSnowTheme.ACCENT, onAccent = FirstSnowTheme.ON_ACCENT,
@@ -85,6 +89,7 @@ object AppTheme {
     val BG_TOP: Int get() = colors.bgTop
     val BG_BOTTOM: Int get() = colors.bgBottom
     val JUDGE_LINE: Int get() = colors.judgeLine
+    val OUTSIDE_SWEEP: Int get() = colors.outsideSweep
     val TAP: Int get() = colors.tap
     val HOLD: Int get() = colors.hold
     val LINE: Int get() = colors.line

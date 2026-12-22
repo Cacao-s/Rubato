@@ -271,7 +271,7 @@
     <string name="s4_title">Turning \"%1$s\" into a level (%2$s)</string>
     <string name="s5_call_notice">Try again after the call ends</string>
     <string name="s5_end">End</string>
-    <string name="s5_silent_title">(No sound) %1$s</string>
+    <string name="s5_silent">(No sound)</string>
     <string name="s6_end_confirm">Tap again to end (score not saved)</string>
     <string name="s6_paused">Paused</string>
     <string name="s6_reason_call">Incoming call. Paused automatically.</string>

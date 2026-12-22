@@ -55,8 +55,8 @@ import java.util.Locale
 fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
     val activity = LocalContext.current as? Activity
     val difficultyLabel = stringResource(R.string.common_difficulty, controller.song.difficulty)
-    val silentTitleFormat = stringResource(R.string.s5_silent_title)
-    SideEffect { controller.setSceneLabels(difficultyLabel, silentTitleFormat) }
+    val silentLabel = stringResource(R.string.s5_silent)
+    SideEffect { controller.setSceneLabels(difficultyLabel, silentLabel) }
     DisposableEffect(controller) {
         val window = activity?.window
         val insets = window?.let { WindowCompat.getInsetsController(it, it.decorView) }

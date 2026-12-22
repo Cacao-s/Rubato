@@ -25,21 +25,20 @@ import com.ruru.rubato.core.geometry.y
 import com.ruru.rubato.core.geometry.yAt
 import com.ruru.rubato.core.judge.Grade
 import com.ruru.rubato.core.judge.NoteState
-import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** 這一格要畫的東西（D-19 的「場景」）；畫面執行緒自己留一份，每格更新 */
-class PlayScene(val game: PlayGame, val title: String, val silent: Boolean) {
+class PlayScene(val game: PlayGame, val silent: Boolean) {
     val frame = PlayGame.Frame(game.notes.size)
 
     /** 畫面上的文字依目前語言，由 S5 的 Composable 填入（D-27） */
     @Volatile
     var difficultyLabel: String = ""
 
-    /** 沒有聲音時歌名前面加註，%1$s 是歌名 */
+    /** 沒有聲音時左下角的標示（遊玩時不顯示歌名，使用者 2026-12-22） */
     @Volatile
-    var silentTitleFormat: String = "%1\$s"
+    var silentLabel: String = ""
 
     /** 這一格預計顯示時的歌曲時間（D-21） */
     var displayMs = 0.0
@@ -50,8 +49,8 @@ class PlayScene(val game: PlayGame, val title: String, val silent: Boolean) {
 
 /**
  * 遊玩區的繪製（D-19：獨立的 `draw(canvas, 場景, 主題)`，SurfaceView 和之後的測試都呼叫它）。
- * 繪製順序照 design〈版面與尺寸〉：背景 → 判定線 → 長條、畫線 → 點擊和各種頭（越早要按的畫在越上面）
- * → 特效 → 判定文字 → 資訊帶的字。暫停鍵是 Compose 疊在上面（D-19），這裡不畫。
+ * 繪製順序照 design〈版面與尺寸〉：背景 → 判定線範圍外調深 → 判定線 → 長條、畫線 → 點擊和各種頭（越早要按的畫在越上面）
+ * → 特效 → 判定文字 → 資訊帶的字。暫停鍵是 Compose 疊在 SurfaceView 上面（D-19），永遠在最上層，這裡不畫。
  *
  * 每格不配置新物件（字串除外的量測文字每半秒換一次），避免 GC 讓畫面頓一下。
  */
@@ -83,8 +82,6 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
     private var configured: PlayLayout? = null
     private var stars = FloatArray(0)
     private var digitCell = 0f
-    private var titleShown = ""
-    private var titleSource = ""
 
     fun draw(canvas: Canvas, layout: PlayLayout, scene: PlayScene) {
         configure(layout)
@@ -97,6 +94,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
             canvas.drawRect(0f, 0f, layout.surfaceWidth.toFloat(), layout.surfaceHeight.toFloat(), bgPaint)
             drawStars(canvas)
         }
+        drawOutsideSweep(canvas, layout, scene.game.sweep)
         drawProgress(canvas, layout, scene, now)
         drawJudgeLine(canvas, layout, scene, now)
 
@@ -114,7 +112,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         drawStats(canvas, layout, scene)
     }
 
-    /** 分數、連擊、判定文字用主題字型；歌名、難度、量測文字用系統字型（D-26） */
+    /** 分數、連擊、判定文字用主題字型；難度、無聲標示、量測文字用系統字型（D-26） */
     private fun useScoreFont() {
         if (scoreTypeface == null) return
         text.typeface = scoreTypeface
@@ -148,7 +146,6 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         useScoreFont()
         text.textSize = layout.size(SCORE_SIZE)
         digitCell = text.measureText("0") * 1.08f
-        titleSource = ""
     }
 
     /** 背景的細節放在遊玩區外面（design-style〈背景的安全範圍〉）；沒有背景圖時畫一些淡淡的星點，有圖時只畫圖 */
@@ -191,12 +188,23 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         if (progress > 0) canvas.drawLine(layout.left, y, layout.left + (layout.width * progress).toFloat(), y, stroke)
     }
 
-    /** 判定線：橫跨整個螢幕寬（含兩邊背景），兩端小三角表示方向（design〈判定線〉） */
+    /**
+     * 判定線範圍外調深（使用者 2026-12-22）：範圍內維持背景，範圍外上下兩條疊一層主題的深色，不畫邊界線。
+     * 範圍用譜面自己的 `yTop`、`yBot`，舊關卡也對得上；左右蓋滿整個螢幕，和判定線一樣寬。
+     */
+    private fun drawOutsideSweep(canvas: Canvas, layout: PlayLayout, sweep: Sweep) {
+        val w = layout.surfaceWidth.toFloat()
+        fill.color = theme.OUTSIDE_SWEEP
+        canvas.drawRect(0f, 0f, w, layout.screenY(sweep.yTop), fill)
+        canvas.drawRect(0f, layout.screenY(sweep.yBot), w, layout.surfaceHeight.toFloat(), fill)
+    }
+
+    /** 判定線：橫跨整個螢幕寬（含兩邊背景），兩端不加記號，線怎麼動就看得出方向（design〈判定線〉，使用者 2026-12-22） */
     private fun drawJudgeLine(canvas: Canvas, layout: PlayLayout, scene: PlayScene, now: Double) {
         val sweep = scene.game.sweep
         val y = layout.screenY(sweep.yAt(now))
         if (snow) {
-            art.drawJudgeLine(canvas, layout, y, sweep.directionAt(now) == SweepDirection.DOWN)
+            art.drawJudgeLine(canvas, layout, y)
             return
         }
         val w = layout.surfaceWidth.toFloat()
@@ -208,22 +216,6 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         canvas.drawRect(0f, y - glow / 2.5f, w, y + glow / 2.5f, fill)
         fill.color = theme.JUDGE_LINE
         canvas.drawRect(0f, y - core, w, y + core, fill)
-        val down = sweep.directionAt(now) == SweepDirection.DOWN
-        val a = layout.size(0.03)
-        val margin = layout.size(0.06)
-        drawArrow(canvas, margin, y, a, down)
-        drawArrow(canvas, w - margin, y, a, down)
-    }
-
-    private fun drawArrow(canvas: Canvas, x: Float, y: Float, size: Float, down: Boolean) {
-        val s = if (down) 1f else -1f
-        path.reset()
-        path.moveTo(x - size * 0.8f, y - s * size * 0.2f)
-        path.lineTo(x + size * 0.8f, y - s * size * 0.2f)
-        path.lineTo(x, y + s * size)
-        path.close()
-        fill.color = theme.JUDGE_LINE
-        canvas.drawPath(path, fill)
     }
 
     /** 出現後 0.15 秒淡入；還沒輪到（線要折回來）是 35% 不透明。還沒出現回 0 */
@@ -526,34 +518,20 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
             val x = right - (count - i - 0.5f) * cell
             canvas.drawText(digits, i, 1, x, layout.top + layout.size(0.075), text)
         }
-        // 歌名－歌手：左下；難度：右下
+        // 難度：右下。遊玩時不顯示歌名（使用者 2026-12-22），左下只在沒有聲音時標「無聲」
         val small = layout.size(0.032)
         useSystemFont()
         text.textSize = small
         text.color = theme.SUBTLE
         val baseline = layout.top + layout.size(0.955)
-        val title = fitTitle(scene, layout, small)
-        text.textAlign = Paint.Align.LEFT
-        canvas.drawText(title, layout.left + layout.size(0.04), baseline, text)
+        if (scene.silent) {
+            text.textAlign = Paint.Align.LEFT
+            canvas.drawText(scene.silentLabel, layout.left + layout.size(0.04), baseline, text)
+        }
         text.textAlign = Paint.Align.RIGHT
         canvas.drawText(scene.difficultyLabel, right, baseline, text)
         text.textAlign = Paint.Align.CENTER
         useScoreFont()
-    }
-
-    private fun fitTitle(scene: PlayScene, layout: PlayLayout, size: Float): String {
-        val source = if (scene.silent) String.format(Locale.ROOT, scene.silentTitleFormat, scene.title) else scene.title
-        if (source == titleSource) return titleShown
-        titleSource = source
-        text.textSize = size
-        val max = layout.width * 0.6f
-        var shown = source
-        if (text.measureText(shown) > max) {
-            while (shown.isNotEmpty() && text.measureText("$shown…") > max) shown = shown.dropLast(1)
-            shown += "…"
-        }
-        titleShown = shown
-        return shown
     }
 
     private fun drawStats(canvas: Canvas, layout: PlayLayout, scene: PlayScene) {

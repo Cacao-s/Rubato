@@ -180,8 +180,8 @@ class SnowArt {
         }
     }
 
-    /** 判定線（design-style〈初雪〉）：深灰藍細線、上下一層淡冰藍光、左端一團暖橘的光、兩端小三角和一粒小雪花 */
-    fun drawJudgeLine(canvas: Canvas, layout: PlayLayout, y: Float, down: Boolean) {
+    /** 判定線（design-style〈初雪〉）：深灰藍細線、上下一層淡冰藍光、左端一團暖橘的光；兩端不加記號（使用者 2026-12-22） */
+    fun drawJudgeLine(canvas: Canvas, layout: PlayLayout, y: Float) {
         configure(layout)
         val w = layout.surfaceWidth.toFloat()
         canvas.save()
@@ -196,23 +196,6 @@ class SnowArt {
         canvas.restore()
         fill.color = FirstSnowTheme.JUDGE_LINE
         canvas.drawRect(0f, y - 1.5f * k, w, y + 1.5f * k, fill)
-        val s = if (down) 1f else -1f
-        val margin = 28f * k
-        for (x in floatArrayOf(margin, w - margin)) {
-            path.reset()
-            path.moveTo(x - 12f * k, y - s * 10f * k)
-            path.lineTo(x + 12f * k, y - s * 10f * k)
-            path.lineTo(x, y + s * 16f * k)
-            path.close()
-            canvas.drawPath(path, fill)
-            canvas.save()
-            canvas.translate(x, y - s * 30f * k)
-            canvas.scale(0.8f * k, 0.8f * k)
-            stroke.color = FirstSnowTheme.JUDGE_LINE
-            stroke.strokeWidth = 2.6f
-            canvas.drawPath(mini, stroke)
-            canvas.restore()
-        }
     }
 
     /** 點擊：山茶，雙層五瓣、中間金色花蕊。[tinted]（過了時間還沒判定）整朵變成 [color] 的灰 */

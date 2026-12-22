@@ -10,6 +10,9 @@ object StarTrailTheme {
     const val BG_TOP = 0xFF0F1430.toInt()
     const val BG_BOTTOM = 0xFF1E1B45.toInt()
     const val JUDGE_LINE = 0xFFFFF1D6.toInt()
+
+    /** 判定線範圍外：疊一層 38% 的黑，疊在背景圖上面 */
+    const val OUTSIDE_SWEEP = 0x61000000
     const val TAP = 0xFFFFE27A.toInt()
     const val HOLD = 0xFF7CC4FF.toInt()
     const val LINE = 0xFFF28BA2.toInt()

@@ -155,7 +155,7 @@
     "s4_fail_other": { "zh-Hant": "產生失敗：%1$s", "en": "Generation failed: %1$s" },
     "s4_other_range": { "zh-Hant": "換一段", "en": "Pick another range" },
     "s5_end": { "zh-Hant": "結束", "en": "End" },
-    "s5_silent_title": { "zh-Hant": "（無聲）%1$s", "en": "(No sound) %1$s" },
+    "s5_silent": { "zh-Hant": "（無聲）", "en": "(No sound)" },
     "s5_call_notice": { "zh-Hant": "通話結束後再試", "en": "Try again after the call ends" },
     "s6_paused": { "zh-Hant": "已暫停", "en": "Paused" },
     "s6_score_combo": { "zh-Hant": "分數 %1$s   連擊 %2$d", "en": "Score %1$s   Combo %2$d" },

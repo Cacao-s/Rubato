@@ -90,15 +90,20 @@ class EditorRenderer(private val resources: Resources) {
         c.notice?.let { drawNotice(canvas, layout, it.resolve(resources)) }
     }
 
+    /**
+     * 放點的範圍：判定線範圍外調深、不畫上下邊界線（和 S5 一樣，使用者 2026-12-22）；左右邊界畫虛線。
+     */
     private fun drawSafeArea(canvas: Canvas, layout: PlayLayout, sweep: Sweep) {
+        val w = layout.surfaceWidth.toFloat()
+        val t = layout.screenY(sweep.yTop)
+        val b = layout.screenY(sweep.yBot)
+        fill.color = theme.OUTSIDE_SWEEP
+        canvas.drawRect(0f, 0f, w, t, fill)
+        canvas.drawRect(0f, b, w, layout.surfaceHeight.toFloat(), fill)
         stroke.strokeWidth = layout.size(0.003)
         stroke.color = withAlpha(theme.SUBTLE, 0.35f)
         stroke.pathEffect = DashPathEffect(floatArrayOf(layout.size(0.02), layout.size(0.015)), 0f)
-        val l = layout.screenX(Geometry.X_MIN)
-        val r = layout.screenX(Geometry.X_MAX)
-        val t = layout.screenY(sweep.yTop)
-        val b = layout.screenY(sweep.yBot)
-        canvas.drawRect(l, t, r, b, stroke)
+        for (x in doubleArrayOf(Geometry.X_MIN, Geometry.X_MAX)) canvas.drawLine(layout.screenX(x), t, layout.screenX(x), b, stroke)
         stroke.pathEffect = null
     }
 
@@ -141,10 +146,11 @@ class EditorRenderer(private val resources: Resources) {
         text.textAlign = Paint.Align.LEFT
     }
 
+    /** 判定線：兩端不加記號（使用者 2026-12-22） */
     private fun drawJudgeLine(canvas: Canvas, layout: PlayLayout, sweep: Sweep, timeMs: Long) {
         val y = layout.screenY(sweep.yAt(timeMs))
         if (snow) {
-            art.drawJudgeLine(canvas, layout, y, sweep.directionAt(timeMs.toDouble()) == SweepDirection.DOWN)
+            art.drawJudgeLine(canvas, layout, y)
             return
         }
         val w = layout.surfaceWidth.toFloat()
@@ -156,22 +162,6 @@ class EditorRenderer(private val resources: Resources) {
         canvas.drawRect(0f, y - glow / 2.5f, w, y + glow / 2.5f, fill)
         fill.color = theme.JUDGE_LINE
         canvas.drawRect(0f, y - core, w, y + core, fill)
-        val down = sweep.directionAt(timeMs.toDouble()) == SweepDirection.DOWN
-        val a = layout.size(0.03)
-        val margin = layout.size(0.06)
-        drawArrow(canvas, margin, y, a, down)
-        drawArrow(canvas, w - margin, y, a, down)
-    }
-
-    private fun drawArrow(canvas: Canvas, x: Float, y: Float, size: Float, down: Boolean) {
-        val s = if (down) 1f else -1f
-        path.reset()
-        path.moveTo(x - size * 0.8f, y - s * size * 0.2f)
-        path.lineTo(x + size * 0.8f, y - s * size * 0.2f)
-        path.lineTo(x, y + s * size)
-        path.close()
-        fill.color = theme.JUDGE_LINE
-        canvas.drawPath(path, fill)
     }
 
     private fun colorOf(note: Note, tint: Int?): Int = tint ?: when (note) {

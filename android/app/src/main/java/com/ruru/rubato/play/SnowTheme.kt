@@ -5,6 +5,9 @@ object FirstSnowTheme {
     const val BG_TOP = 0xFFEEF2F7.toInt()
     const val BG_BOTTOM = 0xFFD6E0EC.toInt()
     const val JUDGE_LINE = 0xFF34465F.toInt()
+
+    /** 判定線範圍外：13% 的深藍灰（52, 68, 98），看得出比較深又不髒 */
+    const val OUTSIDE_SWEEP = 0x21344462
     const val TAP = 0xFF9B2746.toInt()
     const val HOLD = 0xFF2160B0.toInt()
     const val LINE = 0xFF3D2214.toInt()
