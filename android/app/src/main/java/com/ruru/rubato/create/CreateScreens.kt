@@ -22,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.ruru.rubato.R
 import com.ruru.rubato.play.StarTrailTheme
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.GenerationUi
@@ -56,29 +58,29 @@ fun RangeScreen(vm: AppViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        PageHeader("選範圍") { vm.go(Screen.GAMES) }
+        PageHeader(stringResource(R.string.s3_title)) { vm.go(Screen.GAMES) }
         Text(
-            listOfNotNull(song.title, song.artist, "全長 ${clock(duration)}").joinToString(" · "),
+            listOfNotNull(song.title, song.artist, stringResource(R.string.s3_full_length, clock(duration))).joinToString(" · "),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
-        TimeRow("開始", start, onMinus = { setStart(start - 1000) }, onPlus = { setStart(start + 1000) })
+        TimeRow(stringResource(R.string.s3_start), start, onMinus = { setStart(start - 1000) }, onPlus = { setStart(start + 1000) })
         Slider(
             value = start.toFloat(),
             onValueChange = { setStart(it.toLong()) },
             valueRange = 0f..maxOf(1f, maxStart.toFloat()),
             enabled = maxStart > 0,
         )
-        TimeRow("長度", length, onMinus = { setLength(length - 1000) }, onPlus = { setLength(length + 1000) })
+        TimeRow(stringResource(R.string.s3_length), length, onMinus = { setLength(length - 1000) }, onPlus = { setLength(length + 1000) })
         Slider(
             value = length.toFloat(),
             onValueChange = { setLength(it.toLong()) },
             valueRange = AppViewModel.MIN_LENGTH_MS.toFloat()..maxOf(AppViewModel.MIN_LENGTH_MS + 1f, maxLen.toFloat()),
             enabled = maxLen > AppViewModel.MIN_LENGTH_MS,
         )
-        Text("範圍 ${clock(start)}–${clock(start + length)}（最短 10 秒、最長 5 分鐘）", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.s3_range_summary, clock(start), clock(start + length)), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
-        Button(onClick = vm::startGenerate) { Text("建立") }
+        Button(onClick = vm::startGenerate) { Text(stringResource(R.string.s3_create)) }
     }
 }
 
@@ -88,7 +90,7 @@ private fun maxLength(duration: Long, start: Long): Long =
 @Composable
 private fun TimeRow(label: String, value: Long, onMinus: () -> Unit, onPlus: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.width(48.dp))
+        Text(label, modifier = Modifier.width(72.dp))
         OutlinedButton(onClick = onMinus) { Text("－") }
         Text(clock(value), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
         OutlinedButton(onClick = onPlus) { Text("＋") }
@@ -106,7 +108,7 @@ fun GenerateScreen(vm: AppViewModel) {
             val stage = (state as? GenerationUi.Running)?.stage ?: GenerationStage.DECODE
             val progress = (state as? GenerationUi.Running)?.progress ?: 0f
             Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
-                Text("正在把「${song.title}」做成關卡（$range）", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.s4_title, song.title, range), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(16.dp))
                 for (s in GenerationStage.entries) {
                     val mark = when {
@@ -114,14 +116,14 @@ fun GenerateScreen(vm: AppViewModel) {
                         s == stage -> "●"
                         else -> "○"
                     }
-                    Text("$mark ${s.label}", color = if (s.ordinal <= stage.ordinal) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("$mark ${stringResource(s.labelRes)}", color = if (s.ordinal <= stage.ordinal) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(16.dp))
                 LinearProgressIndicator(progress = { overall(stage, progress) }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("請留在這個畫面。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = vm::cancelGenerate) { Text("取消") }
+                    Text(stringResource(R.string.s4_stay), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = vm::cancelGenerate) { Text(stringResource(R.string.common_cancel)) }
                 }
             }
         }
@@ -130,25 +132,28 @@ fun GenerateScreen(vm: AppViewModel) {
             val generated = state.generated
             val counts = generated.counts
             Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
-                Text("「${song.title}」做好了！", style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.s4_done_title, song.title), style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(12.dp))
-                Text("難度 ${generated.song.difficulty}", style = MaterialTheme.typography.titleLarge)
-                Text("節奏點 ${counts.tap + counts.hold + counts.line} 個：點擊 ${counts.tap} · 長按 ${counts.hold} · 畫線 ${counts.line}")
-                Text("範圍 $range（${clock(vm.rangeLengthMs)}）")
+                Text(stringResource(R.string.common_difficulty, generated.song.difficulty), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.s4_done_counts, counts.tap + counts.hold + counts.line, counts.tap, counts.hold, counts.line))
+                Text(stringResource(R.string.s4_done_range, range, clock(vm.rangeLengthMs)))
                 Text(
-                    "解碼 ${generated.decodeMs} ms · 分析 ${generated.analysisMs} ms · AI 模型 ${generated.modelMs} ms · 規則 ${generated.generateMs} ms" +
-                        " · BPM ${String.format(Locale.US, "%.1f", generated.song.chart.timing.bpm)} · 判定線一趟 ${generated.song.chart.sweep.periodMs} ms",
+                    stringResource(
+                        R.string.s4_done_timing,
+                        generated.decodeMs, generated.analysisMs, generated.modelMs, generated.generateMs,
+                        String.format(Locale.US, "%.1f", generated.song.chart.timing.bpm), generated.song.chart.sweep.periodMs,
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (generated.modelProblems.isNotEmpty()) {
-                    Text("AI 模型沒跑成，這次只用節拍和起音排：${generated.modelProblems.joinToString("；")}", color = Color(StarTrailTheme.GOOD))
+                    Text(stringResource(R.string.s4_model_problems, generated.modelProblems.joinToString("; ")), color = Color(StarTrailTheme.GOOD))
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text("回我的遊戲") }
+                    OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text(stringResource(R.string.common_back_to_games)) }
                     vm.createdGameId?.let { id ->
-                        OutlinedButton(onClick = { vm.openEditor(id) }) { Text("先修改") }
-                        Button(onClick = { vm.openPrepare(id) }) { Text("開始玩") }
+                        OutlinedButton(onClick = { vm.openEditor(id) }) { Text(stringResource(R.string.s4_edit_first)) }
+                        Button(onClick = { vm.openPrepare(id) }) { Text(stringResource(R.string.s4_play)) }
                     }
                 }
             }
@@ -156,12 +161,12 @@ fun GenerateScreen(vm: AppViewModel) {
         is GenerationUi.Failed -> {
             BackHandler { vm.go(Screen.RANGE) }
             Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
-                Text("沒做成：${state.message}", style = MaterialTheme.typography.titleLarge, color = Color(StarTrailTheme.GOOD))
+                Text(stringResource(R.string.s4_failed, state.message.text()), style = MaterialTheme.typography.titleLarge, color = Color(StarTrailTheme.GOOD))
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text("換一首") }
-                    if (state.retryRange) OutlinedButton(onClick = { vm.go(Screen.RANGE) }) { Text("換一段") }
-                    Button(onClick = vm::startGenerate) { Text("再試一次") }
+                    OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text(stringResource(R.string.common_other_song)) }
+                    if (state.retryRange) OutlinedButton(onClick = { vm.go(Screen.RANGE) }) { Text(stringResource(R.string.s4_other_range)) }
+                    Button(onClick = vm::startGenerate) { Text(stringResource(R.string.common_try_again)) }
                 }
             }
         }

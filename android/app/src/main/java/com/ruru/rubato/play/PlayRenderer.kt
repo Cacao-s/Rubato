@@ -21,12 +21,21 @@ import com.ruru.rubato.core.geometry.y
 import com.ruru.rubato.core.geometry.yAt
 import com.ruru.rubato.core.judge.Grade
 import com.ruru.rubato.core.judge.NoteState
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** 這一格要畫的東西（D-19 的「場景」）；畫面執行緒自己留一份，每格更新 */
-class PlayScene(val game: PlayGame, val title: String, val difficultyLabel: String, val silent: Boolean) {
+class PlayScene(val game: PlayGame, val title: String, val silent: Boolean) {
     val frame = PlayGame.Frame(game.notes.size)
+
+    /** 畫面上的文字依目前語言，由 S5 的 Composable 填入（D-27） */
+    @Volatile
+    var difficultyLabel: String = ""
+
+    /** 沒有聲音時歌名前面加註，%1$s 是歌名 */
+    @Volatile
+    var silentTitleFormat: String = "%1\$s"
 
     /** 這一格預計顯示時的歌曲時間（D-21） */
     var displayMs = 0.0
@@ -465,7 +474,7 @@ class PlayRenderer {
     }
 
     private fun fitTitle(scene: PlayScene, layout: PlayLayout, size: Float): String {
-        val source = (if (scene.silent) "（無聲）" else "") + scene.title
+        val source = if (scene.silent) String.format(Locale.ROOT, scene.silentTitleFormat, scene.title) else scene.title
         if (source == titleSource) return titleShown
         titleSource = source
         text.textSize = size

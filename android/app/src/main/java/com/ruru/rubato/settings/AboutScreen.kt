@@ -82,7 +82,7 @@ fun AboutScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
             Column {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                Text(stringResource(R.string.about_tagline), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.app_tagline), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(stringResource(R.string.about_version, version))
         }

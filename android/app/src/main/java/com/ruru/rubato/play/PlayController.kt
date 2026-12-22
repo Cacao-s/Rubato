@@ -13,6 +13,7 @@ import android.view.SurfaceView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ruru.rubato.R
 import com.ruru.rubato.audio.AudioInterruptionMonitor
 import com.ruru.rubato.audio.GameAudio
 import com.ruru.rubato.audio.MusicPlayer
@@ -26,6 +27,7 @@ import com.ruru.rubato.prototype.FrameStats
 import com.ruru.rubato.prototype.Measurements
 import com.ruru.rubato.prototype.PrototypeSettings
 import com.ruru.rubato.settings.RefreshChoice
+import com.ruru.rubato.ui.UiText
 import kotlin.math.abs
 
 /** 要玩的一首：譜面、範圍、解碼好的歌（null 是沒有聲音，WD-05） */
@@ -47,10 +49,10 @@ sealed interface PlayPhase {
     data object Playing : PlayPhase
 
     /** [reason]：自動暫停的原因（手動暫停是 null）；[notice]：按繼續失敗的提示 */
-    data class Paused(val reason: String?, val notice: String? = null) : PlayPhase
+    data class Paused(val reason: UiText?, val notice: UiText? = null) : PlayPhase
 
     /** 一開始就拿不到聲音（通話中，F3） */
-    data class Blocked(val notice: String) : PlayPhase
+    data class Blocked(val notice: UiText) : PlayPhase
     data object Finished : PlayPhase
 }
 
@@ -104,7 +106,7 @@ class PlayController(
 
     private var resumeFromMs = game.leadStartMs
     private val compensationMs = options.compensationMs.toDouble()
-    private val scene = PlayScene(game, song.displayTitle, "難度 ${song.difficulty}", silent = song.pcm == null)
+    private val scene = PlayScene(game, song.displayTitle, silent = song.pcm == null)
     private val renderer = PlayRenderer()
     private val renderCues = PlayGame.HitCount()
     private val touchCues = PlayGame.HitCount()
@@ -165,8 +167,8 @@ class PlayController(
         if (!audio.playFrom((resumeFromMs * 1000).toLong())) {
             // 通話中拿不到聲音（F3）
             phase = when (val current = phase) {
-                is PlayPhase.Paused -> current.copy(notice = CALL_NOTICE)
-                else -> PlayPhase.Blocked(CALL_NOTICE)
+                is PlayPhase.Paused -> current.copy(notice = UiText(R.string.s5_call_notice))
+                else -> PlayPhase.Blocked(UiText(R.string.s5_call_notice))
             }
             return
         }
@@ -174,7 +176,7 @@ class PlayController(
         phase = PlayPhase.Playing
     }
 
-    fun pause(reason: String? = null) {
+    fun pause(reason: UiText? = null) {
         if (phase != PlayPhase.Playing) return
         val active = game.pause()
         audio.pause()
@@ -201,6 +203,12 @@ class PlayController(
         phase = PlayPhase.Finished
     }
 
+    /** 畫面上畫在遊玩區裡的文字（難度、無聲前綴）依目前語言，由 S5 的 Composable 傳進來 */
+    fun setSceneLabels(difficulty: String, silentTitleFormat: String) {
+        scene.difficultyLabel = difficulty
+        scene.silentTitleFormat = silentTitleFormat
+    }
+
     fun onHostPaused() = audio.onHostPaused()
 
     fun release() = audio.release()
@@ -217,13 +225,13 @@ class PlayController(
     private fun onInterrupted(interruption: AudioInterruptionMonitor.Interruption) {
         val output = interruption.output?.let { "${it.kind.code} ${it.name}" } ?: "-"
         val reason = when (interruption.reason) {
-            AudioInterruptionMonitor.Reason.FOCUS_LOSS -> "別的 App 開始播放，已自動暫停"
-            AudioInterruptionMonitor.Reason.FOCUS_LOSS_TRANSIENT -> "有來電，已自動暫停"
-            AudioInterruptionMonitor.Reason.BECOMING_NOISY -> "耳機拔掉了，已自動暫停"
-            AudioInterruptionMonitor.Reason.OUTPUT_CHANGED -> "輸出裝置換了（$output），已自動暫停"
+            AudioInterruptionMonitor.Reason.FOCUS_LOSS -> UiText(R.string.s6_reason_focus_loss)
+            AudioInterruptionMonitor.Reason.FOCUS_LOSS_TRANSIENT -> UiText(R.string.s6_reason_call)
+            AudioInterruptionMonitor.Reason.BECOMING_NOISY -> UiText(R.string.s6_reason_noisy)
+            AudioInterruptionMonitor.Reason.OUTPUT_CHANGED -> UiText(R.string.s6_reason_output_changed, output)
             AudioInterruptionMonitor.Reason.HOST_PAUSED,
             AudioInterruptionMonitor.Reason.SURFACE_DESTROYED,
-            -> "離開了遊戲，已自動暫停"
+            -> UiText(R.string.s6_reason_left)
         }
         pause(reason)
     }
@@ -269,7 +277,7 @@ class PlayController(
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_CANCEL) {
             // 系統把觸控收走（例如系統手勢、手掌誤觸）：先暫停，那時正在按的點倒回後重新判定（design S6）
-            pause("觸控被系統取消，已自動暫停")
+            pause(UiText(R.string.s6_reason_touch_cancelled))
             return
         }
         if (phase != PlayPhase.Playing || layout == null) return
@@ -429,7 +437,6 @@ class PlayController(
         /** 畫線經過的點：比點擊小約 4 dB（design-style〈打擊音效〉） */
         const val SOFT_HIT_GAIN = 0.63f
 
-        const val CALL_NOTICE = "通話結束後再試"
         private const val STATS_INTERVAL_NANOS = 500_000_000L
     }
 }

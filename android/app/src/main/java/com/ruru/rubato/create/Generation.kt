@@ -6,6 +6,8 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.annotation.StringRes
+import com.ruru.rubato.R
 import com.ruru.rubato.audio.AudioFileDecoder
 import com.ruru.rubato.audio.AudioSource
 import com.ruru.rubato.audio.SongUnavailableException
@@ -107,11 +109,11 @@ object SongInfoLoader {
 }
 
 /** S4 的四個階段（D-50：讀取歌曲、聽節拍、抓旋律、排節奏點，文字是玩家看得懂的說法） */
-enum class GenerationStage(val label: String, val weight: Float) {
-    DECODE("讀取歌曲", 0.35f),
-    BEATS("聽節拍", 0.2f),
-    MELODY("抓旋律", 0.4f),
-    NOTES("排節奏點", 0.05f),
+enum class GenerationStage(@StringRes val labelRes: Int, val weight: Float) {
+    DECODE(R.string.s4_stage_decode, 0.35f),
+    BEATS(R.string.s4_stage_beats, 0.2f),
+    MELODY(R.string.s4_stage_melody, 0.4f),
+    NOTES(R.string.s4_stage_notes, 0.05f),
 }
 
 /** 產生完的結果：可以直接玩的一首；[modelProblems] 是 AI 模型沒跑成的原因（規則改用退路） */

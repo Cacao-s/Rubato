@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ruru.rubato.R
 import com.ruru.rubato.audio.AudioDecodeException
 import com.ruru.rubato.audio.AudioFileDecoder
 import com.ruru.rubato.audio.OutputDeviceTracker
@@ -76,7 +77,7 @@ sealed interface GenerationUi {
     data class Done(val generated: Generated) : GenerationUi
 
     /** [retryRange]：換一段（回 S3）比換一首有用 */
-    data class Failed(val message: String, val retryRange: Boolean) : GenerationUi
+    data class Failed(val message: UiText, val retryRange: Boolean) : GenerationUi
 }
 
 /** S7：[best] 是這局存完最佳紀錄的結果（測試譜面、沒有遊戲時是 null） */
@@ -145,7 +146,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var selectedId: String? by mutableStateOf(null)
     var sort: ListSort by mutableStateOf(prefs.sort)
         private set
-    var message: String? by mutableStateOf(null)
+    var message: UiText? by mutableStateOf(null)
         private set
     var loadingSong: Boolean by mutableStateOf(false)
         private set
@@ -283,14 +284,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val info = SongInfoLoader.load(getApplication(), uri)
                     info to UriPermissions.take(getApplication(), uri)
                 }
-                if (!permitted) message = "沒辦法長期記住這首歌（可能到手機的上限了），之後可能要重新指定"
+                if (!permitted) message = UiText(R.string.s1_msg_permission)
                 if (target != null) {
                     reassignTarget = null
                     onReassignPicked(target, info)
                     return@launch
                 }
                 if (info.durationMs < MIN_LENGTH_MS) {
-                    message = "這首歌不到 10 秒，換一首試試"
+                    message = UiText(R.string.s1_msg_too_short)
                     releaseIfUnused(info)
                     return@launch
                 }
@@ -299,11 +300,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 rangeLengthMs = minOf(DEFAULT_LENGTH_MS, info.durationMs)
                 screen = Screen.RANGE
             } catch (_: NotMp3Exception) {
-                message = "目前只支援 MP3"
+                message = UiText(R.string.s1_msg_mp3_only)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                message = "這個檔案讀不出來，換一首試試"
+                message = UiText(R.string.s1_msg_unreadable)
             } finally {
                 loadingSong = false
             }
@@ -354,7 +355,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (r.oldUri != null && r.oldUri != ref.uri && games.usageOf(r.oldUri) == 0) UriPermissions.release(getApplication(), r.oldUri)
             }
         }
-        message = "音樂換好了" + if (outcome.others > 0) "，另外 ${outcome.others} 個遊戲也一起換好了" else ""
+        message = if (outcome.others > 0) UiText(R.string.s1_msg_reassigned_others, outcome.others) else UiText(R.string.s1_msg_reassigned)
         if (screen == Screen.PREPARE) openPrepare(gameId)
     }
 
@@ -386,15 +387,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SongUnavailableException) {
-                generation = GenerationUi.Failed("讀不到這首歌", retryRange = false)
+                generation = GenerationUi.Failed(UiText(R.string.s4_fail_unavailable), retryRange = false)
             } catch (_: AudioDecodeException) {
-                generation = GenerationUi.Failed("這個 MP3 解不開", retryRange = false)
+                generation = GenerationUi.Failed(UiText(R.string.s4_fail_decode), retryRange = false)
             } catch (_: NoRhythmException) {
-                generation = GenerationUi.Failed("這段抓不到節奏", retryRange = true)
+                generation = GenerationUi.Failed(UiText(R.string.s4_fail_no_rhythm), retryRange = true)
             } catch (_: OutOfMemoryError) {
-                generation = GenerationUi.Failed("記憶體不夠，範圍短一點再試", retryRange = true)
+                generation = GenerationUi.Failed(UiText(R.string.s4_fail_memory), retryRange = true)
             } catch (e: Exception) {
-                generation = GenerationUi.Failed("產生失敗：${e.javaClass.simpleName}", retryRange = true)
+                generation = GenerationUi.Failed(UiText(R.string.s4_fail_other, e.javaClass.simpleName), retryRange = true)
             }
         }
     }
@@ -451,7 +452,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {
                 prepare = null
                 screen = Screen.GAMES
-                message = "這個遊戲讀不出來"
+                message = UiText(R.string.s1_msg_game_unreadable)
             }
         }
     }

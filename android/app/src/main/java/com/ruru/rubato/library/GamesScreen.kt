@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,12 +62,15 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private fun ListSort.label(): String = when (this) {
-    ListSort.PLAYED -> "最近玩過"
-    ListSort.CREATED -> "最近建立"
-    ListSort.TITLE -> "歌名"
-    ListSort.DIFFICULTY -> "難度"
-}
+@Composable
+private fun ListSort.label(): String = stringResource(
+    when (this) {
+        ListSort.PLAYED -> R.string.s1_sort_recent
+        ListSort.CREATED -> R.string.s1_sort_created
+        ListSort.TITLE -> R.string.s1_sort_title
+        ListSort.DIFFICULTY -> R.string.s1_sort_difficulty
+    },
+)
 
 fun scoreText(score: Long): String = String.format(Locale.US, "%07d", score)
 
@@ -103,24 +107,24 @@ fun GamesScreen(vm: AppViewModel) {
     val selected = vm.list.firstOrNull { it.id == vm.selectedId }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Rubato", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(24.dp))
             SortMenu(vm)
             Spacer(Modifier.weight(1f))
             if (vm.loadingSong) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp), strokeWidth = 2.dp)
-            OutlinedButton(onClick = pickSong, enabled = !vm.loadingSong) { Text("＋ 新增") }
+            OutlinedButton(onClick = pickSong, enabled = !vm.loadingSong) { Text(stringResource(R.string.s1_add)) }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(androidx.compose.ui.res.stringResource(R.string.settings_title)) }
+            OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(stringResource(R.string.settings_title)) }
             DebugMenu(vm)
         }
-        vm.message?.let { Text(it, color = Color(StarTrailTheme.GOOD), modifier = Modifier.padding(vertical = 4.dp)) }
+        vm.message?.let { Text(it.text(), color = Color(StarTrailTheme.GOOD), modifier = Modifier.padding(vertical = 4.dp)) }
         if (vm.nearPermissionLimit) {
-            Text("從檔案挑的歌快到手機的上限，建議改用音樂清單", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.s1_near_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when {
             vm.listError -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("讀取遊戲清單失敗")
-                Button(onClick = vm::reload) { Text("重試") }
+                Text(stringResource(R.string.s1_load_failed))
+                Button(onClick = vm::reload) { Text(stringResource(R.string.common_retry)) }
             }
             !vm.listLoaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             vm.list.isEmpty() -> EmptyState(pickSong)
@@ -130,7 +134,7 @@ fun GamesScreen(vm: AppViewModel) {
                         GameRow(item, vm.missingIds.contains(item.id), item.id == vm.selectedId, vm.list) { vm.selectedId = item.id }
                     }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
                     if (selected != null) GameDetail(vm, selected)
                 }
             }
@@ -142,7 +146,7 @@ fun GamesScreen(vm: AppViewModel) {
 private fun SortMenu(vm: AppViewModel) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) { Text("排序：${vm.sort.label()} ▾") }
+        TextButton(onClick = { open = true }) { Text(stringResource(R.string.s1_sort_label, vm.sort.label())) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (option in ListSort.entries) {
                 DropdownMenuItem(text = { Text(option.label()) }, onClick = { vm.chooseSort(option); open = false })
@@ -158,9 +162,9 @@ private fun DebugMenu(vm: AppViewModel) {
     Box {
         TextButton(onClick = { open = true }) { Text("⋮", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("試玩設定") }, onClick = { open = false; vm.go(Screen.SETTINGS) })
-            DropdownMenuItem(text = { Text("量測") }, onClick = { open = false; vm.go(Screen.MEASURE) })
-            DropdownMenuItem(text = { Text("測試譜面（無聲，含畫線）") }, onClick = { open = false; vm.playDemo() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.s1_menu_play_settings)) }, onClick = { open = false; vm.go(Screen.SETTINGS) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.s1_menu_measure)) }, onClick = { open = false; vm.go(Screen.MEASURE) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.s1_menu_demo_chart)) }, onClick = { open = false; vm.playDemo() })
         }
     }
 }
@@ -168,10 +172,10 @@ private fun DebugMenu(vm: AppViewModel) {
 @Composable
 private fun EmptyState(onPick: () -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("還沒有遊戲", style = MaterialTheme.typography.headlineSmall)
-        Text("從手機挑一首 MP3，App 會自動做成關卡", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.s1_empty_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.s1_empty_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onPick) { Text("＋ 選一首歌") }
+        Button(onClick = onPick) { Text(stringResource(R.string.s1_pick_song)) }
     }
 }
 
@@ -179,8 +183,8 @@ private fun EmptyState(onPick: () -> Unit) {
 private fun GameRow(item: GameListItem, missing: Boolean, selected: Boolean, all: List<GameListItem>, onClick: () -> Unit) {
     val sameSong = all.count { it.id != item.id && it.song?.uri != null && it.song.uri == item.song?.uri } > 0
     val note = when {
-        missing -> "找不到音樂"
-        item.best == null -> "還沒玩過"
+        missing -> stringResource(R.string.s1_note_missing)
+        item.best == null -> stringResource(R.string.s1_note_unplayed)
         sameSong -> "${clock(item.rangeStartMs)}–${clock(item.rangeEndMs)}"
         else -> null
     }
@@ -215,45 +219,56 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.onSongPicked(uri) }
     var confirmDelete by remember(item.id) { mutableStateOf(false) }
     val missing = vm.missingIds.contains(item.id)
-    Row(verticalAlignment = Alignment.Top) {
-        CoverImage(item.song?.uri, 96.dp)
-        Spacer(Modifier.width(16.dp))
-        Column {
-            Text(item.title, style = MaterialTheme.typography.titleLarge)
-            item.artist?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Text(
-                "範圍 ${clock(item.rangeStartMs)}–${clock(item.rangeEndMs)}（${clock(item.rangeEndMs - item.rangeStartMs)}）",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.Top) {
+                CoverImage(item.song?.uri, 96.dp)
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text(item.title, style = MaterialTheme.typography.titleLarge)
+                    item.artist?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Text(
+                        stringResource(R.string.s1_range, clock(item.rangeStartMs), clock(item.rangeEndMs), clock(item.rangeEndMs - item.rangeStartMs)),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.common_difficulty, item.difficulty), style = MaterialTheme.typography.titleMedium)
+            val best = item.best
+            if (best == null) {
+                Text(stringResource(R.string.s1_best_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text(
+                    stringResource(R.string.s1_best, rankText(best.rank), scoreText(best.score), best.maxCombo),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (item.chartChanged) Text(stringResource(R.string.common_chart_changed), color = Color(StarTrailTheme.GOOD))
+            }
+            if (missing) {
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.s1_missing_detail), color = Color(StarTrailTheme.GOOD))
+                OutlinedButton(onClick = { vm.beginReassign(item.id); picker.launch(arrayOf("audio/*")) }) {
+                    Text(stringResource(R.string.s1_reassign))
+                }
+            }
         }
-    }
-    Spacer(Modifier.height(12.dp))
-    Text("難度 ${item.difficulty}", style = MaterialTheme.typography.titleMedium)
-    val best = item.best
-    if (best == null) {
-        Text("最佳 －　還沒玩過", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else {
-        Text("最佳 ${rankText(best.rank)}　${scoreText(best.score)}　最大連擊 ${best.maxCombo}", style = MaterialTheme.typography.titleMedium)
-        if (item.chartChanged) Text(ChartChanged.LABEL, color = Color(StarTrailTheme.GOOD))
-    }
-    if (missing) {
-        Spacer(Modifier.height(8.dp))
-        Text("找不到這首歌的檔案，還是可以玩，只是沒有聲音", color = Color(StarTrailTheme.GOOD))
-        OutlinedButton(onClick = { vm.beginReassign(item.id); picker.launch(arrayOf("audio/*")) }) { Text("重新指定音樂") }
-    }
-    Spacer(Modifier.height(12.dp))
-    Button(onClick = { vm.openPrepare(item.id) }, modifier = Modifier.fillMaxWidth()) { Text("開始") }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { vm.openEditor(item.id) }) { Text("修改") }
-        OutlinedButton(onClick = { confirmDelete = true }) { Text("刪除") }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { vm.openPrepare(item.id) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_start)) }
+            OutlinedButton(onClick = { vm.openEditor(item.id) }) { Text(stringResource(R.string.s1_edit)) }
+            OutlinedButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.s1_delete)) }
+        }
     }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("刪除「${item.title}」？") },
-            text = { Text("關卡和最佳紀錄都會刪掉，手機裡的歌不會刪") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteGame(item.id) }) { Text("刪除") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+            title = { Text(stringResource(R.string.s1_delete_title, item.title)) },
+            text = { Text(stringResource(R.string.s1_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; vm.deleteGame(item.id) }) { Text(stringResource(R.string.s1_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -263,19 +278,19 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
 fun ReassignDialog(vm: AppViewModel) {
     val prompt = vm.reassignPrompt ?: return
     val old = prompt.game.song
-    val title = if (prompt.mismatch.titleDiffers) "這首歌好像不一樣" else "長度不一樣"
+    val title = stringResource(if (prompt.mismatch.titleDiffers) R.string.s16_title_song else R.string.s16_title_length)
     AlertDialog(
         onDismissRequest = vm::cancelReassign,
         title = { Text(title) },
         text = {
             Column {
-                Text("關卡記的：${old?.title ?: "－"}　${old?.let { clock(it.durationMs) } ?: "－"}")
-                Text("你選的：${prompt.info.tagTitle ?: "－"}　${clock(prompt.info.durationMs)}")
+                Text(stringResource(R.string.s16_old, old?.title ?: "－", old?.let { clock(it.durationMs) } ?: "－"))
+                Text(stringResource(R.string.s16_new, prompt.info.tagTitle ?: "－", clock(prompt.info.durationMs)))
                 Spacer(Modifier.height(8.dp))
-                Text("版本不同時，節奏點會對不上拍子。")
+                Text(stringResource(R.string.s16_warning))
             }
         },
-        confirmButton = { TextButton(onClick = vm::confirmReassign) { Text("照樣使用") } },
-        dismissButton = { TextButton(onClick = vm::cancelReassign) { Text("換一首") } },
+        confirmButton = { TextButton(onClick = vm::confirmReassign) { Text(stringResource(R.string.s16_use_anyway)) } },
+        dismissButton = { TextButton(onClick = vm::cancelReassign) { Text(stringResource(R.string.common_other_song)) } },
     )
 }

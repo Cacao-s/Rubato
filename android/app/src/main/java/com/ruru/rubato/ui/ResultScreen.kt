@@ -27,10 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ruru.rubato.core.Rank
 import com.ruru.rubato.db.BestOutcome
-import com.ruru.rubato.edit.ChartChanged
 import com.ruru.rubato.library.CoverImage
 import com.ruru.rubato.library.rankText
 import com.ruru.rubato.library.scoreText
+import androidx.compose.ui.res.stringResource
+import com.ruru.rubato.R
 import com.ruru.rubato.play.StarTrailTheme
 import java.util.Locale
 
@@ -50,7 +51,7 @@ fun ResultScreen(vm: AppViewModel) {
             CoverImage(result.songUri, 48.dp)
             Spacer(Modifier.width(12.dp))
             Text(song.displayTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f))
-            Text("難度 ${song.difficulty}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.common_difficulty, song.difficulty), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(24.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -64,45 +65,45 @@ fun ResultScreen(vm: AppViewModel) {
             }
             Spacer(Modifier.width(40.dp))
             Column {
-                Text("分數  ${String.format(Locale.US, "%07d", summary.score)}", style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.s7_score, String.format(Locale.US, "%07d", summary.score)), style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(8.dp))
                 result.best?.let { best ->
                     when (best.outcome) {
-                        BestOutcome.FIRST -> Text("NEW", color = Color(StarTrailTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
-                        BestOutcome.NEW_RECORD -> Text("NEW 新紀錄！", color = Color(StarTrailTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
+                        BestOutcome.FIRST -> Text(stringResource(R.string.s7_new), color = Color(StarTrailTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
+                        BestOutcome.NEW_RECORD -> Text(stringResource(R.string.s7_new_record), color = Color(StarTrailTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
                         else -> Unit
                     }
                 }
-                Text("最大連擊  ${summary.maxCombo}", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.s7_max_combo, summary.maxCombo), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    GradeCount("Perfect", summary.perfect, StarTrailTheme.PERFECT)
-                    GradeCount("Great", summary.great, StarTrailTheme.GREAT)
-                    GradeCount("Good", summary.good, StarTrailTheme.GOOD)
-                    GradeCount("Miss", summary.miss, StarTrailTheme.MISS)
+                    GradeCount(stringResource(R.string.s7_perfect), summary.perfect, StarTrailTheme.PERFECT)
+                    GradeCount(stringResource(R.string.s7_great), summary.great, StarTrailTheme.GREAT)
+                    GradeCount(stringResource(R.string.s7_good), summary.good, StarTrailTheme.GOOD)
+                    GradeCount(stringResource(R.string.s7_miss), summary.miss, StarTrailTheme.MISS)
                 }
             }
         }
         result.best?.let { best ->
             Spacer(Modifier.height(12.dp))
             val shown = when (best.outcome) {
-                BestOutcome.NEW_RECORD -> best.previous?.let { "之前最佳  ${rankText(it.rank)}  ${scoreText(it.score)}" }
+                BestOutcome.NEW_RECORD -> best.previous?.let { stringResource(R.string.s7_previous_best, rankText(it.rank), scoreText(it.score)) }
                 BestOutcome.FIRST -> null
-                else -> "最佳  ${rankText(best.current.rank)}  ${scoreText(best.current.score)}"
+                else -> stringResource(R.string.s7_best, rankText(best.current.rank), scoreText(best.current.score))
             }
             if (shown != null) {
                 Row {
                     Text(shown, style = MaterialTheme.typography.titleMedium)
-                    if (best.chartChanged) Text("  ${ChartChanged.LABEL}", color = Color(StarTrailTheme.GOOD))
+                    if (best.chartChanged) Text("  ${stringResource(R.string.common_chart_changed)}", color = Color(StarTrailTheme.GOOD))
                 }
             }
         }
         Spacer(Modifier.height(32.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text("回我的遊戲") }
-            OutlinedButton(onClick = { vm.go(Screen.MEASURE) }) { Text("看量測") }
-            result.gameId?.let { id -> OutlinedButton(onClick = { vm.openEditor(id) }) { Text("修改關卡") } }
-            Button(onClick = vm::replay) { Text("再玩一次") }
+            OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text(stringResource(R.string.common_back_to_games)) }
+            OutlinedButton(onClick = { vm.go(Screen.MEASURE) }) { Text(stringResource(R.string.s7_measure)) }
+            result.gameId?.let { id -> OutlinedButton(onClick = { vm.openEditor(id) }) { Text(stringResource(R.string.common_edit_level)) } }
+            Button(onClick = vm::replay) { Text(stringResource(R.string.s7_replay)) }
         }
     }
 }

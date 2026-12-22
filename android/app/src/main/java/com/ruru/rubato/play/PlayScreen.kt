@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,11 +37,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.ruru.rubato.R
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -51,6 +54,9 @@ import java.util.Locale
 @Composable
 fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
     val activity = LocalContext.current as? Activity
+    val difficultyLabel = stringResource(R.string.common_difficulty, controller.song.difficulty)
+    val silentTitleFormat = stringResource(R.string.s5_silent_title)
+    SideEffect { controller.setSceneLabels(difficultyLabel, silentTitleFormat) }
     DisposableEffect(controller) {
         val window = activity?.window
         val insets = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -82,14 +88,14 @@ fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
             is PlayPhase.Paused -> Overlay { PausePanel(controller, phase, onExit) }
             is PlayPhase.Blocked -> Overlay {
                 Panel {
-                    Text(phase.notice, style = MaterialTheme.typography.titleMedium)
+                    Text(phase.notice.text(), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { controller.restart() }) { Text("再試一次") }
+                        Button(onClick = { controller.restart() }) { Text(stringResource(R.string.common_try_again)) }
                         OutlinedButton(onClick = {
                             controller.quit()
                             onExit()
-                        }) { Text("結束") }
+                        }) { Text(stringResource(R.string.s5_end)) }
                     }
                 }
             }
@@ -163,28 +169,28 @@ private fun PausePanel(controller: PlayController, phase: PlayPhase.Paused, onEx
     val summary = controller.game.summary()
     Panel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("已暫停", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.s6_paused), style = MaterialTheme.typography.titleLarge)
             Text("${clock(elapsed)} / ${clock(length)}", color = Color(StarTrailTheme.SUBTLE))
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(song.displayTitle, color = Color(StarTrailTheme.SUBTLE), modifier = Modifier.weight(1f), maxLines = 1)
-            Text("難度 ${song.difficulty}", color = Color(StarTrailTheme.SUBTLE))
+            Text(stringResource(R.string.common_difficulty, song.difficulty), color = Color(StarTrailTheme.SUBTLE))
         }
-        Text("分數 ${String.format(Locale.US, "%07d", summary.score)}   連擊 ${controller.game.combo()}")
+        Text(stringResource(R.string.s6_score_combo, String.format(Locale.US, "%07d", summary.score), controller.game.combo()))
         phase.reason?.let {
             Spacer(Modifier.height(8.dp))
-            Text("! $it", color = Color(StarTrailTheme.ACCENT))
+            Text("! ${it.text()}", color = Color(StarTrailTheme.ACCENT))
         }
         phase.notice?.let {
             Spacer(Modifier.height(8.dp))
-            Text(it, color = Color(StarTrailTheme.GOOD))
+            Text(it.text(), color = Color(StarTrailTheme.GOOD))
         }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = { controller.resume() }, modifier = Modifier.fillMaxWidth()) { Text("繼續") }
+        Button(onClick = { controller.resume() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.s6_resume)) }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { controller.restart() }, modifier = Modifier.weight(1f)) { Text("重來") }
+            OutlinedButton(onClick = { controller.restart() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.s6_restart)) }
             OutlinedButton(
                 onClick = {
                     if (endArmed) {
@@ -195,7 +201,7 @@ private fun PausePanel(controller: PlayController, phase: PlayPhase.Paused, onEx
                     }
                 },
                 modifier = Modifier.weight(1f),
-            ) { Text(if (endArmed) "再按一次結束（不記成績）" else "結束") }
+            ) { Text(stringResource(if (endArmed) R.string.s6_end_confirm else R.string.s5_end)) }
         }
     }
 }
