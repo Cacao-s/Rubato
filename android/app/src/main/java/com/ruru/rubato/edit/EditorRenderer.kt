@@ -375,8 +375,9 @@ class EditorRenderer(private val resources: Resources) {
 
         /** 一般畫面是「分:秒」，修改要對到拍子，顯示到 0.1 秒（design S8） */
         fun clock(ms: Long): String {
-            val tenths = Math.floorDiv(ms, 100L)
-            return String.format(Locale.US, "%d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)
+            val tenths = Math.floorDiv(Math.abs(ms), 100L)
+            val sign = if (ms < 0 && tenths > 0) "-" else ""
+            return String.format(Locale.US, "%s%d:%02d.%d", sign, tenths / 600, tenths / 10 % 60, tenths % 10)
         }
     }
 }
