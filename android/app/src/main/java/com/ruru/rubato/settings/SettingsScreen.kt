@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -80,14 +81,19 @@ fun SettingsScreen(state: SettingsState, onBack: () -> Unit, onOpen: (SettingsPa
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
         PageHeader(stringResource(R.string.settings_title), onBack)
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { GameColumn(state, onOpen) }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { PhoneColumn(state, onOpen) }
+            ScrollHintColumn(Modifier.weight(1f).fillMaxHeight()) { GameColumn(state) }
+            ScrollHintColumn(Modifier.weight(1f).fillMaxHeight()) { PhoneColumn(state, onOpen) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onOpen(SettingsPage.BACKUP) }) { Text(stringResource(R.string.settings_backup), maxLines = 1) }
+            OutlinedButton(onClick = { onOpen(SettingsPage.HOW_TO_PLAY) }) { Text(stringResource(R.string.settings_how_to_play), maxLines = 1) }
+            OutlinedButton(onClick = { onOpen(SettingsPage.ABOUT) }) { Text(stringResource(R.string.settings_about), maxLines = 1) }
         }
     }
 }
 
 @Composable
-private fun GameColumn(state: SettingsState, onOpen: (SettingsPage) -> Unit) {
+private fun GameColumn(state: SettingsState) {
     val game = state.game
     Text(
         stringResource(R.string.settings_game_title),
@@ -108,19 +114,11 @@ private fun GameColumn(state: SettingsState, onOpen: (SettingsPage) -> Unit) {
         }
     }
 
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(8.dp))
     SwitchRow(stringResource(R.string.settings_hit_sound), game.hitSound, state::setHitSound)
     SwitchRow(stringResource(R.string.settings_hit_sound_bluetooth), game.hitSoundBluetooth, state::setHitSoundBluetooth)
     SwitchRow(stringResource(R.string.settings_ui_sound), game.uiSound, state::setUiSound)
 
-    Spacer(Modifier.height(16.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { onOpen(SettingsPage.HOW_TO_PLAY) }) { Text(stringResource(R.string.settings_how_to_play)) }
-        OutlinedButton(onClick = { onOpen(SettingsPage.ABOUT) }) { Text(stringResource(R.string.settings_about)) }
-    }
-    Spacer(Modifier.height(8.dp))
-    OutlinedButton(onClick = { onOpen(SettingsPage.BACKUP) }) { Text(stringResource(R.string.settings_backup)) }
-    Spacer(Modifier.height(16.dp))
 }
 
 @Composable
@@ -168,7 +166,6 @@ private fun PhoneColumn(state: SettingsState, onOpen: (SettingsPage) -> Unit) {
             )
         }
     }
-    Spacer(Modifier.height(16.dp))
 }
 
 @Composable
@@ -196,7 +193,7 @@ private fun ThemeThumbnail(option: ThemeOption, selected: Boolean, onClick: () -
         Surface(
             shape = RoundedCornerShape(10.dp),
             border = border,
-            modifier = Modifier.size(width = 132.dp, height = 74.dp).clickable(onClick = onClick),
+            modifier = Modifier.size(width = 112.dp, height = 62.dp).clickable(onClick = onClick),
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(Brush.verticalGradient(listOf(Color(option.backgroundTop), Color(option.backgroundBottom))))
