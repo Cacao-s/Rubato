@@ -19,12 +19,12 @@ import kotlin.math.floor
 import kotlin.math.roundToLong
 
 /** 對齊拍子（D-49、design S8）：1/2 拍預設，可切 1/4、1/3、1 拍，或關 */
-enum class SnapDivision(val division: Int, val label: String) {
-    OFF(0, "關"),
-    WHOLE(1, "1 拍"),
-    HALF(2, "1/2"),
-    THIRD(3, "1/3"),
-    QUARTER(4, "1/4"),
+enum class SnapDivision(val division: Int) {
+    OFF(0),
+    WHOLE(1),
+    HALF(2),
+    THIRD(3),
+    QUARTER(4),
     ;
 
     companion object {

@@ -35,7 +35,6 @@ class ChartEditingTest {
         val s = state(listOf(auto(2_000, 0.5)))
         val result = ChartEditing.add(s, ChartEditing.manualTap(2_000, 0.5)) as AddResult.Rejected
         assertEquals(AddRejection.DUPLICATE, result.reason)
-        assertEquals("這裡已經有點了", result.reason.message)
     }
 
     @Test

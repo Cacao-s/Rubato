@@ -545,10 +545,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 遊玩（S5～S7）----
 
+    /** 目前輸出裝置要扣的延遲校正（毫秒），遊玩判定和 S8 邊播邊加點用同一個算法；沒有音樂是固定的觸控補償 */
+    private fun compensationFor(hasMusic: Boolean): Int {
+        if (!hasMusic) return DefaultLatency.TOUCH_ONLY_MS
+        val output = outputs.current()
+        return output?.let(device::offsetFor) ?: DefaultLatency.forKind(OutputKind.SPEAKER)
+    }
+
     private fun optionsFor(hasMusic: Boolean): PlayOptions {
         val saved = gameSettings.load()
-        val output = outputs.current()
-        val compensation = if (hasMusic) output?.let(device::offsetFor) ?: DefaultLatency.forKind(OutputKind.SPEAKER) else DefaultLatency.TOUCH_ONLY_MS
+        val compensation = compensationFor(hasMusic)
         return PlayOptions(compensation, saved.hitSound, saved.hitSoundBluetooth, device.refreshChoice)
     }
 
@@ -638,6 +644,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 draftStore = draftStore,
                 draft = draft,
                 hasBestRecord = hasBest,
+                compensationMs = ::compensationFor,
                 onTrial = { trial, startMs ->
                     trialFromEditor = startMs
                     beginPlay(trial, null, null, trial.pcm != null)

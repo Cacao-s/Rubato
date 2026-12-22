@@ -31,7 +31,7 @@ class RangeRulesTest {
         val p = plan(0, 20_000) as RangePlan.Immediate
         assertEquals(1, p.hidden)
         assertEquals(0, p.returning)
-        assertEquals("範圍外的 1 個點會收起來，放寬時會回來", RangeRules.describe(p))
+
         val state = ChartEditing.withRange(EditFixtures.state(notes), 0, 20_000)
         assertEquals(2, state.playable.size)
         assertEquals(5, state.chart.notes.size)
@@ -49,7 +49,7 @@ class RangeRulesTest {
     fun `widening to a never analysed place needs analysis when music is there`() {
         val p = plan(0, 50_000) as RangePlan.NeedAnalysis
         assertEquals(listOf(TimeSpan(40_000, 50_000)), p.missing)
-        assertTrue(RangeRules.describe(p).contains("新增 0:40～0:50，自動產生"))
+
     }
 
     @Test
@@ -59,7 +59,7 @@ class RangeRulesTest {
         assertTrue(plan(5_000, 20_000, music = false) is RangePlan.Immediate)
         val blocked = plan(0, 50_000, music = false) as RangePlan.NoMusic
         assertEquals(TimeSpan(0, 40_000), blocked.reachable)
-        assertTrue(RangeRules.describe(blocked).contains("0:00～0:40"))
+
     }
 
     @Test

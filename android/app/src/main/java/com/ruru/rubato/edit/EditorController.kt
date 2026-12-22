@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ruru.rubato.R
 import com.ruru.rubato.audio.AudioFileDecoder
 import com.ruru.rubato.audio.AudioSource
 import com.ruru.rubato.audio.MusicPlayer
@@ -15,11 +16,13 @@ import com.ruru.rubato.audio.SilentSongPlayer
 import com.ruru.rubato.audio.SongPlayer
 import com.ruru.rubato.audio.SongUnavailableException
 import com.ruru.rubato.core.audio.DecodedPcm
+import com.ruru.rubato.core.audio.Waveform
 import com.ruru.rubato.core.chart.ChartStats
 import com.ruru.rubato.core.chart.Note
 import com.ruru.rubato.core.difficulty.Difficulty
 import com.ruru.rubato.core.edit.AddResult
 import com.ruru.rubato.core.edit.ChartEditing
+import com.ruru.rubato.core.edit.EditLatency
 import com.ruru.rubato.core.edit.EditSession
 import com.ruru.rubato.core.edit.EditState
 import com.ruru.rubato.core.edit.GestureBuilder
@@ -29,16 +32,20 @@ import com.ruru.rubato.core.edit.PassPage
 import com.ruru.rubato.core.edit.RangePlan
 import com.ruru.rubato.core.edit.RangeRules
 import com.ruru.rubato.core.edit.SnapDivision
-import com.ruru.rubato.core.geometry.Geometry
 import com.ruru.rubato.core.generator.NoRhythmException
+import com.ruru.rubato.core.geometry.Geometry
+import com.ruru.rubato.create.SongInfoLoader
+import com.ruru.rubato.library.SongMatch
+import com.ruru.rubato.library.SongMismatch
 import com.ruru.rubato.play.PlayableSong
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 
 /** 左欄的模式（design S8）：增加（預設）、減少 */
 enum class EditMode { ADD, REMOVE }
@@ -56,7 +63,22 @@ sealed interface SongState {
 }
 
 /** 手動加點被擋時畫面標出來的東西：想加的位置紅色虛框、擋到的點標紅 1.5 秒、提示 2 秒 */
-class RejectMark(val note: Note, val blockers: List<Note>, val message: String, val untilNanos: Long)
+class RejectMark(val note: Note, val blockers: List<Note>, val message: UiText, val untilNanos: Long)
+
+/**
+ * S33 接著改之前先比對歌對不對得上（D-70）：關卡記的和現在讀到的歌名、長度不同，先出 S16。
+ * 歌名是 MP3 標籤裡的，讀不到是 null（畫面顯示「－」）。
+ */
+class SongMismatchPrompt(
+    val recordedTitle: String?,
+    val recordedDurationMs: Long,
+    val foundTitle: String?,
+    val foundDurationMs: Long,
+    val mismatch: SongMismatch,
+)
+
+/** S31 的「試聽開頭」「試聽結尾」 */
+enum class RangePreview { START, END }
 
 /** 改範圍套用到一半的進度（要分析新段落時） */
 data class ExtendProgress(val segment: Int, val total: Int, val fraction: Float)
@@ -77,6 +99,8 @@ class EditorController(
     draft: EditDraft?,
     /** 這個遊戲有最佳紀錄時，存檔提示多一句「最佳紀錄會標『關卡改過』」 */
     private val hasBestRecord: Boolean = false,
+    /** 目前輸出裝置要扣的延遲校正（毫秒，和遊玩判定同一個值，從這台手機的偏好設定讀）；參數是現在有沒有音樂 */
+    private val compensationMs: (hasMusic: Boolean) -> Int = { 0 },
     private val nanoClock: () -> Long = System::nanoTime,
     private val onTrial: (PlayableSong, trialStartMs: Long) -> Unit,
     private val onLeave: () -> Unit,
@@ -94,6 +118,19 @@ class EditorController(
     /** 還沒決定要不要接著改的草稿（S33）；有值時畫面先出對話框 */
     var pendingDraft: EditDraft? by mutableStateOf(draft?.takeIf { it.baseChartRev == chartRev })
         private set
+
+    private val recordedTagTitle: String? = game.songTagTitle
+
+    /** 正在比對歌對不對得上；比對完才決定出 S16 還是直接出 S33 */
+    var checkingSong: Boolean by mutableStateOf(false)
+        private set
+
+    /** 對不上時的 S16；玩家選「照樣使用」或換了一首對得上的就清掉 */
+    var songMismatch: SongMismatchPrompt? by mutableStateOf(null)
+        private set
+
+    /** S33 要出現了嗎：有草稿，而且歌比對完、沒有對不上的待決定 */
+    val showDraftDialog: Boolean get() = pendingDraft != null && !checkingSong && songMismatch == null
 
     private var version by mutableIntStateOf(0)
     private var preview: EditState? by mutableStateOf(null)
@@ -132,7 +169,7 @@ class EditorController(
     var waveform: FloatArray? by mutableStateOf(null)
         private set
 
-    var notice: String? by mutableStateOf(null)
+    var notice: UiText? by mutableStateOf(null)
         private set
     private var noticeUntil = 0L
     var reject: RejectMark? by mutableStateOf(null)
@@ -165,6 +202,40 @@ class EditorController(
     init {
         if (initialPcm == null && songState is SongState.Loading) loadSong()
         else initialPcm?.let { computeWaveform(it) }
+        if (pendingDraft != null) checkSong()
+    }
+
+    // ───── S33 之前：比對歌對不對得上（D-70，對不上出 S16） ─────
+
+    private fun checkSong() {
+        val source = songSource as? AudioSource.ContentUri
+        val recordedDuration = songDurationMs
+        if (source == null || recordedDuration == null) {
+            songMismatch = null
+            return
+        }
+        checkingSong = true
+        scope.launch {
+            val prompt = try {
+                withContext(Dispatchers.IO) {
+                    val info = SongInfoLoader.load(context, source.uri)
+                    SongMatch.check(recordedTagTitle, recordedDuration, info.tagTitle, info.durationMs)?.let {
+                        SongMismatchPrompt(recordedTagTitle, recordedDuration, info.tagTitle, info.durationMs, it)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            songMismatch = prompt
+            checkingSong = false
+        }
+    }
+
+    /** S16「照樣使用」：用這首歌，接著出 S33 */
+    fun keepMismatchedSong() {
+        songMismatch = null
     }
 
     // ───── 播放與時間軸 ─────
@@ -177,11 +248,12 @@ class EditorController(
 
     fun play() {
         if (songState is SongState.Loading) {
-            show("歌還在讀取，讀完才能播放")
+            show(UiText(R.string.s8_notice_loading_play))
             return
         }
         val s = state
         if (timeMs >= s.rangeEndMs) timeMs = s.rangeStartMs
+        refreshLatency()
         applySpeed()
         player.playFrom(timeMs * 1000)
         playing = true
@@ -225,6 +297,16 @@ class EditorController(
 
     private fun currentMs(): Long = if (playing) player.songTimeAt(nanoClock()).floorDiv(1000) else timeMs
 
+    /** 這台手機現在要扣的延遲校正（毫秒）：開始播放、手指按下時重讀，之後同一個手勢內不變 */
+    private var latencyMs = 0
+
+    private fun refreshLatency() {
+        latencyMs = compensationMs(songState != SongState.Missing)
+    }
+
+    /** 邊播邊加點時，手指落下那一刻記成歌的哪個時間：扣掉延遲校正，慢速時照 D-35 的時鐘對照（[EditLatency]）；暫停時就是判定線的時間 */
+    private fun pressedMs(): Long = if (playing) EditLatency.songUsAt(player, nanoClock(), latencyMs).floorDiv(1000) else timeMs
+
     /** 每一格畫面呼叫：更新播放位置、手勢計時、提示過期 */
     fun tick() {
         val now = nanoClock()
@@ -241,11 +323,12 @@ class EditorController(
             frameTick++
         }
         gestureTick(now)
+        previewPlayer?.let { if (it.songTimeAt(now) / 1000 >= previewStopMs) stopPreview() }
         if (notice != null && now >= noticeUntil) notice = null
         reject?.let { if (now >= it.untilNanos) reject = null }
     }
 
-    private fun show(text: String, millis: Long = NOTICE_MS) {
+    private fun show(text: UiText, millis: Long = NOTICE_MS) {
         notice = text
         noticeUntil = nanoClock() + millis * 1_000_000
     }
@@ -269,7 +352,8 @@ class EditorController(
     /** [x]、[y] 是遊玩區座標（0～1） */
     fun touchDown(x: Double, y: Double) {
         if (pendingDraft != null || panel != EditPanel.NONE || showExitDialog) return
-        gesture = Pending(x, y, nanoClock(), currentMs())
+        if (playing) refreshLatency()
+        gesture = Pending(x, y, nanoClock(), pressedMs())
         downPage = page
     }
 
@@ -341,7 +425,7 @@ class EditorController(
     private fun startLine(g: Pending, x: Double, y: Double) {
         val head = headTime(g)
         val recorder = LineRecorder(builder, head, g.x)
-        val page = downPage ?: page
+        val page = if (playing) PassPage.at(state.chart.sweep, head) else downPage ?: page
         val lining = Lining(recorder, page.endMs, x)
         gesture = lining
         if (playing) updatePlayingLine(lining) else {
@@ -352,7 +436,7 @@ class EditorController(
 
     /** 播放時畫線：手指跟著判定線走，每到一條格線記一個點；碰到轉折點切成兩條 */
     private fun updatePlayingLine(g: Lining) {
-        val now = currentMs()
+        val now = pressedMs()
         if (now >= g.pageEndMs) {
             finishLine(g, cutAtMs = g.pageEndMs)
             val next = PassPage.at(state.chart.sweep, g.pageEndMs)
@@ -402,7 +486,7 @@ class EditorController(
 
     private fun addHold(g: Holding) {
         if (g.pressedWhilePlaying) {
-            commitAdd(builder.holdPlaying(g.headMs, currentMs(), g.x))
+            commitAdd(builder.holdPlaying(g.headMs, pressedMs(), g.x))
         } else {
             commitAdd(builder.holdPaused(g.headMs, g.x, g.dragEndMs))
         }
@@ -420,11 +504,11 @@ class EditorController(
             is AddResult.Added -> {
                 commit(result.state)
                 reject = null
-                if (result.exceedsFingers) show("這台手機測到 ${maxFingers} 根手指，超過的點按不到，會算 Miss", 3_000)
+                if (result.exceedsFingers) show(UiText(R.string.s8_notice_fingers, listOf(maxFingers ?: 0)), 3_000)
             }
             is AddResult.Rejected -> {
-                reject = RejectMark(result.note, result.blockers, result.reason.message, nanoClock() + REJECT_MS * 1_000_000)
-                show(result.reason.message, NOTICE_MS)
+                reject = RejectMark(result.note, result.blockers, result.reason.text(), nanoClock() + REJECT_MS * 1_000_000)
+                show(result.reason.text(), NOTICE_MS)
             }
         }
     }
@@ -457,11 +541,11 @@ class EditorController(
     /** 存檔：直接覆蓋，留在原地（WD-17）；至少 1 個點（F6）。回傳存成功了沒 */
     fun save(): Boolean {
         if (!session.canSave) {
-            show("至少要有 1 個節奏點")
+            show(UiText(R.string.s8_notice_need_note))
             return false
         }
         if (!session.isDirty) {
-            show("沒有需要存的修改")
+            show(UiText(R.string.s8_notice_nothing_to_save))
             return true
         }
         val s = session.state
@@ -479,7 +563,7 @@ class EditorController(
         draftStore.delete(gameId)
         session.markSaved()
         version++
-        show("已存檔" + if (hasBestRecord) "。${ChartChanged.SAVE_NOTICE_SUFFIX}" else "", 3_000)
+        show(if (hasBestRecord) UiText(R.string.s8_notice_saved_best, listOf(UiText(R.string.common_chart_changed))) else UiText(R.string.s8_notice_saved), 3_000)
         return true
     }
 
@@ -545,6 +629,7 @@ class EditorController(
         released = true
         loadJob?.cancel()
         extendJob?.cancel()
+        releaseWhole()
         player.release()
     }
 
@@ -587,8 +672,98 @@ class EditorController(
     fun closePanel() {
         densityReleased()
         extendJob?.cancel()
+        releaseWhole()
         extendProgress = null
         panel = EditPanel.NONE
+    }
+
+    // ───── S31 的整首波形與試聽（沿用 S3 的範圍控制，UQ-02） ─────
+
+    /** 整首的波形；讀完才有 */
+    var wholeWaveform: FloatArray? by mutableStateOf(null)
+        private set
+
+    /** 讀整首的進度 0～1；沒在讀是 null */
+    var wholeProgress: Float? by mutableStateOf(null)
+        private set
+
+    /** 歌太長，不讀整首：沒有波形也不能試聽 */
+    var wholeTooLong: Boolean by mutableStateOf(false)
+        private set
+
+    var previewing: RangePreview? by mutableStateOf(null)
+        private set
+
+    /** 試聽的歌要整首在記憶體裡，讀完才能按 */
+    val canPreview: Boolean get() = wholePcm != null && wholeWaveform != null
+
+    private var wholePcm: DecodedPcm? = null
+    private var wholeJob: Job? = null
+    private var previewPlayer: MusicPlayer? = null
+    private var previewStopMs = 0L
+
+    private fun startWholeRead() {
+        val source = songSource
+        val duration = songDurationMs
+        wholeTooLong = false
+        if (songState == SongState.Missing || source == null || duration == null) return
+        if (duration > WHOLE_READ_MAX_MS) {
+            wholeTooLong = true
+            return
+        }
+        wholeJob?.cancel()
+        wholeProgress = 0f
+        wholeJob = scope.launch {
+            try {
+                val decoded = withContext(Dispatchers.Default) {
+                    AudioFileDecoder(context).decode(
+                        source = source,
+                        startUs = 0,
+                        endUs = duration * 1000,
+                        onProgress = { wholeProgress = it },
+                        isCancelled = { !isActive },
+                    )
+                }
+                wholePcm = decoded
+                wholeWaveform = withContext(Dispatchers.Default) { Waveform.peaks(decoded, 0, duration, WHOLE_WAVEFORM_BUCKETS) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                wholeTooLong = true
+            } finally {
+                wholeProgress = null
+            }
+        }
+    }
+
+    /** 試聽：「開頭」從開始時間播到結束；「結尾」播結束前 5 秒（design S3）；再按一次停 */
+    fun togglePreview(which: RangePreview) {
+        if (previewing == which) {
+            stopPreview()
+            return
+        }
+        val decoded = wholePcm ?: return
+        stopPreview()
+        val from = if (which == RangePreview.START) draftStartMs else maxOf(draftStartMs, draftEndMs - PREVIEW_END_MS)
+        previewStopMs = draftEndMs
+        val player = MusicPlayer(decoded)
+        previewPlayer = player
+        previewing = which
+        player.playFrom(from * 1000)
+    }
+
+    fun stopPreview() {
+        previewPlayer?.release()
+        previewPlayer = null
+        previewing = null
+    }
+
+    private fun releaseWhole() {
+        stopPreview()
+        wholeJob?.cancel()
+        wholeProgress = null
+        wholePcm = null
+        wholeWaveform = null
     }
 
     // ───── S31 改範圍 ─────
@@ -597,7 +772,7 @@ class EditorController(
     var draftEndMs: Long by mutableLongStateOf(0)
     var extendProgress: ExtendProgress? by mutableStateOf(null)
         private set
-    var rangeMessage: String? by mutableStateOf(null)
+    var rangeMessage: UiText? by mutableStateOf(null)
         private set
 
     fun openRange() {
@@ -605,6 +780,8 @@ class EditorController(
         draftStartMs = state.rangeStartMs
         draftEndMs = state.rangeEndMs
         rangeMessage = null
+        releaseWhole()
+        startWholeRead()
         panel = EditPanel.RANGE
     }
 
@@ -637,20 +814,20 @@ class EditorController(
                         extendProgress = null
                         throw e
                     } catch (_: NoRhythmException) {
-                        failExtend("這段抓不到節奏，範圍沒有變")
+                        failExtend(UiText(R.string.s31_fail_no_rhythm))
                     } catch (_: SongUnavailableException) {
-                        failExtend("讀不到這首歌，範圍沒有變")
+                        failExtend(UiText(R.string.s31_fail_unavailable))
                     } catch (_: OutOfMemoryError) {
-                        failExtend("記憶體不夠，範圍沒有變")
+                        failExtend(UiText(R.string.s31_fail_memory))
                     } catch (e: Exception) {
-                        failExtend("放寬失敗（${e.javaClass.simpleName}），範圍沒有變")
+                        failExtend(UiText(R.string.s31_fail_other, listOf(e.javaClass.simpleName)))
                     }
                 }
             }
         }
     }
 
-    private fun failExtend(message: String) {
+    private fun failExtend(message: UiText) {
         extendProgress = null
         rangeMessage = message
     }
@@ -659,6 +836,7 @@ class EditorController(
     private fun finishRange(next: EditState) {
         val old = session.state
         commit(next)
+        releaseWhole()
         panel = EditPanel.NONE
         timeMs = when {
             next.rangeStartMs < old.rangeStartMs -> next.rangeStartMs
@@ -674,6 +852,7 @@ class EditorController(
         pcm = null
         songState = SongState.Loading(0f)
         loadSong()
+        if (pendingDraft != null && songMismatch != null) checkSong()
     }
 
     // ───── 讀歌、波形 ─────
@@ -727,24 +906,7 @@ class EditorController(
     private fun computeWaveform(decoded: DecodedPcm) {
         scope.launch(Dispatchers.Default) {
             val s = session.state
-            val buckets = WAVEFORM_BUCKETS
-            val peaks = FloatArray(buckets)
-            val samples = decoded.samples.duplicate()
-            val from = s.rangeStartMs * decoded.sampleRate / 1000 - decoded.startFrame
-            val total = (s.rangeEndMs - s.rangeStartMs) * decoded.sampleRate / 1000
-            for (b in 0 until buckets) {
-                val first = from + total * b / buckets
-                val last = from + total * (b + 1) / buckets
-                var peak = 0
-                var f = first.coerceAtLeast(0)
-                while (f < last && f < decoded.frameCount) {
-                    val v = abs(samples.get((f * DecodedPcm.CHANNELS).toInt()).toInt())
-                    if (v > peak) peak = v
-                    f += WAVEFORM_STRIDE
-                }
-                peaks[b] = peak / 32768f
-            }
-            waveform = peaks
+            waveform = Waveform.peaks(decoded, s.rangeStartMs, s.rangeEndMs, WAVEFORM_BUCKETS)
         }
     }
 
@@ -753,7 +915,7 @@ class EditorController(
     /** 試玩一小段：從現在這一趟的開頭（前面照遊玩的 T_pre 倒回）、1 倍速，走一般遊玩的路徑（design S8） */
     fun requestTrial() {
         if (songState is SongState.Loading) {
-            show("歌還在讀取，讀完才能試玩")
+            show(UiText(R.string.s8_notice_loading_trial))
             return
         }
         pause()
@@ -763,7 +925,7 @@ class EditorController(
         val end = minOf(s.rangeEndMs, start + maxOf(TRIAL_PASSES * period, TRIAL_MIN_MS))
         val notes = s.chart.playableNotes(start, end)
         if (notes.isEmpty()) {
-            show("這一段沒有節奏點可以試玩")
+            show(UiText(R.string.s8_notice_trial_empty))
             return
         }
         onTrial(
@@ -787,7 +949,11 @@ class EditorController(
         const val DECODE_LEAD_MS = 8_000L
         const val DECODE_TAIL_MS = 1_500L
         const val WAVEFORM_BUCKETS = 800
-        const val WAVEFORM_STRIDE = 32
+        const val WHOLE_WAVEFORM_BUCKETS = 1000
+
+        /** 整首讀進記憶體試聽，最長 10 分鐘（約 106 MB，放在 Java heap 外）；更長的歌不畫波形、不能試聽 */
+        const val WHOLE_READ_MAX_MS = 600_000L
+        const val PREVIEW_END_MS = 5_000L
         const val TRIAL_PASSES = 4
         const val TRIAL_MIN_MS = 8_000L
     }

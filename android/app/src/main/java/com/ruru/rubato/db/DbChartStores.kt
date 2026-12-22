@@ -17,6 +17,7 @@ class DbChartStore(private val db: RubatoDatabase, private val games: GameReposi
             artist = it.song_artist,
             songUri = it.song_uri,
             songDurationMs = if (it.song_uri == null) null else it.song_duration_ms,
+            songTagTitle = it.song_title,
             chart = ChartJson.decode(it.chart_json),
             rangeStartMs = it.range_start_ms,
             rangeEndMs = it.range_end_ms,

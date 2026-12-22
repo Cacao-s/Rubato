@@ -26,15 +26,15 @@ sealed interface AddResult {
     class Rejected(val reason: AddRejection, val note: Note, val blockers: List<Note> = emptyList()) : AddResult
 }
 
-/** 手動加點被擋的原因，文字照 design S8〈手動加點違反規則時〉 */
-enum class AddRejection(val message: String) {
-    DUPLICATE("這裡已經有點了"),
-    OUT_OF_RANGE("超出範圍，沒有加上"),
-    COVERED_BY_LONG("會被長條擋住，沒有加上"),
-    COVERS_OTHERS("會擋住後面的點，沒有加上"),
-    TOO_CLOSE("和旁邊的點疊太多，沒有加上"),
-    TOO_MANY_SIMULTANEOUS("同一時間最多 10 個點"),
-    FLAT_LINE("線條要有斜度，不能是橫的"),
+/** 手動加點被擋的原因；提示文字在 app 的字串資源（`s8_reject_*`，design S8〈手動加點違反規則時〉） */
+enum class AddRejection {
+    DUPLICATE,
+    OUT_OF_RANGE,
+    COVERED_BY_LONG,
+    COVERS_OTHERS,
+    TOO_CLOSE,
+    TOO_MANY_SIMULTANEOUS,
+    FLAT_LINE,
     ;
 
     companion object {

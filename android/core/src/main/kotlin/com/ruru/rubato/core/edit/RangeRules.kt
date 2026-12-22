@@ -26,11 +26,12 @@ sealed interface RangePlan {
     class NoMusic(val missing: List<TimeSpan>, val reachable: TimeSpan?) : RangePlan
 }
 
-enum class RangeProblem(val message: String) {
-    TOO_SHORT("範圍最短 10 秒"),
-    TOO_LONG("範圍最長 5 分鐘"),
-    BEFORE_START("開始時間不能小於 0"),
-    BEYOND_SONG("結束時間超過這首歌"),
+/** 範圍不合規定的原因；提示文字在 app 的字串資源（`s31_problem_*`） */
+enum class RangeProblem {
+    TOO_SHORT,
+    TOO_LONG,
+    BEFORE_START,
+    BEYOND_SONG,
 }
 
 /**
@@ -85,24 +86,6 @@ object RangeRules {
         }
         return merged.firstOrNull { aroundMs >= it.startMs && aroundMs < it.endMs }
     }
-
-    /** 說明那一行（S31），依拖出來的結果即時改寫 */
-    fun describe(plan: RangePlan): String = when (plan) {
-        is RangePlan.Invalid -> plan.problem.message
-        RangePlan.Unchanged -> "範圍沒有變"
-        is RangePlan.Immediate -> when {
-            plan.hidden > 0 && plan.returning > 0 -> "範圍外的 ${plan.hidden} 個點會收起來，收起來的 ${plan.returning} 個點會回來"
-            plan.hidden > 0 -> "範圍外的 ${plan.hidden} 個點會收起來，放寬時會回來"
-            plan.returning > 0 -> "收起來的 ${plan.returning} 個點會回來"
-            else -> "沒有點受影響"
-        }
-        is RangePlan.NeedAnalysis -> "新增 ${plan.missing.joinToString("、") { "${clock(it.startMs)}～${clock(it.endMs)}" }}，自動產生" +
-            if (plan.hidden > 0) "；範圍外的 ${plan.hidden} 個點會收起來" else ""
-        is RangePlan.NoMusic -> "找不到音樂：只能縮短，或放寬到之前產生過的範圍" +
-            (plan.reachable?.let { "（${clock(it.startMs)}～${clock(it.endMs)}）" } ?: "")
-    }
-
-    private fun clock(ms: Long): String = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
 
     /** 手動加的、玩家改過的點在放寬後一個都不動（WD-31）；這裡只是給測試和畫面用的計數 */
     fun manualCount(chart: Chart): Int = chart.notes.count { it.source == NoteSource.MANUAL }

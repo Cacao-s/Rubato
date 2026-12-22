@@ -20,6 +20,8 @@ data class StoredGame(
     val rangeEndMs: Long,
     /** `chart_rev`：建立和匯入是 1，每次在 S8 存檔加 1（M-09） */
     val chartRev: Int,
+    /** `song_title`：MP3 標籤裡的歌名，沒有標籤是 null；S33 比對歌對不對得上時只比有標籤的（D-70） */
+    val songTagTitle: String? = null,
 )
 
 /** S8 存檔要寫的東西：整個動作在一個交易裡（data-model〈寫入時機〉） */
@@ -108,12 +110,7 @@ class MemoryEditDraftStore : EditDraftStore {
  * 最佳紀錄記拿到時的 `chart_rev`（`best_record.score_chart_rev`），和遊戲現在的不同就是改過。
  */
 object ChartChanged {
-    const val LABEL = "關卡改過"
-
     fun isChanged(scoreChartRev: Int, gameChartRev: Int): Boolean = scoreChartRev != gameChartRev
-
-    /** 存檔後的提示多一句（design S8〈存檔〉） */
-    const val SAVE_NOTICE_SUFFIX = "最佳紀錄會標「關卡改過」"
 }
 
 /** `song_uri` 字串和解碼用的來源互轉：App 內建的歌（示範歌曲）存成 `asset:路徑` */

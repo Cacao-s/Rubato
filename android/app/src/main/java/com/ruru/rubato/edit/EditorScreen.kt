@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -43,11 +44,13 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.core.edit.RangePlan
-import com.ruru.rubato.core.edit.RangeRules
+import com.ruru.rubato.R
 import com.ruru.rubato.core.edit.SnapDivision
 import com.ruru.rubato.play.PlayLayout
 import com.ruru.rubato.play.StarTrailTheme
@@ -78,7 +81,8 @@ fun EditorScreen(c: EditorController) {
             EditPanel.RANGE -> Box(Modifier.align(Alignment.BottomCenter)) { RangePanel(c) { picker.launch(arrayOf("audio/*")) } }
             EditPanel.NONE -> Unit
         }
-        if (c.pendingDraft != null) DraftDialog(c)
+        if (c.showDraftDialog) DraftDialog(c)
+        c.songMismatch?.let { SongMismatchDialog(it, c) { picker.launch(arrayOf("audio/*")) } }
         if (c.showExitDialog) ExitDialog(c)
     }
 }
@@ -90,15 +94,15 @@ private fun TopBar(c: EditorController) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TextButton(onClick = { c.requestExit() }) { Text("←") }
+        TextButton(onClick = { c.requestExit() }) { Text(stringResource(R.string.s8_back)) }
         val delta = c.difficultyDelta
         val deltaText = if (delta >= 0) "+$delta" else "$delta"
-        Text("${c.displayTitle}   難度 ${c.state.difficulty}（$deltaText）", maxLines = 1, modifier = Modifier.weight(1f))
-        TextButton(onClick = { c.undo() }, enabled = c.canUndo) { Text("復原") }
-        TextButton(onClick = { c.redo() }, enabled = c.canRedo) { Text("重做") }
-        TextButton(onClick = { c.openRange() }) { Text("範圍") }
-        TextButton(onClick = { c.openDensity() }) { Text("整首") }
-        Button(onClick = { c.save() }, enabled = c.canSave && c.isDirty) { Text("存檔") }
+        Text(stringResource(R.string.s8_title_difficulty, c.displayTitle, c.state.difficulty, deltaText), maxLines = 1, modifier = Modifier.weight(1f))
+        TextButton(onClick = { c.undo() }, enabled = c.canUndo) { Text(stringResource(R.string.s8_undo)) }
+        TextButton(onClick = { c.redo() }, enabled = c.canRedo) { Text(stringResource(R.string.s8_redo)) }
+        TextButton(onClick = { c.openRange() }) { Text(stringResource(R.string.s8_range)) }
+        TextButton(onClick = { c.openDensity() }) { Text(stringResource(R.string.s8_density)) }
+        Button(onClick = { c.save() }, enabled = c.canSave && c.isDirty) { Text(stringResource(R.string.s8_save)) }
     }
 }
 
@@ -108,22 +112,23 @@ private fun MissingBanner(onPick: () -> Unit) {
         Modifier.fillMaxWidth().background(Color(StarTrailTheme.BG_BOTTOM)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("找不到這首歌的檔案，這次沒有聲音，照樣可以改。", Modifier.weight(1f))
-        TextButton(onClick = onPick) { Text("重新指定") }
+        Text(stringResource(R.string.s8_music_missing), Modifier.weight(1f))
+        TextButton(onClick = onPick) { Text(stringResource(R.string.s8_reassign)) }
     }
 }
 
 @Composable
 private fun LeftColumn(c: EditorController) {
     Column(Modifier.width(112.dp).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("模式", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilterChip(c.mode == EditMode.ADD, { c.mode = EditMode.ADD }, { Text("增加") })
-        FilterChip(c.mode == EditMode.REMOVE, { c.mode = EditMode.REMOVE }, { Text("減少") })
+        Text(stringResource(R.string.s8_mode), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FilterChip(c.mode == EditMode.ADD, { c.mode = EditMode.ADD }, { Text(stringResource(R.string.s8_mode_add)) })
+        FilterChip(c.mode == EditMode.REMOVE, { c.mode = EditMode.REMOVE }, { Text(stringResource(R.string.s8_mode_remove)) })
         Spacer(Modifier.height(4.dp))
         if (c.mode == EditMode.ADD) {
-            Text("點一下＝點擊\n按住＝長按\n按下就拖＝畫線", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val hint = listOf(R.string.s8_hint_add_tap, R.string.s8_hint_add_hold, R.string.s8_hint_add_line).joinToString(separator = "\n") { stringResource(it) }
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            Text("點一下點或長條刪掉；點畫線任何地方整條刪掉", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.s8_hint_remove), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -134,33 +139,34 @@ private fun RightColumn(c: EditorController) {
         Modifier.width(132.dp).padding(horizontal = 6.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text("吸附", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.s8_snap), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (option in listOf(SnapDivision.HALF, SnapDivision.QUARTER)) {
-                FilterChip(c.snap == option, { c.snap = option }, { Text(option.label) })
+                FilterChip(c.snap == option, { c.snap = option }, { Text(stringResource(option.labelRes)) })
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (option in listOf(SnapDivision.THIRD, SnapDivision.OFF)) {
-                FilterChip(c.snap == option, { c.snap = option }, { Text(option.label) })
+                FilterChip(c.snap == option, { c.snap = option }, { Text(stringResource(option.labelRes)) })
             }
         }
-        Text("速度", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.s8_speed), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for ((value, label) in listOf(1f to "1×", 0.75f to "0.75×", 0.5f to "0.5×")) {
                 FilterChip(c.speed == value, { c.changeSpeed(value) }, { Text(label) })
             }
         }
-        OutlinedButton(onClick = { c.requestTrial() }) { Text("▶ 試玩") }
-        Text("點數", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("自動 ${c.state.autoCount}")
-        Text("手動 ${c.state.manualCount}")
+        OutlinedButton(onClick = { c.requestTrial() }) { Text(stringResource(R.string.s8_trial)) }
+        Text(stringResource(R.string.s8_points), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.s8_points_auto, c.state.autoCount))
+        Text(stringResource(R.string.s8_points_manual, c.state.manualCount))
     }
 }
 
 @Composable
 private fun PlayArea(c: EditorController) {
-    val renderer = remember { EditorRenderer() }
+    val resources = LocalContext.current.resources
+    val renderer = remember(resources) { EditorRenderer(resources) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val layout = remember(size) { if (size.width > 0 && size.height > 0) PlayLayout.fit(size.width, size.height) else null }
@@ -203,14 +209,14 @@ private fun Timeline(c: EditorController) {
     val s = c.state
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            TextButton(onClick = { c.previousPass() }) { Text("◀趟") }
+            TextButton(onClick = { c.previousPass() }) { Text(stringResource(R.string.s8_prev_pass)) }
             TextButton(onClick = { c.togglePlay() }) { Text(if (c.playing) "❚❚" else "▶") }
-            TextButton(onClick = { c.nextPass() }) { Text("趟▶") }
-            TextButton(onClick = { c.stepBack() }) { Text("◀一格") }
-            TextButton(onClick = { c.stepForward() }) { Text("一格▶") }
+            TextButton(onClick = { c.nextPass() }) { Text(stringResource(R.string.s8_next_pass)) }
+            TextButton(onClick = { c.stepBack() }) { Text(stringResource(R.string.s8_step_back)) }
+            TextButton(onClick = { c.stepForward() }) { Text(stringResource(R.string.s8_step_forward)) }
             Text("${EditorRenderer.clock(c.timeMs - s.rangeStartMs)} / ${EditorRenderer.clock(s.rangeEndMs - s.rangeStartMs)}")
             val song = c.songState
-            if (song is SongState.Loading) Text("   讀取歌曲 ${(song.progress * 100).toInt()}%", color = MaterialTheme.colorScheme.primary)
+            if (song is SongState.Loading) Text(stringResource(R.string.s8_loading_song, (song.progress * 100).toInt()), color = MaterialTheme.colorScheme.primary)
         }
         val wave = c.waveform
         Canvas(
@@ -260,13 +266,13 @@ private fun DensityPanel(c: EditorController) {
     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant, tonalElevation = 6.dp) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("整首加減", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { c.densityReset(); value = 1f }) { Text("重設為 1.0 倍") }
+                Text(stringResource(R.string.s30_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { c.densityReset(); value = 1f }) { Text(stringResource(R.string.s30_reset)) }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { c.closePanel() }) { Text("完成") }
+                Button(onClick = { c.closePanel() }) { Text(stringResource(R.string.s30_done)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("少")
+                Text(stringResource(R.string.s30_less))
                 Slider(
                     value = value,
                     onValueChange = {
@@ -278,58 +284,65 @@ private fun DensityPanel(c: EditorController) {
                     steps = 14,
                     modifier = Modifier.weight(1f),
                 )
-                Text("多   目前 ${"%.1f".format(value)} 倍")
+                Text(stringResource(R.string.s30_more_current, "%.1f".format(java.util.Locale.US, value)))
             }
-            Text("自動產生的點  ${c.densityBeforeAuto} → ${s.autoCount}      你加的點  ${s.manualCount} 個（不受影響）")
-            Text("難度  ${c.densityBeforeDifficulty} → ${s.difficulty}")
-            if (c.densityMaxedOut) Text("能加的點都加上了", color = Color(StarTrailTheme.PERFECT))
-            Text("拉桿只動自動產生的點；長按、畫線整條一起加減。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.s30_auto_count, c.densityBeforeAuto, s.autoCount, s.manualCount))
+            Text(stringResource(R.string.s30_difficulty, c.densityBeforeDifficulty, s.difficulty))
+            if (c.densityMaxedOut) Text(stringResource(R.string.s30_maxed_out), color = Color(StarTrailTheme.PERFECT))
+            Text(stringResource(R.string.s30_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.s30_reset_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** S31 改範圍面板：開始、結束各一條滑桿加「－」「＋」（波形、試聽之後再做） */
+/** S31 改範圍面板：範圍控制沿用 S3（[RangeSelector]：整首波形、拖兩端、「－」「＋」），加試聽 */
 @Composable
 private fun RangePanel(c: EditorController, onPick: () -> Unit) {
+    val resources = LocalContext.current.resources
     val plan = c.rangePlan
     val s = c.state
     val busy = c.extendProgress != null
     val maxEnd = c.songDurationLimit ?: maxOf(s.chart.analyzed.maxOfOrNull { it.endMs } ?: s.rangeEndMs, s.rangeEndMs)
-    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant, tonalElevation = 6.dp) {
-        Column(Modifier.padding(16.dp)) {
+    val noMusic = plan is RangePlan.NoMusic
+    Surface(Modifier.fillMaxWidth().heightIn(max = 300.dp), color = MaterialTheme.colorScheme.surfaceVariant, tonalElevation = 6.dp) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("改範圍", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { c.closePanel() }) { Text("取消") }
+                Text(stringResource(R.string.s31_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { c.closePanel() }) { Text(stringResource(R.string.common_cancel)) }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { c.applyRange() }, enabled = !busy && (plan is RangePlan.Immediate || plan is RangePlan.NeedAnalysis)) { Text("套用") }
+                Button(onClick = { c.applyRange() }, enabled = !busy && (plan is RangePlan.Immediate || plan is RangePlan.NeedAnalysis)) { Text(stringResource(R.string.s31_apply)) }
             }
-            RangeRow("開始", c.draftStartMs, 0, maxEnd, busy) { c.draftStartMs = it }
-            RangeRow("結束", c.draftEndMs, 0, maxEnd, busy) { c.draftEndMs = it }
-            Text("原本 ${EditorRenderer.clock(s.rangeStartMs)}～${EditorRenderer.clock(s.rangeEndMs)}")
-            Text(RangeRules.describe(plan), color = MaterialTheme.colorScheme.primary)
-            if (plan is RangePlan.NoMusic) TextButton(onClick = onPick) { Text("重新指定") }
+            RangeSelector(
+                maxMs = maxEnd,
+                startMs = c.draftStartMs,
+                endMs = c.draftEndMs,
+                waveform = c.wholeWaveform,
+                enabled = !busy,
+                onChange = { start, end ->
+                    c.draftStartMs = start
+                    c.draftEndMs = end
+                },
+            )
+            Text(stringResource(R.string.s31_original, minuteSecond(s.rangeStartMs), minuteSecond(s.rangeEndMs)))
+            Text(describeRange(resources, plan), color = MaterialTheme.colorScheme.primary)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val enabled = !busy && !noMusic && c.canPreview
+                OutlinedButton(onClick = { c.togglePreview(RangePreview.START) }, enabled = enabled) {
+                    Text(stringResource(if (c.previewing == RangePreview.START) R.string.s31_preview_stop else R.string.s31_preview_start))
+                }
+                OutlinedButton(onClick = { c.togglePreview(RangePreview.END) }, enabled = enabled) {
+                    Text(stringResource(if (c.previewing == RangePreview.END) R.string.s31_preview_stop else R.string.s31_preview_end))
+                }
+                if (noMusic) TextButton(onClick = onPick) { Text(stringResource(R.string.s8_reassign)) }
+            }
+            c.wholeProgress?.let { Text(stringResource(R.string.s31_reading_song, (it * 100).toInt()), style = MaterialTheme.typography.bodySmall) }
+            if (c.wholeTooLong) Text(stringResource(R.string.s31_no_wave), style = MaterialTheme.typography.bodySmall)
             c.extendProgress?.let {
-                Text("分析新段落 ${it.segment + 1} / ${it.total}")
+                Text(stringResource(R.string.s31_progress, it.segment + 1, it.total))
                 LinearProgressIndicator(progress = { it.fraction }, modifier = Modifier.fillMaxWidth())
             }
-            c.rangeMessage?.let { Text(it, color = Color(StarTrailTheme.GOOD)) }
+            c.rangeMessage?.let { Text(it.resolve(resources), color = Color(StarTrailTheme.GOOD)) }
         }
-    }
-}
-
-@Composable
-private fun RangeRow(label: String, value: Long, min: Long, max: Long, disabled: Boolean, onChange: (Long) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("$label ${EditorRenderer.clock(value)}", Modifier.width(120.dp))
-        TextButton(onClick = { onChange((value - 1000).coerceIn(min, max)) }, enabled = !disabled) { Text("－") }
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { onChange((it / 1000).roundToLong() * 1000) },
-            valueRange = min.toFloat()..max.toFloat(),
-            enabled = !disabled,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = { onChange((value + 1000).coerceIn(min, max)) }, enabled = !disabled) { Text("＋") }
     }
 }
 
@@ -338,18 +351,18 @@ private fun RangeRow(label: String, value: Long, min: Long, max: Long, disabled:
 private fun ExitDialog(c: EditorController) {
     AlertDialog(
         onDismissRequest = { c.dismissExitDialog() },
-        title = { Text("這次的修改還沒存") },
+        title = { Text(stringResource(R.string.s32_title)) },
         text = {
             Column {
-                Text("存檔會直接蓋過原本的關卡，不留原版。")
-                if (!c.canSave) Text("至少要有 1 個節奏點才能存檔", color = Color(StarTrailTheme.GOOD))
+                Text(stringResource(R.string.s32_body))
+                if (!c.canSave) Text(stringResource(R.string.s32_need_note), color = Color(StarTrailTheme.GOOD))
             }
         },
-        confirmButton = { Button(onClick = { c.saveAndLeave() }, enabled = c.canSave) { Text("存檔並離開") } },
+        confirmButton = { Button(onClick = { c.saveAndLeave() }, enabled = c.canSave) { Text(stringResource(R.string.s32_save_leave)) } },
         dismissButton = {
             Row {
-                TextButton(onClick = { c.discardAndLeave() }) { Text("不存，離開") }
-                TextButton(onClick = { c.dismissExitDialog() }) { Text("取消") }
+                TextButton(onClick = { c.discardAndLeave() }) { Text(stringResource(R.string.s32_discard)) }
+                TextButton(onClick = { c.dismissExitDialog() }) { Text(stringResource(R.string.common_cancel)) }
             }
         },
     )
@@ -362,9 +375,29 @@ private fun DraftDialog(c: EditorController) {
     val time = remember(draft) { java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.getDefault()).format(java.util.Date(draft.savedAtMs)) }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("上次改到一半還沒存（$time）") },
-        text = { Text("要接著改嗎？") },
-        confirmButton = { Button(onClick = { c.resumeDraft() }) { Text("接著改") } },
-        dismissButton = { TextButton(onClick = { c.discardDraft() }) { Text("丟掉，從存檔開始") } },
+        title = { Text(stringResource(R.string.s33_title, time)) },
+        text = { Text(stringResource(R.string.s33_body)) },
+        confirmButton = { Button(onClick = { c.resumeDraft() }) { Text(stringResource(R.string.s33_resume)) } },
+        dismissButton = { TextButton(onClick = { c.discardDraft() }) { Text(stringResource(R.string.s33_discard)) } },
+    )
+}
+
+/** S33 之前的 S16 歌對不上（D-70）：關卡記的和現在讀到的歌名、長度不同，可以照樣使用，或換一首 */
+@Composable
+private fun SongMismatchDialog(prompt: SongMismatchPrompt, c: EditorController, onChange: () -> Unit) {
+    val none = stringResource(R.string.s16_no_title)
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(stringResource(if (prompt.mismatch.titleDiffers) R.string.s16_title_song else R.string.s16_title_length)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.s16_old, prompt.recordedTitle ?: none, minuteSecond(prompt.recordedDurationMs)))
+                Text(stringResource(R.string.s16_new, prompt.foundTitle ?: none, minuteSecond(prompt.foundDurationMs)))
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.s16_warning))
+            }
+        },
+        confirmButton = { TextButton(onClick = { c.keepMismatchedSong() }) { Text(stringResource(R.string.s16_use_anyway)) } },
+        dismissButton = { TextButton(onClick = onChange) { Text(stringResource(R.string.common_other_song)) } },
     )
 }

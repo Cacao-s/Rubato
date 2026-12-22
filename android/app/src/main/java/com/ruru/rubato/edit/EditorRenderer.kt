@@ -1,5 +1,6 @@
 package com.ruru.rubato.edit
 
+import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
@@ -7,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import com.ruru.rubato.R
 import com.ruru.rubato.core.chart.HoldNote
 import com.ruru.rubato.core.chart.LineNote
 import com.ruru.rubato.core.chart.Note
@@ -27,7 +29,7 @@ import java.util.Locale
  * 畫的是「一趟一頁」——判定線就是播放位置，拍子格線是橫線，下一趟的點畫淡色只能看。
  * 遊玩的 `PlayRenderer` 不動；這裡共用 [PlayLayout]、[StarTrailTheme]、[Geometry]，節奏點的樣子照它畫。
  */
-class EditorRenderer {
+class EditorRenderer(private val resources: Resources) {
     private val theme = StarTrailTheme
     private val bg = Paint()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -54,7 +56,7 @@ class EditorRenderer {
         val timing = state.chart.timing
         if (labelsFor !== timing) {
             labelsFor = timing
-            beatLabels = BeatLabels(timing)
+            beatLabels = BeatLabels(timing, resources)
         }
 
         drawSafeArea(canvas, layout, sweep)
@@ -82,7 +84,7 @@ class EditorRenderer {
             drawHead(canvas, layout, sweep, it, 0.75f, theme.HUD)
         }
         drawHeader(canvas, layout, sweep, c)
-        c.notice?.let { drawNotice(canvas, layout, it) }
+        c.notice?.let { drawNotice(canvas, layout, it.resolve(resources)) }
     }
 
     private fun drawSafeArea(canvas: Canvas, layout: PlayLayout, sweep: Sweep) {
@@ -287,12 +289,12 @@ class EditorRenderer {
     private fun drawHeader(canvas: Canvas, layout: PlayLayout, sweep: Sweep, c: EditorController) {
         val page = c.page
         val index = page.passIndex + 1
-        val dir = if (page.direction == SweepDirection.DOWN) "往下掃 ▼" else "往上掃 ▲"
+        val dir = resources.getString(if (page.direction == SweepDirection.DOWN) R.string.s8_sweep_down else R.string.s8_sweep_up)
         text.textAlign = Paint.Align.LEFT
         text.textSize = layout.size(0.045)
         text.color = theme.HUD
         canvas.drawText(
-            "第 $index 趟  ${clock(page.startMs)}～${clock(page.endMs)}   $dir",
+            resources.getString(R.string.s8_pass_header, index, clock(page.startMs), clock(page.endMs), dir),
             layout.screenX(0.02),
             layout.screenY(0.08),
             text,
@@ -341,14 +343,16 @@ class EditorRenderer {
 }
 
 /** 每拍標「第幾拍」：小節頭是第 1 拍（`timing.bars` 是小節頭在 `beats` 的位置） */
-internal class BeatLabels(timing: Timing) {
+internal class BeatLabels(timing: Timing, private val resources: Resources) {
     private val bars = timing.bars.toIntArray()
+    private val cache = HashMap<Int, String>()
 
     fun isBarHead(beatIndex: Int): Boolean = java.util.Arrays.binarySearch(bars, beatIndex) >= 0
 
     fun label(beatIndex: Int): String {
         val pos = java.util.Arrays.binarySearch(bars, beatIndex)
         val head = if (pos >= 0) bars[pos] else if (-pos - 2 >= 0) bars[-pos - 2] else 0
-        return "第 ${beatIndex - head + 1} 拍"
+        val n = beatIndex - head + 1
+        return cache.getOrPut(n) { resources.getString(R.string.s8_beat, n) }
     }
 }
