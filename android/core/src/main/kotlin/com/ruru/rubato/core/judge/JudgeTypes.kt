@@ -89,7 +89,7 @@ sealed interface JudgeEvent {
     /** 一個判定單位定了（照這個順序算連擊） */
     data class Judged(val judgment: Judgment) : JudgeEvent
 
-    /** 長按按下：先出頭的判定文字；這個判定單位要到長按結束才定（design：連擊在長按結束時才加） */
+    /** 長按按下：記下頭的判定（打擊音效在這時響）；這個判定單位要到長按結束才定，判定文字、連擊也等那時才出（design） */
     data class HoldPressed(val noteIndex: Int, val grade: Grade, val offsetMs: Double, val timeMs: Double) : JudgeEvent
 
     /** 暫停時正在按的長按、畫線：先前的判定作廢，倒回後重新判定（F3、design S6） */

@@ -490,23 +490,22 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         }
         if (effect.burst && age < BURST_MS && snow) {
             val p = (age / BURST_MS).toFloat()
-            art.drawBurst(canvas, cx, cy, r, if (effect.small) 0.6f else 1f, p, effect.grade == Grade.PERFECT)
+            art.drawBurst(canvas, cx, cy, r, 1f, p, effect.grade == Grade.PERFECT)
         } else if (effect.burst && age < BURST_MS) {
             // 爆開：一個擴散圈加 8 顆小星（每組粒子上限 15，D-24）
             val p = (age / BURST_MS).toFloat()
-            val size = if (effect.small) 0.6f else 1f
-            drawRing(canvas, cx, cy, r * size * (0.9f + 0.9f * p), layout.size(0.008), color, 0.8f * (1f - p), 360f)
+            drawRing(canvas, cx, cy, r * (0.9f + 0.9f * p), layout.size(0.008), color, 0.8f * (1f - p), 360f)
             fill.color = withAlpha(color, 1f - p)
             for (i in 0 until PARTICLES) {
                 val angle = (i * 2 * Math.PI / PARTICLES) + 0.4
-                val d = r * size * (0.6f + 1.4f * p)
-                canvas.drawCircle(cx + (cos(angle) * d).toFloat(), cy + (sin(angle) * d).toFloat(), r * 0.09f * size * (1f - p), fill)
+                val d = r * (0.6f + 1.4f * p)
+                canvas.drawCircle(cx + (cos(angle) * d).toFloat(), cy + (sin(angle) * d).toFloat(), r * 0.09f * (1f - p), fill)
             }
         }
         if (effect.showText && age < TEXT_MS) {
             val p = (age / TEXT_MS).toFloat()
             val alpha = if (p < 0.7f) 1f else (1f - p) / 0.3f
-            val size = layout.size(if (effect.small) 0.032 else 0.046)
+            val size = layout.size(0.046)
             val x = cx.coerceIn(layout.left + size * 2.5f, layout.left + layout.width - size * 2.5f)
             val y = (cy - r * 1.35f - layout.size(0.02) * p).coerceAtLeast(layout.top + layout.size(Geometry.TOP_BAND) + size)
             drawOutlined(canvas, theme.gradeText(effect.grade), x, y, size, color, alpha, if (effect.grade == Grade.MISS) false else true)

@@ -13,6 +13,7 @@ import com.ruru.rubato.core.judge.Grade
 import com.ruru.rubato.core.judge.JudgeConfig
 import com.ruru.rubato.core.judge.JudgeEvent
 import com.ruru.rubato.core.judge.JudgeSession
+import com.ruru.rubato.core.judge.Judgment
 import com.ruru.rubato.core.judge.NoteState
 import com.ruru.rubato.core.judge.TouchEvent
 import com.ruru.rubato.core.score.ScoreSummary
@@ -21,6 +22,10 @@ import com.ruru.rubato.core.score.ScoreTracker
 /**
  * 一局遊玩的狀態（S5、S6）：判定（[JudgeSession]）、分數與連擊（[ScoreTracker]）、判定文字與特效。
  * 沒有 Android 相依，JVM 測試直接跑。
+ *
+ * 成績照判定定下來的順序算（[summary]、[finish]）。畫面上的判定文字、特效、分數、連擊，
+ * 要等一個節奏點的判定單位全部定了才一起出現：長按在結束時、畫線在整條走完時（design〈節奏點從出現到消失〉）。
+ * 打擊音效不等，照舊在定的當下響（UQ-22）。
  *
  * 兩條執行緒共用，全部方法都上同一把鎖：
  * - 主執行緒：觸控（[onTouch]）、暫停（[pause]）、繼續（[resume]）、重來、結束。
@@ -61,6 +66,8 @@ class PlayGame(
     private val lock = Any()
     private var session = JudgeSession(notes, sweep, judgeConfig)
     private var tracker = ScoreTracker(maxOf(1, unitCount))
+    private var shown = ScoreTracker(maxOf(1, unitCount))
+    private val unrevealed = HashMap<Int, ArrayList<Judgment>>()
     private val effects = ArrayList<Effect>()
     private var running = false
     private var countdownEndMs = Double.NEGATIVE_INFINITY
@@ -79,8 +86,6 @@ class PlayGame(
         val burst: Boolean,
         /** Miss 時原地淡出的灰圈半徑（高度單位），0 是不畫 */
         val fadeRadius: Double,
-        /** 畫線後面的點：字小一點 */
-        val small: Boolean,
     )
 
     /** 這一批要響幾次打擊音效：一般（點擊、長按、線頭）和小聲的（畫線經過的點） */
@@ -153,6 +158,8 @@ class PlayGame(
         synchronized(lock) {
             session = JudgeSession(notes, sweep, judgeConfig)
             tracker = ScoreTracker(maxOf(1, unitCount))
+            shown = ScoreTracker(maxOf(1, unitCount))
+            unrevealed.clear()
             effects.clear()
             countdownEndMs = Double.NEGATIVE_INFINITY
             offsetSum = 0.0
@@ -170,7 +177,8 @@ class PlayGame(
 
     fun summary(): ScoreSummary = synchronized(lock) { tracker.summary() }
 
-    fun combo(): Int = synchronized(lock) { tracker.combo }
+    /** 畫面上的連擊（S6 顯示用，和遊玩畫面上看到的一樣） */
+    fun combo(): Int = synchronized(lock) { shown.combo }
 
     /**
      * 按下的平均偏差（判定時間 − 節奏點時間，毫秒）和次數：點擊、長按頭、線頭。
@@ -186,15 +194,14 @@ class PlayGame(
             effects.removeAll { displayMs - it.bornMs > EFFECT_LIFETIME_MS }
             out.effects.clear()
             out.effects.addAll(effects)
-            out.score = tracker.score
-            out.combo = tracker.combo
+            out.score = shown.score
+            out.combo = shown.combo
             out.running = running
             out.countdownEndMs = countdownEndMs
         }
     }
 
     private fun handle(events: List<JudgeEvent>, cues: HitCount) {
-        var lineMissTextFor = -1
         for (event in events) when (event) {
             is JudgeEvent.Judged -> {
                 val j = event.judgment
@@ -205,42 +212,53 @@ class PlayGame(
                     offsetSum += offset
                     offsetCount++
                 }
-                val born = j.timeMs + compensationMs
-                val (x, y) = positionOf(note, j.pointIndex)
-                when {
-                    j.grade == Grade.MISS -> {
-                        val isLinePoint = note is LineNote && j.pointIndex > 0
-                        val text = !isLinePoint || lineMissTextFor != j.noteIndex
-                        if (isLinePoint && text) {
-                            lineMissTextFor = j.noteIndex
-                            effects.removeAll { it.noteIndex == j.noteIndex && it.showText }
-                        }
-                        val radius = if (isLinePoint) Geometry.LINE_DOT_RADIUS else Geometry.NOTE_RADIUS
-                        effects += Effect(j.noteIndex, x, y, j.grade, born, text, false, radius, isLinePoint)
-                    }
-                    note is HoldNote -> effects += Effect(j.noteIndex, x, y, j.grade, born, false, true, 0.0, false)
-                    note is LineNote && j.pointIndex > 0 -> {
-                        effects.removeAll { it.noteIndex == j.noteIndex && it.showText }
-                        effects += Effect(j.noteIndex, x, y, j.grade, born, true, true, 0.0, true)
-                        cues.soft++
-                    }
-                    else -> {
-                        effects += Effect(j.noteIndex, x, y, j.grade, born, true, true, 0.0, false)
-                        cues.normal++
+                if (j.grade != Grade.MISS && note !is HoldNote) {
+                    if (note is LineNote && j.pointIndex > 0) cues.soft++ else cues.normal++
+                }
+                if (note.unitCount == 1) {
+                    reveal(note, listOf(j))
+                } else {
+                    val units = unrevealed.getOrPut(j.noteIndex) { ArrayList(note.unitCount) }
+                    units += j
+                    if (units.size == note.unitCount) {
+                        unrevealed.remove(j.noteIndex)
+                        reveal(note, units)
                     }
                 }
             }
             is JudgeEvent.HoldPressed -> {
                 offsetSum += event.offsetMs
                 offsetCount++
-                val note = notes[event.noteIndex]
-                effects += Effect(event.noteIndex, note.x, note.headY(sweep), event.grade, event.timeMs + compensationMs, true, true, 0.0, false)
                 cues.normal++
             }
             is JudgeEvent.Voided -> {
                 tracker = ScoreTracker.of(session.judgments.map { it.grade }, maxOf(1, unitCount))
+                unrevealed.remove(event.noteIndex)
                 effects.removeAll { it.noteIndex == event.noteIndex }
             }
+        }
+    }
+
+    /**
+     * 一個節奏點的判定單位都定了：畫面上的分數、連擊照順序一起加，出一個判定文字（design〈節奏點從出現到消失〉）。
+     * - 都沒有 Miss：在最後一個單位的位置（長按是頭，畫線是最後一個點）爆開，出頭的判定。
+     * - 有 Miss（沒按到、提早放開、畫線中途離開或跟丟）：Miss 的單位原地變灰淡出，第一個 Miss 的位置出「Miss」。
+     */
+    private fun reveal(note: Note, units: List<Judgment>) {
+        for (unit in units) shown.add(unit.grade)
+        val last = units.last()
+        val born = last.timeMs + compensationMs
+        val firstMiss = units.firstOrNull { it.grade == Grade.MISS }
+        if (firstMiss == null) {
+            val (x, y) = positionOf(note, last.pointIndex)
+            effects += Effect(last.noteIndex, x, y, units.first().grade, born, true, true, 0.0)
+            return
+        }
+        for (unit in units) {
+            if (unit.grade != Grade.MISS) continue
+            val (x, y) = positionOf(note, unit.pointIndex)
+            val radius = if (unit.pointIndex > 0) Geometry.LINE_DOT_RADIUS else Geometry.NOTE_RADIUS
+            effects += Effect(unit.noteIndex, x, y, Grade.MISS, born, unit === firstMiss, false, radius)
         }
     }
 
