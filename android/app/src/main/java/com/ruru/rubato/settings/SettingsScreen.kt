@@ -2,6 +2,7 @@ package com.ruru.rubato.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -189,14 +191,16 @@ private fun ValueRow(value: String, buttonLabel: String, enabled: Boolean, onCli
 @Composable
 private fun ThemeThumbnail(option: ThemeOption, selected: Boolean, onClick: () -> Unit) {
     val border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    val background = rememberThemeBackground(option)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             shape = RoundedCornerShape(10.dp),
             border = border,
             modifier = Modifier.size(width = 112.dp, height = 62.dp).clickable(onClick = onClick),
         ) {
+            background?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             Canvas(Modifier.fillMaxSize()) {
-                drawRect(Brush.verticalGradient(listOf(Color(option.backgroundTop), Color(option.backgroundBottom))))
+                if (background == null) drawRect(Brush.verticalGradient(listOf(Color(option.backgroundTop), Color(option.backgroundBottom))))
                 val r = size.height * 0.12f
                 drawCircle(Color(option.tap), r, Offset(size.width * 0.2f, size.height * 0.35f))
                 drawLine(Color(option.hold), Offset(size.width * 0.5f, size.height * 0.2f), Offset(size.width * 0.5f, size.height * 0.8f), strokeWidth = r * 1.4f)

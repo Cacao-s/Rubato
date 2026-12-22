@@ -118,10 +118,19 @@ object AppTheme {
 
     /**
      * 背景圖的位置（D-24、D-25）：`assets/themes/<主題 id>/background.webp`，16:9。
-     * 有檔案就用它代替程式畫的背景和兩側裝飾；沒有（目前都沒有）回 null。
+     * 有檔案就用它代替程式畫的背景和兩側裝飾；沒有回 null。星軌有（`tools/themes/gen_bg_star_trails.py` 畫的），初雪用程式畫、沒有圖。
+     * 遊玩在開始前解一次（2560×1440 約 14.7 MB），直接解到顯示記憶體（HARDWARE）：App 記憶體不多留一份，第一格也不用再上傳。
+     * 只能畫在硬體加速的 Canvas 上（遊玩畫面的 `lockHardwareCanvas`）。
      */
-    fun loadBackground(context: Context, id: String = colors.id): Bitmap? = try {
-        context.assets.open("themes/$id/background.webp").use { BitmapFactory.decodeStream(it) }
+    fun loadBackground(context: Context, id: String = colors.id): Bitmap? =
+        decodeBackground(context, id, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE })
+
+    /** S9 的主題縮圖：同一張背景圖縮小 4 倍解（640×360，design-style〈主題包的圖片與尺寸上限〉）；沒有圖回 null */
+    fun loadBackgroundThumbnail(context: Context, id: String): Bitmap? =
+        decodeBackground(context, id, BitmapFactory.Options().apply { inSampleSize = 4 })
+
+    private fun decodeBackground(context: Context, id: String, options: BitmapFactory.Options): Bitmap? = try {
+        context.assets.open("themes/$id/background.webp").use { BitmapFactory.decodeStream(it, null, options) }
     } catch (_: IOException) {
         null
     }

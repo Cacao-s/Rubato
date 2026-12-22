@@ -1,6 +1,7 @@
 package com.ruru.rubato.play
 
 import com.ruru.rubato.core.geometry.Geometry
+import kotlin.math.roundToInt
 
 /**
  * 遊玩區在螢幕上的位置（D-66）：固定 16:9，置中、等比例放大，多出來的地方畫背景。
@@ -22,6 +23,17 @@ class PlayLayout(
 
     fun playX(screenX: Float): Double = ((screenX - left) / width).toDouble()
     fun playY(screenY: Float): Double = ((screenY - top) / height).toDouble()
+
+    /**
+     * 背景圖等比例放大到蓋滿整個畫面、置中裁切（D-66、design-style〈背景的安全範圍〉）：
+     * 回傳圖上要用的範圍 `[left, top, right, bottom]`（圖的像素）。16:9 的圖在 20:9 手機上下各裁 10%，在 16:10 平板左右各裁 5%。
+     */
+    fun backgroundCrop(imageWidth: Int, imageHeight: Int): IntArray {
+        val scale = maxOf(surfaceWidth.toFloat() / imageWidth, surfaceHeight.toFloat() / imageHeight)
+        val left = ((imageWidth - surfaceWidth / scale) / 2f).roundToInt()
+        val top = ((imageHeight - surfaceHeight / scale) / 2f).roundToInt()
+        return intArrayOf(left, top, imageWidth - left, imageHeight - top)
+    }
 
     companion object {
         fun fit(surfaceWidth: Int, surfaceHeight: Int): PlayLayout {

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -60,6 +61,9 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
     private val art = SnowArt()
 
     private val bgPaint = Paint()
+    private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val imageSrc = Rect()
+    private val imageDst = RectF()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -87,6 +91,8 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         val now = scene.displayMs
         if (snow) {
             art.drawBackground(canvas, layout, backgroundImage)
+        } else if (backgroundImage != null) {
+            canvas.drawBitmap(backgroundImage, imageSrc, imageDst, imagePaint)
         } else {
             canvas.drawRect(0f, 0f, layout.surfaceWidth.toFloat(), layout.surfaceHeight.toFloat(), bgPaint)
             drawStars(canvas)
@@ -134,6 +140,11 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
             0f, 0f, 0f, layout.surfaceHeight.toFloat(),
             theme.BG_TOP, theme.BG_BOTTOM, Shader.TileMode.CLAMP,
         )
+        backgroundImage?.let {
+            val crop = layout.backgroundCrop(it.width, it.height)
+            imageSrc.set(crop[0], crop[1], crop[2], crop[3])
+            imageDst.set(0f, 0f, layout.surfaceWidth.toFloat(), layout.surfaceHeight.toFloat())
+        }
         stars = buildStars(layout)
         useScoreFont()
         text.textSize = layout.size(SCORE_SIZE)
@@ -141,7 +152,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, private val scor
         titleSource = ""
     }
 
-    /** 背景的細節放在遊玩區外面（design-style〈背景的安全範圍〉）；主題圖還沒有，先畫一些淡淡的星點 */
+    /** 背景的細節放在遊玩區外面（design-style〈背景的安全範圍〉）；沒有背景圖時畫一些淡淡的星點，有圖時只畫圖 */
     private fun buildStars(layout: PlayLayout): FloatArray {
         val random = java.util.Random(7)
         val w = layout.surfaceWidth.toFloat()
