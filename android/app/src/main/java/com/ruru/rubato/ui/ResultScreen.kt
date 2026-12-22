@@ -26,22 +26,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ruru.rubato.core.Rank
+import com.ruru.rubato.db.BestOutcome
+import com.ruru.rubato.edit.ChartChanged
+import com.ruru.rubato.library.CoverImage
+import com.ruru.rubato.library.rankText
+import com.ruru.rubato.library.scoreText
 import com.ruru.rubato.play.StarTrailTheme
 import java.util.Locale
 
-/** 簡化版 S7 結算：分數、評級、最大連擊、各判定次數（F4）。先不存最佳紀錄、不放動畫 */
+/** S7 結算：分數、評級、最大連擊、各判定次數、和最佳紀錄比（F4）。先不放動畫 */
 @Composable
 fun ResultScreen(vm: AppViewModel) {
     val result = vm.result ?: return
     val song = result.song
     val summary = result.summary
-    BackHandler { vm.go(Screen.HOME) }
+    BackHandler { vm.go(Screen.GAMES) }
     Column(
         Modifier
             .fillMaxSize()
             .padding(horizontal = 32.dp, vertical = 24.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            CoverImage(result.songUri, 48.dp)
+            Spacer(Modifier.width(12.dp))
             Text(song.displayTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.weight(1f))
             Text("難度 ${song.difficulty}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -59,6 +66,13 @@ fun ResultScreen(vm: AppViewModel) {
             Column {
                 Text("分數  ${String.format(Locale.US, "%07d", summary.score)}", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(8.dp))
+                result.best?.let { best ->
+                    when (best.outcome) {
+                        BestOutcome.FIRST -> Text("NEW", color = Color(StarTrailTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
+                        BestOutcome.NEW_RECORD -> Text("NEW 新紀錄！", color = Color(StarTrailTheme.ACCENT), style = MaterialTheme.typography.titleLarge)
+                        else -> Unit
+                    }
+                }
                 Text("最大連擊  ${summary.maxCombo}", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -69,11 +83,25 @@ fun ResultScreen(vm: AppViewModel) {
                 }
             }
         }
+        result.best?.let { best ->
+            Spacer(Modifier.height(12.dp))
+            val shown = when (best.outcome) {
+                BestOutcome.NEW_RECORD -> best.previous?.let { "之前最佳  ${rankText(it.rank)}  ${scoreText(it.score)}" }
+                BestOutcome.FIRST -> null
+                else -> "最佳  ${rankText(best.current.rank)}  ${scoreText(best.current.score)}"
+            }
+            if (shown != null) {
+                Row {
+                    Text(shown, style = MaterialTheme.typography.titleMedium)
+                    if (best.chartChanged) Text("  ${ChartChanged.LABEL}", color = Color(StarTrailTheme.GOOD))
+                }
+            }
+        }
         Spacer(Modifier.height(32.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedButton(onClick = { vm.go(Screen.HOME) }) { Text("回首頁") }
+            OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text("回我的遊戲") }
             OutlinedButton(onClick = { vm.go(Screen.MEASURE) }) { Text("看量測") }
-            OutlinedButton(onClick = { vm.openEditor(song) }) { Text("修改") }
+            result.gameId?.let { id -> OutlinedButton(onClick = { vm.openEditor(id) }) { Text("修改關卡") } }
             Button(onClick = vm::replay) { Text("再玩一次") }
         }
     }

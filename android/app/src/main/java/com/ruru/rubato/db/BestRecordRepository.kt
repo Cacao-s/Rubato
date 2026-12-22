@@ -2,6 +2,7 @@ package com.ruru.rubato.db
 
 import com.ruru.rubato.core.Rank
 import com.ruru.rubato.core.score.ScoreSummary
+import com.ruru.rubato.edit.ChartChanged
 
 /** 玩完一局之後最佳紀錄怎麼變（F4、data-model〈最佳紀錄〉） */
 enum class BestOutcome {
@@ -35,7 +36,7 @@ object BestRecordRule {
                 BestRecord(summary.score, summary.rank, maxCombo, chartRev),
                 chartChanged = false,
             )
-            summary.score == existing.score && existing.scoreChartRev < chartRev -> BestUpdate(
+            summary.score == existing.score && ChartChanged.isChanged(existing.scoreChartRev, chartRev) -> BestUpdate(
                 BestOutcome.REFRESHED,
                 existing,
                 existing.copy(maxCombo = maxCombo, scoreChartRev = chartRev),
@@ -45,7 +46,7 @@ object BestRecordRule {
                 BestOutcome.UNCHANGED,
                 existing,
                 existing.copy(maxCombo = maxCombo),
-                chartChanged = existing.scoreChartRev < chartRev,
+                chartChanged = ChartChanged.isChanged(existing.scoreChartRev, chartRev),
             )
         }
     }

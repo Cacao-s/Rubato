@@ -25,7 +25,7 @@ import com.ruru.rubato.core.score.ScoreSummary
 import com.ruru.rubato.prototype.FrameStats
 import com.ruru.rubato.prototype.Measurements
 import com.ruru.rubato.prototype.PrototypeSettings
-import com.ruru.rubato.prototype.RefreshMode
+import com.ruru.rubato.settings.RefreshChoice
 import kotlin.math.abs
 
 /** 要玩的一首：譜面、範圍、解碼好的歌（null 是沒有聲音，WD-05） */
@@ -65,6 +65,7 @@ class PlayController(
     context: Context,
     val song: PlayableSong,
     val settings: PrototypeSettings,
+    val options: PlayOptions,
     private val onFinished: (ScoreSummary) -> Unit,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -75,7 +76,7 @@ class PlayController(
         rangeEndMs = song.rangeEndMs,
         judgeConfig = settings.judgeConfig(),
         tPre = settings.tPre,
-        compensationMs = settings.compensationMs.toDouble(),
+        compensationMs = options.compensationMs.toDouble(),
     )
 
     /** 前導淡入到範圍開始，範圍結束後淡出 1 秒（design S5〈狀態〉） */
@@ -89,7 +90,10 @@ class PlayController(
             outEndUs = (game.endMs * 1000).toLong(),
         ),
         ::onInterrupted,
-    ).also { it.hitSounds.playOnBluetooth = settings.hitOnBluetooth }
+    ).also {
+        it.hitSounds.enabled = options.hitSound
+        it.hitSounds.playOnBluetooth = options.hitOnBluetooth
+    }
 
     var phase: PlayPhase by mutableStateOf(PlayPhase.Loading)
         private set
@@ -99,7 +103,7 @@ class PlayController(
         private set
 
     private var resumeFromMs = game.leadStartMs
-    private val compensationMs = settings.compensationMs.toDouble()
+    private val compensationMs = options.compensationMs.toDouble()
     private val scene = PlayScene(game, song.displayTitle, "難度 ${song.difficulty}", silent = song.pcm == null)
     private val renderer = PlayRenderer()
     private val renderCues = PlayGame.HitCount()
@@ -235,9 +239,9 @@ class PlayController(
         val candidates = display.supportedModes.filter {
             it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
         }
-        val target = when (settings.refreshMode) {
-            RefreshMode.MAX -> candidates.maxByOrNull { it.refreshRate }
-            RefreshMode.HZ60 -> candidates.minByOrNull { abs(it.refreshRate - 60f) }
+        val target = when (options.refresh) {
+            RefreshChoice.MAX -> candidates.maxByOrNull { it.refreshRate }
+            RefreshChoice.SAVER -> candidates.minByOrNull { abs(it.refreshRate - 60f) }
         } ?: return
         requestedHz = target.refreshRate
         (view.context as? Activity)?.window?.let { window ->
@@ -376,7 +380,7 @@ class PlayController(
             frameStats.recent,
             "螢幕 ${Measurements.fmt(hz)}Hz · 時鐘 $clock · 輸出 $output",
             "打擊音效 $lowLatency · 輸出 ${hitOut}ms · 觸控送達 ${delivery}ms",
-            "平均偏差 $offset · 補償 ${settings.compensationMs}ms",
+            "平均偏差 $offset · 補償 ${options.compensationMs}ms",
         )
     }
 
@@ -406,6 +410,8 @@ class PlayController(
                 musicBufferMs = (audio.player as? MusicPlayer)?.bufferMs,
                 musicMaxWriteBlockMs = (audio.player as? MusicPlayer)?.maxWriteBlockMs,
                 settings = settings,
+                compensationMs = options.compensationMs,
+                refresh = options.refresh.code,
             ),
         )
     }

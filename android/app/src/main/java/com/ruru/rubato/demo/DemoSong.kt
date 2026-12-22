@@ -28,9 +28,12 @@ object DemoSong {
 
     val source: AudioSource = AudioSource.Asset(SONG_ASSET)
 
+    /** 只讀預先產生好的譜面（放進資料庫用） */
+    fun loadChart(context: Context) = context.assets.open(CHART_ASSET).bufferedReader().use { ChartJson.decode(it.readText()) }
+
     /** 讀譜面、解碼歌（前導到結尾淡出，和產生時留的一樣）。會花幾秒，在背景執行緒呼叫 */
     fun load(context: Context): PlayableSong {
-        val chart = context.assets.open(CHART_ASSET).bufferedReader().use { ChartJson.decode(it.readText()) }
+        val chart = loadChart(context)
         val pcm = AudioFileDecoder(context).decode(
             source = source,
             startUs = maxOf(0L, RANGE_START_MS - GenerationPipeline.DECODE_LEAD_MS) * 1000,

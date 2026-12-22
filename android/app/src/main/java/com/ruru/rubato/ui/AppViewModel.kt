@@ -1,43 +1,74 @@
 package com.ruru.rubato.ui
 
 import android.app.Application
+import android.media.AudioManager
 import android.net.Uri
+import android.content.pm.PackageManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ruru.rubato.audio.AudioDecodeException
+import com.ruru.rubato.audio.AudioFileDecoder
+import com.ruru.rubato.audio.OutputDeviceTracker
 import com.ruru.rubato.audio.SongUnavailableException
+import com.ruru.rubato.core.audio.DecodedPcm
+import com.ruru.rubato.core.audio.OutputDevice
+import com.ruru.rubato.core.audio.OutputKind
+import com.ruru.rubato.core.calibration.DefaultLatency
+import com.ruru.rubato.core.chart.Chart
+import com.ruru.rubato.core.chart.ChartJson
 import com.ruru.rubato.core.chart.ChartStats
 import com.ruru.rubato.core.difficulty.Difficulty
 import com.ruru.rubato.core.generator.NoRhythmException
 import com.ruru.rubato.core.score.ScoreSummary
+import com.ruru.rubato.create.Generated
 import com.ruru.rubato.create.GenerationPipeline
 import com.ruru.rubato.create.GenerationStage
-import com.ruru.rubato.create.Generated
 import com.ruru.rubato.create.NotMp3Exception
 import com.ruru.rubato.create.SongInfo
 import com.ruru.rubato.create.SongInfoLoader
+import com.ruru.rubato.db.BestRecordRepository
+import com.ruru.rubato.db.BestUpdate
+import com.ruru.rubato.db.DbChartStore
+import com.ruru.rubato.db.DbEditDraftStore
+import com.ruru.rubato.db.DbGameSettingsStore
+import com.ruru.rubato.db.DemoSongRef
+import com.ruru.rubato.db.GameListItem
+import com.ruru.rubato.db.GameRepository
+import com.ruru.rubato.db.ListSort
+import com.ruru.rubato.db.RubatoDb
+import com.ruru.rubato.db.SongKind
+import com.ruru.rubato.db.SongRef
+import com.ruru.rubato.db.sortedBy
 import com.ruru.rubato.demo.DemoSong
 import com.ruru.rubato.edit.EditorController
-import com.ruru.rubato.edit.FileChartStore
-import com.ruru.rubato.edit.FileEditDraftStore
 import com.ruru.rubato.edit.SongSources
-import com.ruru.rubato.edit.StoredGame
+import com.ruru.rubato.library.LibraryPrefs
+import com.ruru.rubato.library.SongAccess
+import com.ruru.rubato.library.SongMatch
+import com.ruru.rubato.library.SongMismatch
+import com.ruru.rubato.library.UriPermissions
 import com.ruru.rubato.play.PlayController
+import com.ruru.rubato.play.PlayOptions
 import com.ruru.rubato.play.PlayableSong
+import com.ruru.rubato.prepare.PrepareAlert
+import com.ruru.rubato.prepare.PrepareAnswers
+import com.ruru.rubato.prepare.PrepareChecks
 import com.ruru.rubato.prototype.DemoChart
 import com.ruru.rubato.prototype.PrototypeSettings
 import com.ruru.rubato.prototype.PrototypeSettingsStore
+import com.ruru.rubato.settings.DeviceStore
+import com.ruru.rubato.settings.SettingsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 試玩原型的畫面（簡化版的 S1～S7，加上原型專用的試玩設定、量測） */
-enum class Screen { HOME, RANGE, GENERATE, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS, EDIT }
+/** 畫面（design〈導覽結構〉）：S1 我的遊戲、S3 選範圍、S4 產生中、S14 準備開始、S15、S10、S11、S5～S6 遊玩、S7 結算、S8 修改；原型專用的試玩設定、量測 */
+enum class Screen { GAMES, RANGE, GENERATE, PREPARE, HOW_TO, CALIBRATE, TOUCH_TEST, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS, EDIT }
 
 sealed interface GenerationUi {
     data object Idle : GenerationUi
@@ -48,133 +79,219 @@ sealed interface GenerationUi {
     data class Failed(val message: String, val retryRange: Boolean) : GenerationUi
 }
 
-class ResultUi(val song: PlayableSong, val summary: ScoreSummary)
+/** S7：[best] 是這局存完最佳紀錄的結果（測試譜面、沒有遊戲時是 null） */
+class ResultUi(
+    val song: PlayableSong,
+    val summary: ScoreSummary,
+    val gameId: String?,
+    val songUri: String?,
+    val best: BestUpdate?,
+)
+
+/** S16 歌對不上：等玩家選「換一首」或「照樣使用」 */
+class ReassignPrompt(val game: GameListItem, val info: SongInfo, val mismatch: SongMismatch)
+
+/** S14 準備開始：一個遊戲的讀取進度、提醒和玩家已經處理掉的事 */
+class PrepareState(val game: GameListItem) {
+    var progress: Float by mutableStateOf(0f)
+    var loaded: Boolean by mutableStateOf(false)
+    var alerts: List<PrepareAlert> by mutableStateOf(emptyList())
+    var callNotice: Boolean by mutableStateOf(false)
+    var output: OutputDevice? by mutableStateOf(null)
+    var offsetMs: Int by mutableStateOf(0)
+    var bestRec = game.best
+    var chart: Chart? = null
+    var chartRev: Int = game.chartRev
+    var pcm: DecodedPcm? = null
+    var answers = PrepareAnswers()
+    var job: Job? = null
+    val hasMusic: Boolean get() = pcm != null
+}
 
 /**
- * 試玩原型的整個 App 狀態（D-04 的 AppViewModel 之後再照架構做；這裡只求能試玩）。
- * 不寫資料庫：產生的關卡、成績都只留在記憶體。
+ * App 的狀態（D-04 的 AppViewModel）：S1 清單、建立遊戲（S2～S4）、S14 準備、遊玩、S7 結算與最佳紀錄、S8 的接線。
+ * 資料庫的存取都在背景執行緒；每次寫完 [GameRepository.dataVersion] 加 1，清單自己重查。
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = PrototypeSettingsStore(app)
+    private val db = RubatoDb.get(app)
+    val games = GameRepository(db)
+    private val bestRecords = BestRecordRepository(db, games)
+    private val chartStore = DbChartStore(db, games)
+    private val draftStore = DbEditDraftStore(db)
+    private val gameSettings = DbGameSettingsStore(db)
+    private val prefs = LibraryPrefs(app)
+    private val protoStore = PrototypeSettingsStore(app)
+    private val outputs = OutputDeviceTracker(app)
+    val device = DeviceStore(app)
 
-    var settings: PrototypeSettings by mutableStateOf(store.load())
+    /** S10、S11 用的設定狀態（和 S9 各自一份，都讀同一個資料庫和偏好設定） */
+    val settingsState: SettingsState by lazy { SettingsState(app) }
+
+    var settings: PrototypeSettings by mutableStateOf(protoStore.load())
         private set
 
-    var screen: Screen by mutableStateOf(Screen.HOME)
+    var screen: Screen by mutableStateOf(Screen.GAMES)
         private set
 
-    var song: SongInfo? by mutableStateOf(null)
+    // ---- S1 ----
+    var list: List<GameListItem> by mutableStateOf(emptyList())
         private set
-
-    var rangeStartMs: Long by mutableStateOf(0L)
-    var rangeLengthMs: Long by mutableStateOf(DEFAULT_LENGTH_MS)
-
-    /** 首頁的錯誤提示 */
+    var listLoaded: Boolean by mutableStateOf(false)
+        private set
+    var listError: Boolean by mutableStateOf(false)
+        private set
+    var missingIds: Set<String> by mutableStateOf(emptySet())
+        private set
+    var selectedId: String? by mutableStateOf(null)
+    var sort: ListSort by mutableStateOf(prefs.sort)
+        private set
     var message: String? by mutableStateOf(null)
         private set
-
     var loadingSong: Boolean by mutableStateOf(false)
         private set
+    var reassignPrompt: ReassignPrompt? by mutableStateOf(null)
+        private set
+    var nearPermissionLimit: Boolean by mutableStateOf(false)
+        private set
 
+    private var reassignTarget: String? = null
+
+    // ---- 建立遊戲 ----
+    var song: SongInfo? by mutableStateOf(null)
+        private set
+    var rangeStartMs: Long by mutableStateOf(0L)
+    var rangeLengthMs: Long by mutableStateOf(DEFAULT_LENGTH_MS)
     var generation: GenerationUi by mutableStateOf(GenerationUi.Idle)
         private set
-
-    /** 最近一次產生好的關卡（再玩一次用） */
-    var prepared: PlayableSong? by mutableStateOf(null)
+    var createdGameId: String? by mutableStateOf(null)
         private set
+    private var job: Job? = null
 
+    // ---- S14、遊玩、S7、S8 ----
+    var prepare: PrepareState? by mutableStateOf(null)
+        private set
     var play: PlayController? by mutableStateOf(null)
         private set
-
     var result: ResultUi? by mutableStateOf(null)
         private set
-
-
-    /** S8 修改關卡（沒有資料庫之前，關卡和草稿先存到 App 的檔案） */
     var editor: EditorController? by mutableStateOf(null)
         private set
-
-    private val chartStore = FileChartStore(app)
-    private val draftStore = FileEditDraftStore(app)
     private var trialFromEditor: Long? = null
+    private var playingGameId: String? = null
 
-    /** 從結算（S7）或除錯入口進修改；[song] 是玩的那一首 */
-    fun openEditor(song: PlayableSong) {
-        val gameId = "proto-" + (song.title + song.rangeStartMs).hashCode().toUInt().toString(16)
-        val picked = this.song?.takeIf { it.title == song.title }
-        val stored = chartStore.load(gameId) ?: StoredGame(
-            gameId = gameId,
-            title = song.title,
-            artist = song.artist,
-            songUri = picked?.let { SongSources.encode(it.source) },
-            songDurationMs = picked?.durationMs,
-            chart = song.chart,
-            rangeStartMs = song.rangeStartMs,
-            rangeEndMs = song.rangeEndMs,
-            chartRev = 1,
-        ).also(chartStore::create)
-        editor?.release()
-        editor = EditorController(
-            context = getApplication(),
-            scope = viewModelScope,
-            game = stored,
-            initialPcm = song.pcm,
-            chartStore = chartStore,
-            draftStore = draftStore,
-            draft = draftStore.load(gameId),
-            onTrial = { trial, startMs ->
-                trialFromEditor = startMs
-                startPlay(trial)
-            },
-            onLeave = {
-                editor = null
-                screen = Screen.HOME
-            },
-        )
-        screen = Screen.EDIT
+    init {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { seedDemoSong() }
+            } catch (_: Exception) {
+            }
+            games.dataVersion.collect { loadList() }
+        }
     }
 
-    /** 首頁的除錯入口：最近產生的關卡，沒有就用測試譜面（無聲） */
-    fun openEditorDebug() {
-        val chart = DemoChart.build()
-        val demo = PlayableSong(
-            title = DemoChart.TITLE,
-            artist = null,
-            pcm = null,
-            chart = chart,
-            rangeStartMs = DemoChart.RANGE_START_MS,
-            rangeEndMs = DemoChart.RANGE_END_MS,
-            difficulty = Difficulty.of(chart.playableNotes(DemoChart.RANGE_START_MS, DemoChart.RANGE_END_MS), DemoChart.RANGE_START_MS, DemoChart.RANGE_END_MS),
-        )
-        openEditor(prepared ?: demo)
+    // ---- 清單 ----
+
+    /** 示範歌曲（F7）：第一次打開放進清單，之後刪掉就不再放（設定裡的「恢復示範歌曲」之後做） */
+    private fun seedDemoSong() {
+        if (prefs.demoSeeded) return
+        val demo = SongRef(DemoSongRef.URI, SongKind.DOCUMENT, DemoSong.TITLE, DemoSong.ARTIST, "demo-song.mp3", DemoSong.DURATION_MS)
+        games.create(demo, DemoSong.RANGE_START_MS, DemoSong.RANGE_END_MS, DemoSong.loadChart(getApplication()), System.currentTimeMillis())
+        prefs.demoSeeded = true
     }
 
-    /** 切到背景：沒存的修改存成草稿（S8） */
-    fun onHostStopped() {
-        editor?.onHostStopped()
+    fun reload() {
+        viewModelScope.launch { loadList() }
     }
-    private var job: Job? = null
+
+    private suspend fun loadList() {
+        try {
+            val (items, missing) = withContext(Dispatchers.IO) {
+                val all = games.list()
+                all to all.filter { !SongAccess.isReadable(getApplication(), it.song?.uri) }.map { it.id }.toSet()
+            }
+            list = items.sortedBy(sort)
+            missingIds = missing
+            listError = false
+            if (list.none { it.id == selectedId }) selectedId = list.firstOrNull()?.id
+            nearPermissionLimit = withContext(Dispatchers.IO) { UriPermissions.isNearLimit(getApplication()) }
+        } catch (_: Exception) {
+            listError = true
+        } finally {
+            listLoaded = true
+        }
+    }
+
+    fun chooseSort(value: ListSort) {
+        sort = value
+        prefs.sort = value
+        list = list.sortedBy(value)
+        selectedId = list.firstOrNull()?.id
+    }
+
+    fun deleteGame(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val uri = games.delete(id)
+                prefs.forgetWarned(id)
+                if (uri != null && games.usageOf(uri) == 0) UriPermissions.release(getApplication(), uri)
+            }
+        }
+    }
+
+    // ---- 導覽 ----
 
     fun updateSettings(value: PrototypeSettings) {
         settings = value
-        store.save(value)
+        protoStore.save(value)
     }
 
     fun go(target: Screen) {
         message = null
+        if (target == Screen.GAMES) {
+            if (screen == Screen.RANGE || screen == Screen.GENERATE) discardPickedSong()
+            generation = GenerationUi.Idle
+            createdGameId = null
+            prepare?.job?.cancel()
+            prepare = null
+        }
         screen = target
     }
 
-    /** S2：檔案挑選器選好（D-09：ACTION_OPEN_DOCUMENT） */
+    // ---- 選歌（S2）----
+
+    /** S1 的「重新指定音樂」：接著開檔案挑選器，選好走 [onSongPicked] */
+    fun beginReassign(gameId: String) {
+        reassignTarget = gameId
+    }
+
+    fun beginNew() {
+        reassignTarget = null
+    }
+
+    /** S2：檔案挑選器選好（D-09：ACTION_OPEN_DOCUMENT，要長期存取權限） */
     fun onSongPicked(uri: Uri?) {
-        if (uri == null) return
+        val target = reassignTarget
+        if (uri == null) {
+            reassignTarget = null
+            return
+        }
         message = null
         loadingSong = true
         viewModelScope.launch {
             try {
-                val info = withContext(Dispatchers.IO) { SongInfoLoader.load(getApplication(), uri) }
+                val (info, permitted) = withContext(Dispatchers.IO) {
+                    val info = SongInfoLoader.load(getApplication(), uri)
+                    info to UriPermissions.take(getApplication(), uri)
+                }
+                if (!permitted) message = "沒辦法長期記住這首歌（可能到手機的上限了），之後可能要重新指定"
+                if (target != null) {
+                    reassignTarget = null
+                    onReassignPicked(target, info)
+                    return@launch
+                }
                 if (info.durationMs < MIN_LENGTH_MS) {
                     message = "這首歌不到 10 秒，換一首試試"
+                    releaseIfUnused(info)
                     return@launch
                 }
                 song = info
@@ -183,6 +300,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 screen = Screen.RANGE
             } catch (_: NotMp3Exception) {
                 message = "目前只支援 MP3"
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 message = "這個檔案讀不出來，換一首試試"
             } finally {
@@ -191,7 +310,62 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** S3「建立」→ S4 */
+    private suspend fun releaseIfUnused(info: SongInfo) = withContext(Dispatchers.IO) {
+        SongSources.encode(info.source)?.let { if (games.usageOf(it) == 0) UriPermissions.release(getApplication(), it) }
+    }
+
+    private fun discardPickedSong() {
+        val picked = song ?: return
+        song = null
+        if (createdGameId != null) return
+        viewModelScope.launch { releaseIfUnused(picked) }
+    }
+
+    // ---- 重新指定音樂（S16、DQ-01）----
+
+    private suspend fun onReassignPicked(gameId: String, info: SongInfo) {
+        val game = list.firstOrNull { it.id == gameId } ?: return
+        val old = game.song
+        val mismatch = old?.let { SongMatch.check(it.title, it.durationMs, info.tagTitle, info.durationMs) }
+        if (mismatch != null) {
+            reassignPrompt = ReassignPrompt(game, info, mismatch)
+        } else {
+            applyReassign(gameId, info)
+        }
+    }
+
+    fun confirmReassign() {
+        val prompt = reassignPrompt ?: return
+        reassignPrompt = null
+        viewModelScope.launch { applyReassign(prompt.game.id, prompt.info) }
+    }
+
+    /** S16「換一首」：不用這首，釋放剛拿的權限 */
+    fun cancelReassign() {
+        val prompt = reassignPrompt ?: return
+        reassignPrompt = null
+        viewModelScope.launch { releaseIfUnused(prompt.info) }
+    }
+
+    private suspend fun applyReassign(gameId: String, info: SongInfo) {
+        val ref = songRefOf(info) ?: return
+        val outcome = withContext(Dispatchers.IO) {
+            games.reassignSong(gameId, ref).also { r ->
+                if (r.oldUri != null && r.oldUri != ref.uri && games.usageOf(r.oldUri) == 0) UriPermissions.release(getApplication(), r.oldUri)
+            }
+        }
+        message = "音樂換好了" + if (outcome.others > 0) "，另外 ${outcome.others} 個遊戲也一起換好了" else ""
+        if (screen == Screen.PREPARE) openPrepare(gameId)
+    }
+
+    private fun songRefOf(info: SongInfo): SongRef? {
+        val uri = SongSources.encode(info.source) ?: return null
+        return SongRef(uri, SongKind.DOCUMENT, info.tagTitle, info.artist, info.fileName, info.durationMs)
+    }
+
+    // ---- 建立（S3 → S4）----
+
+    /** S3「建立」→ S4；產生完存成一筆遊戲 */
     fun startGenerate() {
         val info = song ?: return
         job?.cancel()
@@ -204,7 +378,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val generated = GenerationPipeline(getApplication()).run(info, start, end) { stage, progress ->
                     generation = GenerationUi.Running(stage, progress)
                 }
-                prepared = generated.song
+                val ref = songRefOf(info)
+                createdGameId = withContext(Dispatchers.IO) {
+                    games.create(ref, start, end, generated.song.chart, System.currentTimeMillis())
+                }
                 generation = GenerationUi.Done(generated)
             } catch (e: CancellationException) {
                 throw e
@@ -230,33 +407,155 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.RANGE
     }
 
-    fun playPrepared() {
-        prepared?.let(::startPlay)
-    }
+    // ---- S14 準備開始 ----
 
-    /** 示範歌曲（F7）：內建的歌和預設遊戲，不用選檔、不用產生 */
-    fun playDemoSong() {
-        if (loadingSong) return
-        message = null
-        loadingSong = true
-        viewModelScope.launch {
+    /** 每次開始都重新解碼（D-62），讀完做開始前的檢查；沒有要提醒的就直接進 S5 */
+    fun openPrepare(gameId: String) {
+        val game = list.firstOrNull { it.id == gameId } ?: return
+        prepare?.job?.cancel()
+        val state = PrepareState(game)
+        prepare = state
+        screen = Screen.PREPARE
+        state.job = viewModelScope.launch {
             try {
-                startPlay(withContext(Dispatchers.IO) { DemoSong.load(getApplication()) })
+                withContext(Dispatchers.IO) {
+                    val stored = games.chart(gameId) ?: throw IllegalStateException("no chart")
+                    state.chart = ChartJson.decode(stored.chartJson)
+                    state.chartRev = stored.chartRev
+                    state.bestRec = bestRecords.get(gameId)
+                    val uri = game.song?.uri
+                    state.pcm = if (uri == null) {
+                        null
+                    } else {
+                        try {
+                            val durationMs = game.song.durationMs
+                            val endMs = minOf(game.rangeEndMs + GenerationPipeline.DECODE_TAIL_MS, durationMs).coerceAtLeast(game.rangeStartMs + 1)
+                            AudioFileDecoder(getApplication()).decode(
+                                source = SongSources.decode(uri),
+                                startUs = maxOf(0L, game.rangeStartMs - GenerationPipeline.DECODE_LEAD_MS) * 1000,
+                                endUs = endMs * 1000,
+                                onProgress = { state.progress = it },
+                            )
+                        } catch (_: SongUnavailableException) {
+                            null
+                        } catch (_: AudioDecodeException) {
+                            null
+                        }
+                    }
+                }
+                state.progress = 1f
+                state.loaded = true
+                evaluate(state)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                message = "示範歌曲讀不出來"
-            } finally {
-                loadingSong = false
+                prepare = null
+                screen = Screen.GAMES
+                message = "這個遊戲讀不出來"
             }
         }
     }
 
-    /** 測試譜面：沒有音樂，固定含點擊、長按、畫線 */
+    private fun guaranteedFingers(): Int {
+        val pm = getApplication<Application>().packageManager
+        return if (pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH_JAZZHAND)) 5 else 2
+    }
+
+    private fun evaluate(state: PrepareState) {
+        val output = outputs.current()
+        state.output = output
+        state.offsetMs = if (state.hasMusic) output?.let(device::offsetFor) ?: DefaultLatency.forKind(OutputKind.SPEAKER) else DefaultLatency.TOUCH_ONLY_MS
+        val touchMax = device.touchMaxFingers
+        state.alerts = PrepareChecks.alerts(
+            hasMusic = state.hasMusic,
+            output = output,
+            calibrated = output != null && device.calibrationEntry(output) != null,
+            simultaneous = state.game.maxSimul,
+            touchMax = touchMax,
+            guaranteedFingers = guaranteedFingers(),
+            alreadyWarned = touchMax != null && prefs.wasWarned(state.game.id, state.chartRev, touchMax),
+            answers = state.answers,
+        )
+        if (state.alerts.isEmpty()) proceed(state)
+    }
+
+    /** 沒有要提醒的了：通話中不能開始；第一次玩先看 S15；然後進 S5 */
+    private fun proceed(state: PrepareState) {
+        if (inCall()) {
+            state.callNotice = true
+            return
+        }
+        state.callNotice = false
+        if (!device.tutorialSeen) {
+            screen = Screen.HOW_TO
+        } else {
+            startPrepared(state)
+        }
+    }
+
+    private fun inCall(): Boolean {
+        val mode = getApplication<Application>().getSystemService(AudioManager::class.java).mode
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_RINGTONE
+    }
+
+    fun retryPrepare() = prepare?.let(::evaluate)
+
+    fun acceptMissingMusic() = answer { it.copy(missingMusicAccepted = true) }
+
+    fun skipCalibration() = answer { it.copy(calibrationSkipped = true) }
+
+    fun acceptTouchLimit() {
+        val state = prepare ?: return
+        device.touchMaxFingers?.let { prefs.markWarned(state.game.id, state.chartRev, it) }
+        answer { it.copy(touchAccepted = true) }
+    }
+
+    private fun answer(change: (PrepareAnswers) -> PrepareAnswers) {
+        val state = prepare ?: return
+        state.answers = change(state.answers)
+        evaluate(state)
+    }
+
+    /** S10、S11 回到 S14：再檢查一次（校正過、測過就不會再提醒） */
+    fun backToPrepare() {
+        val state = prepare
+        if (state == null) {
+            screen = Screen.GAMES
+            return
+        }
+        screen = Screen.PREPARE
+        evaluate(state)
+    }
+
+    /** S15「知道了，開始」 */
+    fun tutorialDone() {
+        device.tutorialSeen = true
+        val state = prepare
+        if (state == null) screen = Screen.GAMES else startPrepared(state)
+    }
+
+    private fun startPrepared(state: PrepareState) {
+        val chart = state.chart ?: return
+        val game = state.game
+        val song = PlayableSong(game.title, game.artist, state.pcm, chart, game.rangeStartMs, game.rangeEndMs, game.difficulty)
+        viewModelScope.launch(Dispatchers.IO) { games.markPlayed(game.id, System.currentTimeMillis()) }
+        beginPlay(song, game.id, game.song?.uri, state.hasMusic)
+    }
+
+    // ---- 遊玩（S5～S7）----
+
+    private fun optionsFor(hasMusic: Boolean): PlayOptions {
+        val saved = gameSettings.load()
+        val output = outputs.current()
+        val compensation = if (hasMusic) output?.let(device::offsetFor) ?: DefaultLatency.forKind(OutputKind.SPEAKER) else DefaultLatency.TOUCH_ONLY_MS
+        return PlayOptions(compensation, saved.hitSound, saved.hitSoundBluetooth, device.refreshChoice)
+    }
+
+    /** 測試譜面（除錯入口）：沒有音樂，固定含點擊、長按、畫線；不存成績 */
     fun playDemo() {
         val chart = DemoChart.build()
         val notes = chart.playableNotes(DemoChart.RANGE_START_MS, DemoChart.RANGE_END_MS)
-        startPlay(
+        beginPlay(
             PlayableSong(
                 title = DemoChart.TITLE,
                 artist = null,
@@ -266,29 +565,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 rangeEndMs = DemoChart.RANGE_END_MS,
                 difficulty = Difficulty.of(notes, DemoChart.RANGE_START_MS, DemoChart.RANGE_END_MS),
             ),
+            gameId = null,
+            songUri = null,
+            hasMusic = false,
         )
     }
 
     fun replay() {
-        result?.song?.let(::startPlay)
+        val shown = result ?: return
+        val id = shown.gameId
+        if (id != null) openPrepare(id) else playDemo()
     }
 
-    /** 遊玩畫面離開（結束、不記成績）：回首頁；音訊在遊玩畫面拆掉時釋放 */
-    fun exitPlay() {
-        play = null
-        val trial = trialFromEditor
-        trialFromEditor = null
-        if (trial != null && editor != null) {
-            editor?.onTrialFinished(trial)
-            screen = Screen.EDIT
-        } else {
-            screen = Screen.HOME
-        }
-    }
-
-    private fun startPlay(song: PlayableSong) {
+    private fun beginPlay(song: PlayableSong, gameId: String?, songUri: String?, hasMusic: Boolean) {
         message = null
-        play = PlayController(getApplication(), song, settings) { summary ->
+        playingGameId = gameId
+        play = PlayController(getApplication(), song, settings, optionsFor(hasMusic)) { summary ->
             val trial = trialFromEditor
             if (trial != null && editor != null) {
                 trialFromEditor = null
@@ -297,11 +589,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 screen = Screen.EDIT
                 return@PlayController
             }
-            result = ResultUi(song, summary)
-            play = null
-            screen = Screen.RESULT
+            viewModelScope.launch {
+                val update = gameId?.let { id ->
+                    try {
+                        withContext(Dispatchers.IO) { bestRecords.record(id, summary) }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                result = ResultUi(song, summary, gameId, songUri, update)
+                play = null
+                screen = Screen.RESULT
+            }
         }
         screen = Screen.PLAY
+    }
+
+    /** 遊玩畫面離開（結束、不記成績）：回 S1；音訊在遊玩畫面拆掉時釋放 */
+    fun exitPlay() {
+        play = null
+        val trial = trialFromEditor
+        trialFromEditor = null
+        if (trial != null && editor != null) {
+            editor?.onTrialFinished(trial)
+            screen = Screen.EDIT
+        } else {
+            go(Screen.GAMES)
+        }
+    }
+
+    // ---- S8 修改關卡 ----
+
+    /** S1、S7、S14 的「修改」：帶真的 gameId，讀、存都走資料庫 */
+    fun openEditor(gameId: String) {
+        viewModelScope.launch {
+            val (stored, draft, hasBest) = withContext(Dispatchers.IO) {
+                Triple(chartStore.load(gameId), draftStore.load(gameId), bestRecords.get(gameId) != null)
+            }
+            if (stored == null) return@launch
+            editor?.release()
+            editor = EditorController(
+                context = getApplication(),
+                scope = viewModelScope,
+                game = stored,
+                initialPcm = null,
+                chartStore = chartStore,
+                draftStore = draftStore,
+                draft = draft,
+                hasBestRecord = hasBest,
+                onTrial = { trial, startMs ->
+                    trialFromEditor = startMs
+                    beginPlay(trial, null, null, trial.pcm != null)
+                },
+                onLeave = {
+                    editor = null
+                    go(Screen.GAMES)
+                },
+            ).also { it.maxFingers = device.touchMaxFingers }
+            prepare?.job?.cancel()
+            screen = Screen.EDIT
+        }
+    }
+
+    /** 切到背景：沒存的修改存成草稿（S8） */
+    fun onHostStopped() {
+        editor?.onHostStopped()
     }
 
     companion object {

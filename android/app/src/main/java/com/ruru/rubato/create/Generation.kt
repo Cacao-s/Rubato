@@ -31,7 +31,16 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /** S2 選到的歌（[source] 也可以是 App 內建的示範歌曲，F7） */
-data class SongInfo(val source: AudioSource, val title: String, val artist: String?, val durationMs: Long)
+data class SongInfo(
+    val source: AudioSource,
+    val title: String,
+    val artist: String?,
+    val durationMs: Long,
+    /** 沒有路徑的檔名（`song_file_name`，歌名讀不到時顯示） */
+    val fileName: String? = null,
+    /** MP3 標籤裡的歌名；沒有標籤是 null（比對歌對不上時只比有標籤的，D-70） */
+    val tagTitle: String? = null,
+)
 
 /** 選到的檔案不是 MP3（F1：Phase 1 只支援 MP3） */
 class NotMp3Exception : Exception("not an MP3")
@@ -76,6 +85,8 @@ object SongInfoLoader {
             title = title?.takeIf { it.isNotBlank() } ?: name?.substringBeforeLast('.') ?: "（沒有歌名）",
             artist = artist?.takeIf { it.isNotBlank() },
             durationMs = duration,
+            fileName = name,
+            tagTitle = title?.takeIf { it.isNotBlank() },
         )
     }
 

@@ -62,27 +62,8 @@ fun PrototypeSettingsScreen(settings: PrototypeSettings, onChange: (PrototypeSet
         MsSlider("Great", settings.greatMs, 20..300, step = 5) { onChange(settings.withWindows(great = it)) }
         MsSlider("Good", settings.goodMs, 30..400, step = 5) { onChange(settings.withWindows(good = it)) }
 
-        Section("手動延遲補償（ms）")
-        Text(
-            "判定時間 ＝ 聽到的歌曲時間 − 補償。遊玩畫面的「平均偏差」是正數（按得晚）就加大，負數就減小。沒有聲音（測試譜面）時一樣套用。",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        MsSlider("補償", settings.compensationMs, -300..500, step = 5, signed = true) { onChange(settings.copy(compensationMs = it)) }
-
-        Section("畫面更新率")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (mode in RefreshMode.entries) {
-                FilterChip(
-                    selected = settings.refreshMode == mode,
-                    onClick = { onChange(settings.copy(refreshMode = mode)) },
-                    label = { Text(mode.label) },
-                )
-            }
-        }
-
         Section("顯示")
         SwitchRow("遊玩時顯示 FPS 和時間統計", settings.showStats) { onChange(settings.copy(showStats = it)) }
-        SwitchRow("接藍牙耳機時打擊音效也響", settings.hitOnBluetooth) { onChange(settings.copy(hitOnBluetooth = it)) }
 
         Spacer(Modifier.height(16.dp))
         OutlinedButton(onClick = { onChange(PrototypeSettings()) }) { Text("恢復預設") }
@@ -198,7 +179,7 @@ fun MeasurementScreen(onBack: () -> Unit) {
             Line("按到 ${play.hits} 次 · 觸控送到 App 平均 ${fmt(play.deliveryAvgMs)} ms、最多 ${fmt(play.deliveryMaxMs)} ms")
             Line("打擊音效輸出延遲（時間戳推算）${play.hitOutputLatencyMs?.let { fmt(it) } ?: "-"} ms")
             Line("按下到響（估計）${play.estimatedTapToSoundMs?.let { fmt(it) } ?: "-"} ms")
-            Line("設定：T_pre ${PrototypeSettings.T_PRE_LABELS[play.settings.tPre]} · 判定 ±${play.settings.perfectMs}/${play.settings.greatMs}/${play.settings.goodMs} ms · 補償 ${play.settings.compensationMs} ms · ${play.settings.refreshMode.label}")
+            Line("設定：T_pre ${PrototypeSettings.T_PRE_LABELS[play.settings.tPre]} · 判定 ±${play.settings.perfectMs}/${play.settings.greatMs}/${play.settings.goodMs} ms · 補償 ${play.compensationMs} ms · 更新率 ${play.refresh}")
         }
 
         Section("打擊音效延遲怎麼估")

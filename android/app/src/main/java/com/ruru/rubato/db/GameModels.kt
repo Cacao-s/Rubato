@@ -1,9 +1,10 @@
 package com.ruru.rubato.db
 
 import com.ruru.rubato.core.Rank
+import com.ruru.rubato.edit.ChartChanged
 
 /** 歌的來源代碼（data-model `song_source`）；App 內建的示範歌曲也記成 [DOCUMENT]，用 [DemoSongRef] 的位置辨認 */
-object SongSources {
+object SongKind {
     const val MEDIA_STORE = "media_store"
     const val DOCUMENT = "document"
 }
@@ -38,11 +39,11 @@ data class GameListItem(
     val best: BestRecord?,
 ) {
     /** 歌名讀不到時用檔名（M-03） */
-    val title: String get() = song?.title ?: song?.fileName ?: "（沒有歌名）"
+    val title: String get() = song?.title ?: song?.fileName?.substringBeforeLast('.') ?: "（沒有歌名）"
     val artist: String? get() = song?.artist
 
     /** 有最佳紀錄、而且關卡在那之後改過（F4、M-09） */
-    val chartChanged: Boolean get() = best != null && best.scoreChartRev < chartRev
+    val chartChanged: Boolean get() = best != null && ChartChanged.isChanged(best.scoreChartRev, chartRev)
     val isDemo: Boolean get() = song?.uri == DemoSongRef.URI
     val playedAt: Long get() = lastPlayedAt ?: createdAt
 }
@@ -50,9 +51,9 @@ data class GameListItem(
 /** 開始玩要用的：譜面和版本 */
 data class StoredChart(val chartJson: String, val chartRev: Int)
 
-/** 內建示範歌曲在 `game.song_uri` 的位置（F7）：不是 content URI，不用長期權限 */
+/** 內建示範歌曲在 `game.song_uri` 的位置（F7）：格式和 S8 的 `SongSources` 一致，不是 content URI，不用長期權限 */
 object DemoSongRef {
-    const val URI = "file:///android_asset/demo/demo-song.mp3"
+    const val URI = "asset:demo/demo-song.mp3"
 }
 
 enum class ListSort(val code: String) {

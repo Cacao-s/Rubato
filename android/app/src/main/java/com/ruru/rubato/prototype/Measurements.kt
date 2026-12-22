@@ -77,6 +77,8 @@ object Measurements {
         val musicBufferMs: Int? = null,
         val musicMaxWriteBlockMs: Long? = null,
         val settings: PrototypeSettings,
+        val compensationMs: Int = 0,
+        val refresh: String = "",
     ) {
         /** 按下到響的估計：觸控送到 App 的時間 ＋ 打擊音效輸出延遲 ＋ 等下一批混音（平均半批） */
         val estimatedTapToSoundMs: Double?

@@ -38,7 +38,13 @@ import com.ruru.rubato.play.PlayScreen
 import com.ruru.rubato.play.StarTrailTheme
 import com.ruru.rubato.prototype.MeasurementScreen
 import com.ruru.rubato.prototype.PrototypeSettingsScreen
+import com.ruru.rubato.library.GamesScreen
+import com.ruru.rubato.library.ReassignDialog
+import com.ruru.rubato.prepare.PrepareScreen
+import com.ruru.rubato.settings.CalibrationScreen
+import com.ruru.rubato.settings.HowToPlayScreen
 import com.ruru.rubato.settings.SettingsHost
+import com.ruru.rubato.settings.TouchTestScreen
 
 /** 「星軌夜」的一般畫面配色（design-style〈方向 B〉）；Material 3 只當元件底（D-18） */
 @Composable
@@ -68,22 +74,36 @@ fun RubatoApp(vm: AppViewModel) {
             if (controller != null) {
                 PlayScreen(controller, onExit = vm::exitPlay)
             } else {
-                LaunchedEffect(Unit) { vm.go(Screen.HOME) }
+                LaunchedEffect(Unit) { vm.go(Screen.GAMES) }
             }
         }
         else -> Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.safeDrawingPadding()) {
                 when (vm.screen) {
-                    Screen.HOME -> HomeScreen(vm)
+                    Screen.GAMES -> GamesScreen(vm)
+                    Screen.PREPARE -> PrepareScreen(vm)
+                    Screen.HOW_TO -> HowToPlayScreen(
+                        confirmLabel = stringResource(R.string.how_to_confirm_start),
+                        onConfirm = vm::tutorialDone,
+                        onBack = { vm.go(Screen.GAMES) },
+                    )
+                    Screen.CALIBRATE -> CalibrationScreen(
+                        state = vm.settingsState,
+                        fromStart = true,
+                        onDone = vm::backToPrepare,
+                        onSkip = { vm.skipCalibration(); vm.backToPrepare() },
+                    )
+                    Screen.TOUCH_TEST -> TouchTestScreen(state = vm.settingsState, onDone = vm::backToPrepare)
                     Screen.RANGE -> RangeScreen(vm)
                     Screen.GENERATE -> GenerateScreen(vm)
                     Screen.RESULT -> ResultScreen(vm)
-                    Screen.SETTINGS -> PrototypeSettingsScreen(vm.settings, vm::updateSettings) { vm.go(Screen.HOME) }
-                    Screen.MEASURE -> MeasurementScreen { vm.go(Screen.HOME) }
-                    Screen.APP_SETTINGS -> SettingsHost { vm.go(Screen.HOME) }
+                    Screen.SETTINGS -> PrototypeSettingsScreen(vm.settings, vm::updateSettings) { vm.go(Screen.GAMES) }
+                    Screen.MEASURE -> MeasurementScreen { vm.go(Screen.GAMES) }
+                    Screen.APP_SETTINGS -> SettingsHost { vm.go(Screen.GAMES) }
                     Screen.EDIT -> vm.editor?.let { EditorScreen(it) }
                     Screen.PLAY -> Unit
                 }
+                ReassignDialog(vm)
             }
         }
     }
@@ -98,48 +118,5 @@ fun PageHeader(title: String, onBack: (() -> Unit)?) {
             BackHandler(onBack = onBack)
         }
         Text(title, style = MaterialTheme.typography.titleLarge)
-    }
-}
-
-/** 簡化版 S1：試玩原型的入口 */
-@Composable
-private fun HomeScreen(vm: AppViewModel) {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.onSongPicked(uri) }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 24.dp),
-    ) {
-        Text("Rubato", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-        Text("試玩原型：玩示範歌曲，或選一首 MP3 產生關卡、玩、看結果，量延遲和效能。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(24.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = vm::playDemoSong, enabled = !vm.loadingSong) {
-                Text("示範歌曲")
-            }
-            Button(onClick = { picker.launch(arrayOf("audio/*")) }, enabled = !vm.loadingSong) {
-                Text("選 MP3")
-            }
-            OutlinedButton(onClick = vm::playDemo) { Text("測試譜面（無聲，含畫線）") }
-            vm.prepared?.let { song ->
-                OutlinedButton(onClick = vm::playPrepared) { Text("再玩「${song.title}」") }
-            }
-            if (vm.loadingSong) CircularProgressIndicator(Modifier.padding(start = 8.dp))
-        }
-        vm.message?.let {
-            Spacer(Modifier.height(12.dp))
-            Text(it, color = Color(StarTrailTheme.GOOD))
-        }
-        Spacer(Modifier.height(24.dp))
-        Text("原型專用（之後會拿掉或藏起來）", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(stringResource(R.string.settings_title)) }
-            OutlinedButton(onClick = { vm.go(Screen.SETTINGS) }) { Text("試玩設定") }
-            OutlinedButton(onClick = { vm.go(Screen.MEASURE) }) { Text("量測") }
-            OutlinedButton(onClick = vm::openEditorDebug) { Text("修改關卡（除錯）") }
-        }
-        Spacer(Modifier.width(1.dp))
     }
 }

@@ -43,3 +43,10 @@ UPDATE game SET
   song_uri = :songUri, song_source = :songSource, song_title = :title, song_artist = :artist,
   song_file_name = :fileName, song_duration_ms = :durationMs
 WHERE song_uri = :oldUri;
+
+saveChart:
+UPDATE game SET
+  chart_json = :chartJson, range_start_ms = :rangeStartMs, range_end_ms = :rangeEndMs, chart_rev = chart_rev + 1,
+  difficulty = :difficulty, tap_count = :tap, hold_count = :hold, line_count = :line, max_simul = :maxSimul,
+  derived_version = :derivedVersion
+WHERE id = :id;

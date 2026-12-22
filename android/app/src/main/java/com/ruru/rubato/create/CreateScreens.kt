@@ -56,7 +56,7 @@ fun RangeScreen(vm: AppViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
-        PageHeader("選範圍") { vm.go(Screen.HOME) }
+        PageHeader("選範圍") { vm.go(Screen.GAMES) }
         Text(
             listOfNotNull(song.title, song.artist, "全長 ${clock(duration)}").joinToString(" · "),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -126,7 +126,7 @@ fun GenerateScreen(vm: AppViewModel) {
             }
         }
         is GenerationUi.Done -> {
-            BackHandler { vm.go(Screen.HOME) }
+            BackHandler { vm.go(Screen.GAMES) }
             val generated = state.generated
             val counts = generated.counts
             Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
@@ -145,8 +145,11 @@ fun GenerateScreen(vm: AppViewModel) {
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedButton(onClick = { vm.go(Screen.HOME) }) { Text("回首頁") }
-                    Button(onClick = vm::playPrepared) { Text("開始玩") }
+                    OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text("回我的遊戲") }
+                    vm.createdGameId?.let { id ->
+                        OutlinedButton(onClick = { vm.openEditor(id) }) { Text("先修改") }
+                        Button(onClick = { vm.openPrepare(id) }) { Text("開始玩") }
+                    }
                 }
             }
         }
@@ -156,7 +159,7 @@ fun GenerateScreen(vm: AppViewModel) {
                 Text("沒做成：${state.message}", style = MaterialTheme.typography.titleLarge, color = Color(StarTrailTheme.GOOD))
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedButton(onClick = { vm.go(Screen.HOME) }) { Text("換一首") }
+                    OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text("換一首") }
                     if (state.retryRange) OutlinedButton(onClick = { vm.go(Screen.RANGE) }) { Text("換一段") }
                     Button(onClick = vm::startGenerate) { Text("再試一次") }
                 }

@@ -1,15 +1,11 @@
 package com.ruru.rubato.edit
 
-import android.content.Context
 import com.ruru.rubato.core.chart.Chart
 import com.ruru.rubato.core.chart.ChartJson
 import com.ruru.rubato.core.chart.NoteCounts
-import org.json.JSONObject
-import java.io.File
 
 /**
- * 修改關卡要讀的一個遊戲（data-model〈game〉）。資料庫的存取層做好之前先用 [ChartStore] 的簡單實作；
- * 之後換成讀 `game` 表：[gameId] 是 `game.id`、[chart] 是 `chart_json` 解開的、[chartRev] 是 `chart_rev`。
+ * 修改關卡要讀的一個遊戲（data-model〈game〉）。資料庫版是 `db/DbChartStore`：[gameId] 是 `game.id`、[chart] 是 `chart_json` 解開的、[chartRev] 是 `chart_rev`。
  */
 data class StoredGame(
     val gameId: String,
@@ -74,54 +70,6 @@ class MemoryChartStore : ChartStore {
     }
 }
 
-/** 存到 App 的檔案（`filesDir/charts/{gameId}.json`）的簡單實作；資料庫做好後換掉 */
-class FileChartStore(context: Context) : ChartStore {
-    private val dir = File(context.filesDir, "charts").apply { mkdirs() }
-
-    override fun load(gameId: String): StoredGame? {
-        val file = fileOf(gameId)
-        if (!file.exists()) return null
-        val json = JSONObject(file.readText())
-        return StoredGame(
-            gameId = gameId,
-            title = json.getString("title"),
-            artist = json.optString("artist").takeIf { it.isNotEmpty() },
-            songUri = json.optString("songUri").takeIf { it.isNotEmpty() },
-            songDurationMs = if (json.has("songDurationMs")) json.getLong("songDurationMs") else null,
-            chart = ChartJson.decode(json.getString("chart")),
-            rangeStartMs = json.getLong("rangeStartMs"),
-            rangeEndMs = json.getLong("rangeEndMs"),
-            chartRev = json.getInt("chartRev"),
-        )
-    }
-
-    override fun create(game: StoredGame) = write(game)
-
-    override fun save(save: ChartSave): Int {
-        val old = load(save.gameId) ?: error("no game ${save.gameId}")
-        val next = old.copy(chart = save.chart, rangeStartMs = save.rangeStartMs, rangeEndMs = save.rangeEndMs, chartRev = old.chartRev + 1)
-        write(next)
-        return next.chartRev
-    }
-
-    private fun write(game: StoredGame) {
-        val json = JSONObject()
-            .put("title", game.title)
-            .put("artist", game.artist ?: "")
-            .put("songUri", game.songUri ?: "")
-            .put("chart", ChartJson.encode(game.chart))
-            .put("rangeStartMs", game.rangeStartMs)
-            .put("rangeEndMs", game.rangeEndMs)
-            .put("chartRev", game.chartRev)
-        game.songDurationMs?.let { json.put("songDurationMs", it) }
-        val temp = File(dir, "${game.gameId}.tmp")
-        temp.writeText(json.toString())
-        check(temp.renameTo(fileOf(game.gameId)) || fileOf(game.gameId).let { it.delete() && temp.renameTo(it) }) { "cannot write chart" }
-    }
-
-    private fun fileOf(gameId: String) = File(dir, "$gameId.json")
-}
-
 /** 一份存到一半的修改（data-model〈edit_draft〉）：整份譜面和範圍，拉桿倍率在譜面裡；復原紀錄不存 */
 data class EditDraft(
     val gameId: String,
@@ -152,44 +100,6 @@ class MemoryEditDraftStore : EditDraftStore {
     }
     override fun delete(gameId: String) {
         drafts.remove(gameId)
-    }
-}
-
-/** 存到 App 的檔案（`filesDir/edit-drafts/{gameId}.json`）的簡單實作；資料庫做好後換掉 */
-class FileEditDraftStore(context: Context) : EditDraftStore {
-    private val dir = File(context.filesDir, "edit-drafts").apply { mkdirs() }
-
-    override fun load(gameId: String): EditDraft? {
-        val file = File(dir, "$gameId.json")
-        if (!file.exists()) return null
-        return try {
-            val json = JSONObject(file.readText())
-            EditDraft(
-                gameId = gameId,
-                baseChartRev = json.getInt("baseChartRev"),
-                rangeStartMs = json.getLong("rangeStartMs"),
-                rangeEndMs = json.getLong("rangeEndMs"),
-                chart = ChartJson.decode(json.getString("chart")),
-                savedAtMs = json.getLong("savedAtMs"),
-            )
-        } catch (_: Exception) {
-            file.delete()
-            null
-        }
-    }
-
-    override fun save(draft: EditDraft) {
-        val json = JSONObject()
-            .put("baseChartRev", draft.baseChartRev)
-            .put("rangeStartMs", draft.rangeStartMs)
-            .put("rangeEndMs", draft.rangeEndMs)
-            .put("chart", ChartJson.encode(draft.chart))
-            .put("savedAtMs", draft.savedAtMs)
-        File(dir, "${draft.gameId}.json").writeText(json.toString())
-    }
-
-    override fun delete(gameId: String) {
-        File(dir, "$gameId.json").delete()
     }
 }
 
