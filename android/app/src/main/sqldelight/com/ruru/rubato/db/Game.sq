@@ -7,3 +7,39 @@ INSERT INTO game(
 
 gameById:
 SELECT * FROM game WHERE id = ?;
+
+gameList:
+SELECT
+  g.id, g.song_uri, g.song_source, g.song_title, g.song_artist, g.song_file_name, g.song_duration_ms,
+  g.range_start_ms, g.range_end_ms, g.chart_rev, g.difficulty, g.tap_count, g.hold_count, g.line_count,
+  g.max_simul, g.created_at, g.last_played_at,
+  b.score AS best_score, b.rank AS best_rank, b.max_combo AS best_max_combo, b.score_chart_rev AS best_chart_rev
+FROM game g
+LEFT JOIN best_record b ON b.game_id = g.id;
+
+chartById:
+SELECT chart_json, chart_rev FROM game WHERE id = ?;
+
+markPlayed:
+UPDATE game SET last_played_at = ? WHERE id = ?;
+
+deleteGame:
+DELETE FROM game WHERE id = ?;
+
+songUriById:
+SELECT song_uri FROM game WHERE id = ?;
+
+countBySongUri:
+SELECT COUNT(*) FROM game WHERE song_uri = ?;
+
+updateSongById:
+UPDATE game SET
+  song_uri = :songUri, song_source = :songSource, song_title = :title, song_artist = :artist,
+  song_file_name = :fileName, song_duration_ms = :durationMs
+WHERE id = :id;
+
+updateSongByUri:
+UPDATE game SET
+  song_uri = :songUri, song_source = :songSource, song_title = :title, song_artist = :artist,
+  song_file_name = :fileName, song_duration_ms = :durationMs
+WHERE song_uri = :oldUri;

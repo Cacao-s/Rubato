@@ -1,0 +1,8 @@
+draftByGame:
+SELECT * FROM edit_draft WHERE game_id = ?;
+
+upsertDraft:
+INSERT OR REPLACE INTO edit_draft(game_id, base_chart_rev, range_start_ms, range_end_ms, chart_json, saved_at) VALUES (?, ?, ?, ?, ?, ?);
+
+deleteDraft:
+DELETE FROM edit_draft WHERE game_id = ?;

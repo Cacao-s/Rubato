@@ -91,6 +91,7 @@ dependencies {
     implementation(libs.appcompat)
     // Basic Pitch、YAMNet 的執行環境（D-42）
     implementation(libs.litert)
+    implementation(libs.sqldelight.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.sqldelight.jvm)

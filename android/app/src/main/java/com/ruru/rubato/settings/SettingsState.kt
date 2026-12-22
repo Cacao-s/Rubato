@@ -11,6 +11,8 @@ import com.ruru.rubato.audio.OutputDeviceTracker
 import com.ruru.rubato.core.audio.OutputDevice
 import com.ruru.rubato.core.calibration.CalibrationEntry
 import com.ruru.rubato.core.calibration.CalibrationTable
+import com.ruru.rubato.db.DbGameSettingsStore
+import com.ruru.rubato.db.RubatoDb
 
 /**
  * S9～S11 共用的設定狀態：讀寫「跟著備份」的遊戲設定（[GameSettingsStore]）和「這台手機」的偏好設定（[DeviceStore]）。
@@ -18,7 +20,7 @@ import com.ruru.rubato.core.calibration.CalibrationTable
  */
 class SettingsState(
     context: Context,
-    private val games: GameSettingsStore = PrefsGameSettingsStore(context),
+    private val games: GameSettingsStore = DbGameSettingsStore(RubatoDb.get(context)),
     private val device: DeviceStore = DeviceStore(context),
 ) {
     private val appContext = context.applicationContext

@@ -1,6 +1,5 @@
 package com.ruru.rubato.settings
 
-import android.content.Context
 import androidx.core.os.LocaleListCompat
 
 /** 語言選項（design S9、D-27、D-69）。[tag] 是 BCP 47，空字串是跟隨系統 */
@@ -53,33 +52,4 @@ data class GameSettings(
 interface GameSettingsStore {
     fun load(): GameSettings
     fun save(settings: GameSettings)
-}
-
-/**
- * 暫時用 SharedPreferences 存遊戲設定：資料庫（`settings` 表）還沒接進 App，接好之後換成資料庫的實作，
- * 欄位和預設值照 data-model。這個檔不在備份、搬家的範圍內。
- */
-class PrefsGameSettingsStore(context: Context) : GameSettingsStore {
-    private val prefs = context.applicationContext.getSharedPreferences("rubato_game_settings", Context.MODE_PRIVATE)
-
-    override fun load(): GameSettings {
-        val d = GameSettings()
-        return GameSettings(
-            language = AppLanguage.fromCode(prefs.getString("language", null)),
-            themeId = prefs.getString("theme_id", null),
-            hitSound = prefs.getBoolean("hit_sound", d.hitSound),
-            hitSoundBluetooth = prefs.getBoolean("hit_sound_bluetooth", d.hitSoundBluetooth),
-            uiSound = prefs.getBoolean("ui_sound", d.uiSound),
-        )
-    }
-
-    override fun save(settings: GameSettings) {
-        prefs.edit()
-            .putString("language", settings.language.code)
-            .putString("theme_id", settings.themeId)
-            .putBoolean("hit_sound", settings.hitSound)
-            .putBoolean("hit_sound_bluetooth", settings.hitSoundBluetooth)
-            .putBoolean("ui_sound", settings.uiSound)
-            .apply()
-    }
 }

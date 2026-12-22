@@ -1,0 +1,5 @@
+bestByGame:
+SELECT * FROM best_record WHERE game_id = ?;
+
+upsertBest:
+INSERT OR REPLACE INTO best_record(game_id, score, rank, max_combo, score_chart_rev) VALUES (?, ?, ?, ?, ?);

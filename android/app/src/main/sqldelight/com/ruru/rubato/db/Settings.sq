@@ -1,0 +1,8 @@
+settingsRow:
+SELECT * FROM settings WHERE id = 1;
+
+updateSettings:
+UPDATE settings SET
+  language = :language, theme_id = :themeId, hit_sound = :hitSound,
+  hit_sound_bluetooth = :hitSoundBluetooth, ui_sound = :uiSound
+WHERE id = 1;
