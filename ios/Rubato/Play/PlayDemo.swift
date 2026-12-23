@@ -7,7 +7,7 @@
 
     /// Plays the demo level by itself and measures it. Launch with `-playDemo YES`, and optionally `-playDemoTheme theme_2`
     /// and `-playDemoSeconds 60`. One line every ten seconds and a total go to the log (category `play-demo`) and to
-    /// Library/Caches/play-demo.log.
+    /// Library/Caches/play-demo.log. `-generateDemo YES` first times the making of a level from 90 s of the demo song, without saving it.
     @MainActor
     final class PlayDemo: NSObject {
         private static let log = Logger(subsystem: "com.zeyanlin.rubato", category: "play-demo")
@@ -27,9 +27,24 @@
 
         static func runIfRequested(_ model: AppModel?) async {
             let defaults = UserDefaults.standard
+            if defaults.bool(forKey: "generateDemo") { await timeGeneration() }
             guard defaults.bool(forKey: "playDemo"), let model else { return }
             if let theme = defaults.string(forKey: "playDemoTheme") { model.settingsState.setTheme(theme) }
             await play(model, seconds: defaults.double(forKey: "playDemoSeconds"))
+        }
+
+        private static func timeGeneration() async {
+            let env = AppEnvironment.live()
+            let files = SongFiles(root: env.directory, resources: env.resources, library: env.library)
+            let song = SongInfo(uri: DemoSongRef.uri, title: nil, artist: nil, durationMs: 94_000)
+            let started = CACurrentMediaTime()
+            do {
+                let made = try await GenerationPipeline(files: files, decoder: env.decoder).run(song, startMs: 0, endMs: 90_000) { _, _ in }
+                write(
+                    "generate-demo \(model()) total=\(Int((CACurrentMediaTime() - started) * 1000))ms decode=\(made.decodeMs) analysis=\(made.analysisMs) model=\(made.modelMs) notes=\(made.generateMs) problems=\(made.modelProblems) memory=\(footprintMB())MB")
+            } catch {
+                write("generate-demo failed: \(error)")
+            }
         }
 
         static func play(_ model: AppModel, seconds limit: Double = 0) async {
@@ -92,7 +107,12 @@
             guard controller.phase == .playing, CACurrentMediaTime() - started < seconds else { return end() }
             let touches = player.events(until: controller.judgeTime(Int64(CACurrentMediaTime() * 1e9)))
             if !touches.isEmpty { controller.onTouch(touches) }
-            if let last { part.frame(link.timestamp - last, refresh: link.duration) }
+            if let last {
+                part.frame(link.timestamp - last, refresh: link.duration)
+                if link.timestamp - last > 0.05 {
+                    Self.write(String(format: "play-demo hitch %.0fms at=%.2fs song=%.0fms", (link.timestamp - last) * 1000, link.timestamp - started, controller.scene.displayMs))
+                }
+            }
             last = link.timestamp
             if part.elapsed >= 10 {
                 Self.write("play-demo \(theme) at=\(Int(link.timestamp - started))s \(part.summary)")
