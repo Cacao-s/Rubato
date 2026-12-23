@@ -20,6 +20,9 @@ $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServ
 $check = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($p2))
 if ($plain -ne $check) { Write-Host '兩次不一樣，請重新執行。' -ForegroundColor Red; Read-Host '按 Enter 關閉'; exit 1 }
 if ($plain.Length -lt 6) { Write-Host '至少 6 個字，請重新執行。' -ForegroundColor Red; Read-Host '按 Enter 關閉'; exit 1 }
+# Gradle 用 Java Properties 讀 keystore.properties：檔案當 ISO-8859-1 讀、反斜線是跳脫字元。
+# 中文或全形字會讀錯，和金鑰裡的密碼對不上，所以只收半形可列印字元；反斜線寫檔時再跳脫。
+if ($plain -cmatch '[^\x21-\x7E]') { Write-Host '密碼只能用英文字母、數字和半形符號，不能有空白、中文或全形字，請重新執行。' -ForegroundColor Red; Read-Host '按 Enter 關閉'; exit 1 }
 
 $env:RUBATO_KS_PASS = $plain
 & $keytool -genkeypair -keystore $keyFile -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 -validity 10000 `
@@ -28,11 +31,12 @@ $code = $LASTEXITCODE
 Remove-Item Env:RUBATO_KS_PASS
 if ($code -ne 0) { Write-Host '產生失敗。' -ForegroundColor Red; Read-Host '按 Enter 關閉'; exit $code }
 
+$propPass = $plain -replace '\\', '\\'
 @"
-storeFile=$($keyFile -replace '\','/')
-storePassword=$plain
+storeFile=$($keyFile -replace '\\', '/')
+storePassword=$propPass
 keyAlias=upload
-keyPassword=$plain
+keyPassword=$propPass
 "@ | Set-Content -Encoding UTF8 $props
 
 Write-Host "完成：金鑰 $keyFile；設定 $props（已被 git 忽略）" -ForegroundColor Green
