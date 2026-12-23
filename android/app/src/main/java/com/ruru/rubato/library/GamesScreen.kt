@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -76,12 +77,16 @@ fun scoreText(score: Long): String = String.format(Locale.US, "%07d", score)
 
 fun rankText(rank: Rank?): String = rank?.let { rankLabel(it) } ?: "－"
 
-/** 封面（UQ-08）：執行時從 MP3 標籤讀，沒有封面或讀不到用預設圖 */
+/** 封面（UQ-08）：執行時從 MP3 標籤讀，沒有封面或讀不到用目前主題的預設封面，預設封面也讀不到才畫 ♪ */
 @Composable
 fun CoverImage(songUri: String?, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val cover by produceState<ImageBitmap?>(null, songUri) {
         value = withContext(Dispatchers.IO) { CoverLoader.load(context, songUri) }
+    }
+    val themeId = AppTheme.colors.id
+    val defaultCover by produceState<ImageBitmap?>(null, themeId) {
+        value = withContext(Dispatchers.IO) { AppTheme.loadCover(context, themeId)?.asImageBitmap() }
     }
     Box(
         modifier
@@ -90,7 +95,7 @@ fun CoverImage(songUri: String?, size: Dp, modifier: Modifier = Modifier) {
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        val bitmap = cover
+        val bitmap = cover ?: defaultCover
         if (bitmap != null) {
             Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {

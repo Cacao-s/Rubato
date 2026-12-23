@@ -130,6 +130,13 @@ object AppTheme {
     fun loadBackground(context: Context, id: String = colors.id): Bitmap? =
         decodeBackground(context, id, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE })
 
+    /** 預設封面（MP3 沒有封面時用）：`assets/themes/<主題 id>/cover.webp`，約 256×256；沒有檔案回 null */
+    fun loadCover(context: Context, id: String = colors.id): Bitmap? = try {
+        context.assets.open("themes/$id/cover.webp").use { BitmapFactory.decodeStream(it) }
+    } catch (_: IOException) {
+        null
+    }
+
     /** S9 的主題縮圖：同一張背景圖縮小 4 倍解（640×360，design-style〈主題包的圖片與尺寸上限〉）；沒有圖回 null */
     fun loadBackgroundThumbnail(context: Context, id: String): Bitmap? =
         decodeBackground(context, id, BitmapFactory.Options().apply { inSampleSize = 4 })
