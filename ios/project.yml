@@ -1,0 +1,94 @@
+name: Rubato
+options:
+  bundleIdPrefix: com.zeyanlin
+  deploymentTarget:
+    iOS: "15.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+
+packages:
+  RubatoCore: { path: Packages/RubatoCore }
+  RubatoGenerator: { path: Packages/RubatoGenerator }
+  RubatoEditing: { path: Packages/RubatoEditing }
+  RubatoModels: { path: Packages/RubatoModels }
+  RubatoAudio: { path: Packages/RubatoAudio }
+  RubatoRender: { path: Packages/RubatoRender }
+  RubatoKit: { path: Packages/RubatoKit }
+
+targets:
+  Rubato:
+    type: application
+    platform: iOS
+    sources:
+      - path: Rubato
+        excludes: ["Info.plist"]
+      - path: ../android/app/src/main/assets/demo
+        type: folder
+        buildPhase: resources
+      - path: ../android/app/src/main/assets/themes
+        type: folder
+        buildPhase: resources
+      - path: ../android/app/src/main/res/font/outfit.ttf
+        buildPhase: resources
+      - path: ../android/app/src/main/res/font/josefin_sans.ttf
+        buildPhase: resources
+      - path: ../shared/licenses
+        includes:
+          - basic-pitch-LICENSE.txt
+          - demo-song.txt
+          - josefinsans-OFL.txt
+          - librosa-LICENSE.txt
+          - outfit-OFL.txt
+          - yamnet-LICENSE.txt
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: licenses
+      - path: licenses
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: licenses
+    dependencies:
+      - package: RubatoCore
+      - package: RubatoGenerator
+      - package: RubatoEditing
+      - package: RubatoModels
+      - package: RubatoAudio
+      - package: RubatoRender
+      - package: RubatoKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zeyanlin.rubato
+        PRODUCT_NAME: Rubato
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Rubato/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Rubato
+        INFOPLIST_KEY_NSAppleMusicUsageDescription: Lists the songs in your music library so you can pick one to build a level from. Songs are only read on this device and never uploaded.
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIStatusBarHidden: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.music-games
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY[sdk=iphonesimulator*]: "-"
+        CODE_SIGN_STYLE[sdk=iphoneos*]: Automatic
+        CODE_SIGN_IDENTITY[sdk=iphoneos*]: Apple Development
+        DEVELOPMENT_TEAM[sdk=iphoneos*]: NKJSLB6HBR
+
+schemes:
+  Rubato:
+    build:
+      targets:
+        Rubato: all
+    run:
+      config: Debug
+    archive:
+      config: Release

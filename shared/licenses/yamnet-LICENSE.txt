@@ -6,6 +6,9 @@ Used in:
   (Last-Modified 2023-04-26; same bytes as .../float32/latest/yamnet.tflite)
   Size: 4,126,810 bytes
   SHA-256: 4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf
+- ios/Packages/RubatoModels/Sources/RubatoModels/Resources/YAMNet.mlmodelc
+  (converted from the yamnet.tflite above to Core ML with the same integer weights, stored as float32; compiled with coremlcompiler)
+- ios/Packages/RubatoGenerator (vocal class indices)
 - android/core/src/main/kotlin/com/ruru/rubato/core/analysis/voice/YamnetVoice.kt (vocal class indices)
   Class map: https://github.com/tensorflow/models/blob/f761fcabed39e0bb8e7cf9110717b7bd022772ea/research/audioset/yamnet/yamnet_class_map.csv
 

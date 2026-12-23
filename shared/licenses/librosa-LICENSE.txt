@@ -1,6 +1,7 @@
 librosa 1.1.0
 https://github.com/librosa/librosa
 Used in: android/core/src/main/kotlin/com/ruru/rubato/core/analysis/LibrosaBeat.kt (tempo estimation and beat tracking, ported to Kotlin)
+  and ios/Packages/RubatoGenerator/Sources/RubatoGenerator/Analysis/LibrosaBeat.swift (the same, ported to Swift)
 
 ISC License
 

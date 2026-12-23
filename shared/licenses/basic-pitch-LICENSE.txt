@@ -7,6 +7,11 @@ Used in:
   SHA-256: 3db297d54af8e01c6e5618245c956b1d71b6a2b978cb2dedb527173186552676
 - android/core/src/main/kotlin/com/ruru/rubato/core/analysis/pitch/BasicPitchFrames.kt, BasicPitchNotes.kt
   (windowing and stitching from basic_pitch/inference.py, note creation from basic_pitch/note_creation.py, ported to Kotlin)
+- ios/Packages/RubatoModels/Sources/RubatoModels/Resources/BasicPitch.mlmodelc
+  (nmp.mlpackage from basic-pitch 0.4.0, modified: the divisor of the log normalization is at least 1e-12; compiled with coremlcompiler)
+  Source: https://files.pythonhosted.org/packages/99/0e/3a36d22562daeb0ae3c78ac78da3f8dba96543c5576ed57d4acb8ddbab5b/basic_pitch-0.4.0-py2.py3-none-any.whl
+  SHA-256 of the wheel: 738adb503aae7fdfc7d1e1511aa0ce35052315f260a19531ef4c356708425db0
+- ios/Packages/RubatoGenerator (the same windowing, stitching and note creation, ported to Swift)
 
 NOTICE
 ------

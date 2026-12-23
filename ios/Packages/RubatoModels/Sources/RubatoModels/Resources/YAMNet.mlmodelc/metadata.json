@@ -1,0 +1,74 @@
+[
+  {
+    "shortDescription" : "YAMNet, rebuilt from the TFLite classification model with the same integer weights and rounding.",
+    "metadataOutputVersion" : "3.0",
+    "outputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 1 × 521)",
+        "shortDescription" : "",
+        "shape" : "[1, 521]",
+        "name" : "scores",
+        "type" : "MultiArray"
+      }
+    ],
+    "version" : "yamnet.tflite 4d8b4a53282d",
+    "modelParameters" : [
+
+    ],
+    "author" : "Google",
+    "specificationVersion" : 6,
+    "storagePrecision" : "Float32",
+    "license" : "Apache-2.0",
+    "mlProgramOperationTypeHistogram" : {
+      "Log" : 1,
+      "Round" : 31,
+      "Linear" : 1,
+      "Clip" : 31,
+      "Transpose" : 1,
+      "ReduceMean" : 1,
+      "Mul" : 33,
+      "Reshape" : 2,
+      "Sigmoid" : 1,
+      "ReduceSumSquare" : 1,
+      "Sqrt" : 1,
+      "ExpandDims" : 1,
+      "Conv" : 29
+    },
+    "computePrecision" : "Mixed (Float32, Int32)",
+    "stateSchema" : [
+
+    ],
+    "isUpdatable" : "0",
+    "availability" : {
+      "macOS" : "12.0",
+      "tvOS" : "15.0",
+      "visionOS" : "1.0",
+      "watchOS" : "8.0",
+      "iOS" : "15.0",
+      "macCatalyst" : "15.0"
+    },
+    "modelType" : {
+      "name" : "MLModelType_mlProgram"
+    },
+    "inputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 15600)",
+        "shortDescription" : "",
+        "shape" : "[15600]",
+        "name" : "waveform",
+        "type" : "MultiArray"
+      }
+    ],
+    "userDefinedMetadata" : {
+
+    },
+    "generatedClassName" : "YAMNet",
+    "method" : "predict"
+  }
+]
