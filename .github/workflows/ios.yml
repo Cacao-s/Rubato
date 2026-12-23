@@ -1,0 +1,49 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "shared/**"
+      - "android/app/src/main/assets/**"
+      - "android/app/src/main/res/font/**"
+      - "tools/ci/ios.sh"
+      - "tools/codegen/**"
+      - "Makefile"
+      - "mise.toml"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - "shared/**"
+      - "android/app/src/main/assets/**"
+      - "android/app/src/main/res/font/**"
+      - "tools/ci/ios.sh"
+      - "tools/codegen/**"
+      - "Makefile"
+      - "mise.toml"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: xcodegen
+      - run: make check-ios
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ios-logs
+          path: ios/build/logs/

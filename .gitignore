@@ -25,3 +25,9 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+
+# iOS（專案檔由 ios/project.yml 產生）
+ios/*.xcodeproj
+.build/
+.swiftpm/
+DerivedData/
