@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.ruru.rubato.audio.AudioFileDecoder
+import com.ruru.rubato.prototype.DevTools
 import com.ruru.rubato.audio.MusicPlayer
 import com.ruru.rubato.core.audio.DecodedPcm
 import com.ruru.rubato.core.audio.Waveform
@@ -218,14 +219,16 @@ fun GenerateScreen(vm: AppViewModel) {
                 Text(stringResource(R.string.common_difficulty, generated.song.difficulty), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.s4_done_counts, counts.tap + counts.hold + counts.line, counts.tap, counts.hold, counts.line))
                 Text(stringResource(R.string.s4_done_range, range, clock(vm.rangeLengthMs)))
-                Text(
-                    stringResource(
-                        R.string.s4_done_timing,
-                        generated.decodeMs, generated.analysisMs, generated.modelMs, generated.generateMs,
-                        String.format(Locale.US, "%.1f", generated.song.chart.timing.bpm), generated.song.chart.sweep.periodMs,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (DevTools.enabled) {
+                    Text(
+                        stringResource(
+                            R.string.s4_done_timing,
+                            generated.decodeMs, generated.analysisMs, generated.modelMs, generated.generateMs,
+                            String.format(Locale.US, "%.1f", generated.song.chart.timing.bpm), generated.song.chart.sweep.periodMs,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (generated.modelProblems.isNotEmpty()) {
                     Text(stringResource(R.string.s4_model_problems, generated.modelProblems.joinToString("; ")), color = Color(AppTheme.GOOD))
                 }

@@ -69,6 +69,7 @@ import com.ruru.rubato.prepare.PrepareAlert
 import com.ruru.rubato.prepare.PrepareAnswers
 import com.ruru.rubato.prepare.PrepareChecks
 import com.ruru.rubato.prototype.DemoChart
+import com.ruru.rubato.prototype.DevTools
 import com.ruru.rubato.prototype.PrototypeSettings
 import com.ruru.rubato.prototype.PrototypeSettingsStore
 import com.ruru.rubato.settings.DeviceStore
@@ -145,7 +146,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** S10、S11 用的設定狀態（和 S9 各自一份，都讀同一個資料庫和偏好設定） */
     val settingsState: SettingsState by lazy { SettingsState(app) }
 
-    var settings: PrototypeSettings by mutableStateOf(protoStore.load())
+    var settings: PrototypeSettings by mutableStateOf(if (DevTools.enabled) protoStore.load() else PrototypeSettings(showStats = false))
         private set
 
     var screen: Screen by mutableStateOf(Screen.GAMES)

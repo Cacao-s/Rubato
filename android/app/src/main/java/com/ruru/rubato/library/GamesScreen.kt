@@ -53,6 +53,7 @@ import com.ruru.rubato.db.GameListItem
 import com.ruru.rubato.db.ListSort
 import com.ruru.rubato.edit.ChartChanged
 import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.prototype.DevTools
 import com.ruru.rubato.settings.ScrollHintColumn
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.Screen
@@ -125,7 +126,7 @@ private fun GamesContent(vm: AppViewModel, pickSong: () -> Unit, importLevel: ()
             OutlinedButton(onClick = importLevel) { Text(stringResource(R.string.s12_import)) }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(stringResource(R.string.settings_title)) }
-            DebugMenu(vm)
+            if (DevTools.enabled) DebugMenu(vm)
         }
         if (vm.nearPermissionLimit) {
             Text(stringResource(R.string.s1_near_limit), color = MaterialTheme.colorScheme.onSurfaceVariant)

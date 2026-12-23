@@ -61,3 +61,8 @@ class PrototypeSettingsStore(context: Context) {
             .apply()
     }
 }
+
+/** 開發用工具（試玩設定、量測、測試譜面、遊玩統計、時間統計）只在 debug 版出現，release 版一律藏起來 */
+object DevTools {
+    val enabled: Boolean = com.ruru.rubato.BuildConfig.DEBUG
+}
