@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import struct
 import subprocess
@@ -192,6 +193,24 @@ def find(labels, nodes=None, exact=True):
     return None
 
 
+def find_retry(labels, tries=6, delay=1.0):
+    for _ in range(tries):
+        n = find(labels)
+        if n:
+            return n
+        time.sleep(delay)
+    return None
+
+
+def press_end_or_tap(n):
+    """「結束」要在 2 秒內連按兩下（第一下會變成『再按一次結束』）；其他按鈕按一下"""
+    if n.text in (S('s5_end'), S('s6_end_confirm')):
+        adb('shell', 'input tap %d %d; sleep 0.4; input tap %d %d' % (n.cx, n.cy, n.cx, n.cy))
+    else:
+        adb('shell', 'input tap %d %d' % (n.cx, n.cy))
+    time.sleep(1.0)
+
+
 def wait_for(labels, timeout=30, exact=True, gone=False):
     t = time.time()
     while time.time() - t < timeout:
@@ -316,13 +335,29 @@ def set_locale(loc):
     time.sleep(1.5)
 
 
+def remap_song_uris(seed_db):
+    """歌曲每次重新掃進 MediaStore，id 會變：把種子資料庫裡的 song_uri 換成目前的 id，回傳要推的檔案路徑"""
+    rows = sh('content query --uri content://media/external/audio/media --projection _id:_display_name')
+    ids = dict((m.group(2).strip(), m.group(1)) for m in re.finditer(r'_id=(\d+), _display_name=(.*)', rows))
+    out = os.path.join(TMP, 'seed-run.db')
+    shutil.copyfile(seed_db, out)
+    con = sqlite3.connect(out)
+    for gid, fn in con.execute("select id, song_file_name from game where song_source='media_store'").fetchall():
+        if fn not in ids:
+            raise RuntimeError('MediaStore 找不到 ' + fn)
+        con.execute('update game set song_uri=? where id=?', ('content://media/external/audio/media/' + ids[fn], gid))
+    con.commit()
+    con.close()
+    return out
+
+
 def fresh_app(seed_db=None):
     sh('am force-stop %s' % PKG)
     sh('pm clear %s' % PKG)
     sh('pm grant %s android.permission.READ_MEDIA_AUDIO' % PKG)
     sh('pm grant %s android.permission.POST_NOTIFICATIONS' % PKG)
     if seed_db:
-        push_db(seed_db)
+        push_db(remap_song_uris(seed_db))
 
 
 def push_db(path):
@@ -454,7 +489,7 @@ RUNNER_HEAD = [
 ]
 
 
-def autoplay(game, surf, shots_at=None, abort_after_shots=False, drop=None, bias=None):
+def autoplay_once(game, surf, shots_at=None, abort_after_shots=False, drop=None, bias=None):
     """
     玩 games 清單上的某個遊戲（要在清單畫面）。回傳 (結算畫面 raw 或 None, [連拍 raw])。
     game：資料庫的一列（id, difficulty, range_start_ms, range_end_ms, chart_json）
@@ -530,11 +565,12 @@ def autoplay(game, surf, shots_at=None, abort_after_shots=False, drop=None, bias
         back()
         time.sleep(0.5)
         end = [S('s5_end'), S('s6_end_confirm')]
-        for _ in range(2):
-            n = find(end)
+        for _ in range(8):
+            if find(S('s1_add')):
+                break
+            n = find_retry(end, tries=3, delay=0.8)
             if n:
-                adb('shell', 'input tap %d %d' % (n.cx, n.cy))
-                time.sleep(0.5)
+                press_end_or_tap(n)
         wait_for(S('s1_add'), timeout=15)
     else:
         runner.wait(timeout=run_ms / 1000 + 60)
@@ -546,6 +582,28 @@ def autoplay(game, surf, shots_at=None, abort_after_shots=False, drop=None, bias
         if len(d) > 1000:
             frames.append(d)
     return result, frames
+
+
+def autoplay(game, surf, **kw):
+    """autoplay_once 偶爾會卡在某個畫面（模擬器忙），失敗就存一張除錯圖、退回清單再試一次"""
+    for attempt in range(3):
+        try:
+            return autoplay_once(game, surf, **kw)
+        except RuntimeError as e:
+            log('  自動遊玩失敗（第 %d 次）：%s' % (attempt + 1, e))
+            try:
+                raw_to_png(adb('exec-out', 'screencap'), os.path.join(TMP, 'fail-%d.png' % attempt))
+            except Exception:
+                pass
+            sh('pkill -f runner.sh')
+            for _ in range(10):
+                if find(S('s1_add')):
+                    break
+                n = find_retry([S('s5_end'), S('s6_end_confirm'), S('common_back_to_games')], tries=2, delay=0.8)
+                if n:
+                    press_end_or_tap(n)
+            if attempt == 2:
+                raise
 
 
 def load_games(con):
@@ -792,7 +850,15 @@ def main():
             ensure_songs(tools_cache)
         for loc in a.locales:
             for dev in a.devices:
-                run_profile(dev, loc, a.out, seed_path, tools_cache)
+                for attempt in range(2):
+                    try:
+                        run_profile(dev, loc, a.out, seed_path, tools_cache)
+                        break
+                    except RuntimeError as e:
+                        log('  %s %s 失敗（第 %d 次）：%s' % (loc, dev, attempt + 1, e))
+                        sh('pkill -f runner.sh')
+                        if attempt == 1:
+                            raise
     finally:
         sh('wm size reset; wm density reset')
         if not a.keep_emulator:
