@@ -234,7 +234,7 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
                 CoverImage(item.song?.uri, if (missing) 64.dp else 96.dp)
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text(item.displayTitle(), style = MaterialTheme.typography.titleLarge)
+                    Text(item.displayTitle(), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     item.artist?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     Text(
                         stringResource(R.string.s1_range, clock(item.rangeStartMs), clock(item.rangeEndMs), clock(item.rangeEndMs - item.rangeStartMs)),
