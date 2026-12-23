@@ -64,7 +64,7 @@ object Geometry {
     /** 節奏點離暫停鍵要多遠：要按的圓連同按的範圍（[HIT_RADIUS]）都不碰到 */
     const val PAUSE_CLEARANCE = HIT_RADIUS
 
-    /** 節奏點提前多久出現，預設一趟（design〈T_pre 的建議〉，原型做成開關再定） */
+    /** 節奏點提前多久出現：上架版定案一趟（使用者 2026-12-23；design〈T_pre 的建議〉）；debug 版試玩設定可改 */
     val DEFAULT_T_PRE = TPre.ONE_PASS
 
     /** 兩點在遊玩區的距離，換成高度單位：√((Δx × 16/9)² ＋ Δy²) */

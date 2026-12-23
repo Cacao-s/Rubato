@@ -1,6 +1,7 @@
 package com.ruru.rubato.prototype
 
 import android.content.Context
+import com.ruru.rubato.core.geometry.Geometry
 import com.ruru.rubato.core.geometry.TPre
 import com.ruru.rubato.core.judge.JudgeConfig
 
@@ -10,10 +11,10 @@ import com.ruru.rubato.core.judge.JudgeConfig
  */
 data class PrototypeSettings(
     /** 節奏點提前幾趟出現（design〈T_pre 的建議〉：一趟、一趟半、兩趟） */
-    val tPre: TPre = TPre.ONE_PASS,
-    val perfectMs: Int = 50,
-    val greatMs: Int = 100,
-    val goodMs: Int = 150,
+    val tPre: TPre = Geometry.DEFAULT_T_PRE,
+    val perfectMs: Int = JudgeConfig.PERFECT_MS.toInt(),
+    val greatMs: Int = JudgeConfig.GREAT_MS.toInt(),
+    val goodMs: Int = JudgeConfig.GOOD_MS.toInt(),
     /** 遊玩畫面顯示 FPS 和時間統計 */
     val showStats: Boolean = true,
 ) {

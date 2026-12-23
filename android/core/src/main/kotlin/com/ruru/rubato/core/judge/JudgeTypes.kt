@@ -12,16 +12,17 @@ enum class Grade(val code: String, val scorePercent: Int) {
 }
 
 /**
- * 判定參數。時間範圍、按的範圍、放開的寬容都是「試玩原型再定」的預設值（F3、design〈待補〉）。
+ * 判定參數。時間範圍上架版定案（使用者 2026-12-23）：Perfect ±50、Great ±100、Good ±150 毫秒，常數在 [JudgeConfig.PERFECT_MS] 等（D-13）；
+ * 按的範圍、放開的寬容仍是「試玩原型再定」的預設值（F3、design〈待補〉）。
  * 時間是毫秒，距離是遊玩區高度單位（D-13）。
  */
 data class JudgeConfig(
-    /** Perfect：差距在 ±這麼多毫秒內（試玩原型再定） */
-    val perfectMs: Double = 50.0,
-    /** Great（試玩原型再定） */
-    val greatMs: Double = 100.0,
-    /** Good；超過就不算按到，時間過了 Good 還沒按是 Miss（試玩原型再定） */
-    val goodMs: Double = 150.0,
+    /** Perfect：差距在 ±這麼多毫秒內 */
+    val perfectMs: Double = PERFECT_MS,
+    /** Great */
+    val greatMs: Double = GREAT_MS,
+    /** Good；超過就不算按到，時間過了 Good 還沒按是 Miss */
+    val goodMs: Double = GOOD_MS,
     /** 按下要落在節奏點中心這個距離內（design：1.3 r，原型） */
     val hitRadius: Double = Geometry.HIT_RADIUS,
     /** 畫線後面的點：判定線經過時，手指離那個點這個距離內才算跟上（AI 定，試玩原型再定） */
@@ -37,6 +38,15 @@ data class JudgeConfig(
         }
         require(hitRadius > 0 && lineFollowRadius > 0) { "radii must be > 0" }
         require(holdReleaseToleranceMs >= 0 && lineChainWindowMs >= 0) { "tolerances must be >= 0" }
+    }
+
+    companion object {
+        /** 上架版定案的判定時間範圍（毫秒，使用者 2026-12-23）：Perfect ±50 */
+        const val PERFECT_MS = 50.0
+        /** Great ±100 */
+        const val GREAT_MS = 100.0
+        /** Good ±150 */
+        const val GOOD_MS = 150.0
     }
 
     /** 按下的時間差（按下 − 判定時間）換成判定；超過 Good 回 null（不算按到這個點） */
