@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rubato：我的心動節奏</title>
+<meta name="description" content="挑一首你自己的歌，Rubato 聽出節拍和旋律，做成可以玩、也可以自己改的節奏關卡。免費、沒有廣告、不用登入、不連網路。">
+<meta name="theme-color" content="#0F1430">
+<meta property="og:title" content="Rubato：我的心動節奏">
+<meta property="og:description" content="挑一首你自己的歌，做成可以玩、也可以自己改的節奏關卡。">
+<meta property="og:image" content="https://cacao-s.github.io/Rubato/img/og.png">
+<meta property="og:url" content="https://cacao-s.github.io/Rubato/">
+<meta property="og:type" content="website">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到內容</a>
+
+<div class="night">
+  <header class="bar wrap">
+    <a class="mark" href="./" aria-label="Rubato 首頁">Rubat<i aria-hidden="true"></i></a>
+    <nav aria-label="主要">
+      <a href="#support">支援</a>
+      <a href="privacy/">隱私權</a>
+    </nav>
+  </header>
+
+  <div class="intro wrap">
+    <h1>我的心動節奏</h1>
+    <div>
+      <p>挑一首你自己的歌。Rubato 聽出節拍和旋律，做成可以玩、也可以自己改的關卡。</p>
+      <p class="stores">iPhone、iPad、Android 版準備上架中。免費，沒有廣告。</p>
+    </div>
+  </div>
+
+  <figure class="field">
+    <canvas id="field" role="img" aria-label="遊玩畫面示範：判定線在畫面上下來回掃，碰到節奏點的時候按下"></canvas>
+    <figcaption class="wrap">
+      <div class="controls">
+        <button id="sound" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="play" d="M6 4.2v11.6l9.6-5.8z"/><path class="stop" d="M5.5 5.5h9v9h-9z"/></svg><span>播放音樂</span></button>
+        <fieldset>
+          <legend>主題</legend>
+          <label><input type="radio" name="theme" value="star" checked><span>星軌</span></label>
+          <label><input type="radio" name="theme" value="snow"><span>初雪</span></label>
+        </fieldset>
+      </div>
+      <p>這一關由 App 自動產生，歌是內建的示範歌〈bright song〉（haruta，CC0）。</p>
+    </figcaption>
+  </figure>
+</div>
+
+<main id="main" class="snow">
+  <section class="wrap row" aria-labelledby="notes">
+    <h2 id="notes">線碰到的時候，<wbr>按下去</h2>
+    <dl class="kinds">
+      <div>
+        <dt><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" class="ring"/><g class="petals"><circle cx="32" cy="20.5" r="9.5"/><circle cx="43" cy="28.5" r="9.5"/><circle cx="38.8" cy="41.3" r="9.5"/><circle cx="25.2" cy="41.3" r="9.5"/><circle cx="21" cy="28.5" r="9.5"/></g><circle cx="32" cy="32" r="5.5" class="gold"/></svg>點擊</dt>
+        <dd>線經過時點一下。</dd>
+      </div>
+      <div>
+        <dt><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" class="ring blue"/><g class="flake"><path d="M32 12v40M14.7 22l34.6 20M14.7 42l34.6-20"/><path d="M27 15.5l5 5 5-5M27 48.500l5-5 5 5M15.200 28l6.800-1.800-1.800-6.800M48.800 36l-6.800 1.800 1.800 6.800M15.200 36l6.800 1.800-1.800 6.800M48.800 28l-6.800-1.800 1.800-6.800"/></g></svg>長按</dt>
+        <dd>按住，直到長條被線吃完。</dd>
+      </div>
+      <div>
+        <dt><svg viewBox="0 0 64 64" aria-hidden="true"><path class="branch" d="M12 14l16 14 22 24"/><g class="bird"><g transform="translate(12 13) scale(.62)"><path d="M-8-3.5-12-1.5-8-.5zM7 0l6-2-1 6z"/><ellipse cx="1.5" cy="2" rx="8" ry="6"/><circle cx="-4.5" cy="-3" r="4.5"/><circle class="cheek" cx="-5.5" cy="-2" r="1.400"/></g><g transform="translate(28 27) scale(.62)"><path d="M-8-3.5-12-1.5-8-.5zM7 0l6-2-1 6z"/><ellipse cx="1.5" cy="2" rx="8" ry="6"/><circle cx="-4.5" cy="-3" r="4.5"/><circle class="cheek" cx="-5.5" cy="-2" r="1.400"/></g><g transform="translate(47 47) scale(1.15)"><path d="M-8-3.5-12-1.5-8-.5zM7 0l6-2-1 6z"/><ellipse cx="1.5" cy="2" rx="8" ry="6"/><circle cx="-4.5" cy="-3" r="4.5"/><circle class="cheek" cx="-5.5" cy="-2" r="1.400"/></g></g></svg>畫線</dt>
+        <dd>手指跟著線，經過每一個點。</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="wrap row" aria-labelledby="make">
+    <h2 id="make">從一首歌，<wbr>到你的關卡</h2>
+    <ol class="steps">
+      <li>
+        <h3>挑歌，選一段</h3>
+        <p>從你的音樂或檔案裡挑一首，拉出想玩的範圍。只想玩副歌也可以。</p>
+        <img src="img/range.webp" width="1280" height="589" loading="lazy" alt="選範圍畫面：整首歌的波形，左右兩個把手選出要玩的一段">
+      </li>
+      <li>
+        <h3>App 聽完，排好節奏點</h3>
+        <p>分析全在你的裝置上做。密的地方難、疏的地方簡單，最後算出一個難度。</p>
+      </li>
+      <li>
+        <h3>不滿意的地方，邊聽邊改</h3>
+        <p>點一下加一個點，按住加長按，拖過去畫一條線。節奏會自己對到拍子上，也能放慢來聽。</p>
+        <img src="img/editor.webp" width="1280" height="589" loading="lazy" alt="修改關卡畫面：節奏點、拍子格線、波形，可以增加或減少節奏點">
+      </li>
+      <li>
+        <h3>玩完看評級，再把關卡傳給朋友</h3>
+        <p>朋友有同一首歌就能玩。關卡檔裡只有節奏點，沒有音樂。</p>
+        <img src="img/result.webp" width="1280" height="589" loading="lazy" alt="結算畫面：評級、分數、最大連擊和各種判定的次數">
+      </li>
+    </ol>
+  </section>
+
+  <section class="wrap row" aria-labelledby="private">
+    <h2 id="private">你的歌留在<wbr>你的裝置上</h2>
+    <div class="prose">
+      <p>Rubato 不用登入，也不連網路。歌只在你的裝置上讀取和分析，不會上傳；我們看不到你聽什麼、玩了什麼。</p>
+      <p>換手機時，把備份檔帶過去就能還原關卡和最佳紀錄。詳細寫在<a href="privacy/">隱私權政策</a>。</p>
+    </div>
+  </section>
+
+  <section class="wrap row" aria-labelledby="support">
+    <h2 id="support">支援</h2>
+    <div class="faq">
+      <details>
+        <summary>哪些歌可以用？</summary>
+        <p>iPhone 和 iPad：音樂資料庫裡已下載、沒有版權保護的歌，或「檔案」App 裡的 MP3、AAC、ALAC、WAV。Android：手機裡的 MP3。</p>
+        <p>Apple Music 等串流服務下載的歌有版權保護，App 讀不到。</p>
+      </details>
+      <details>
+        <summary>聲音和畫面對不上</summary>
+        <p>到「設定」的「延遲校正」，跟著節拍點十二下。喇叭、有線耳機和每一副藍牙耳機會各記一個值。藍牙耳機的延遲比較大，換耳機後建議先校正。</p>
+      </details>
+      <details>
+        <summary>遊戲標了「找不到音樂」</summary>
+        <p>歌的檔案被移走或刪掉了。關卡還在，也還能玩，只是沒有聲音。選那個遊戲，按「重新指定音樂」就會恢復。</p>
+      </details>
+      <details>
+        <summary>同時要按的點有時候沒反應</summary>
+        <p>每台裝置能同時偵測的手指數不同，iPhone 最多 5 指。到「設定」的「觸控測試」量一次，之後遇到按不到的關卡，開始前會提醒你。</p>
+      </details>
+      <p class="contact">還有問題或建議，寫信到 <a href="mailto:amanda1991910@gmail.com">amanda1991910@gmail.com</a>，或到 <a href="https://github.com/Cacao-s/Rubato/issues">GitHub Issues</a> 回報。</p>
+    </div>
+  </section>
+
+  <footer class="wrap">
+    <p>Rubato</p>
+    <nav aria-label="頁尾">
+      <a href="privacy/">隱私權政策</a>
+      <a href="https://github.com/Cacao-s/Rubato">原始碼</a>
+    </nav>
+  </footer>
+</main>
+
+<audio id="song" src="demo-song.mp3" preload="none"></audio>
+<script src="demo-chart.js" defer></script>
+<script src="field.js" defer></script>
+</body>
+</html>
