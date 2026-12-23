@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.library.CoverImage
@@ -50,13 +51,13 @@ fun PrepareScreen(vm: AppViewModel) {
             CoverImage(game.song?.uri, 80.dp)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(game.displayTitle(), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                Text(game.displayTitle(), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(game.artist, "${clock(game.rangeStartMs)}–${clock(game.rangeEndMs)}").joinToString(" · "),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
+            Column(Modifier.padding(start = 16.dp), horizontalAlignment = Alignment.End) {
                 Text(stringResource(R.string.common_difficulty, game.difficulty), style = MaterialTheme.typography.titleMedium)
                 val best = state.bestRec
                 if (best != null) {
