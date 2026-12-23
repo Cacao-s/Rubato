@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI 與本機共用：跑單元測試（:core、:app）、編譯 debug APK、檢查合併後的 manifest 沒有網路權限（D-07、D-09）。
+# CI 與本機共用：跑單元測試（:core、:app）、編譯 debug 與 release（R8）APK、檢查合併後的 manifest 沒有網路權限（D-07、D-09）。
 # 用法：bash tools/ci/android.sh（在 repo 根目錄執行）
 set -euo pipefail
 
@@ -16,16 +16,18 @@ echo "== 多語系產生器：頭尾空白、連續空白、引號、換行照 J
 
 echo "== 單元測試與編譯 =="
 cd android
-./gradlew --no-daemon --console=plain :core:test :app:testDebugUnitTest :app:assembleDebug
+./gradlew --no-daemon --console=plain :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 
-echo "== 合併後的 manifest 不能有 INTERNET =="
-manifest=$(find app/build/intermediates -path '*merged_manifest*' -path '*debug*' -name AndroidManifest.xml | head -n 1)
-if [ -z "$manifest" ]; then
-  echo "找不到合併後的 manifest" >&2
-  exit 1
-fi
-if grep -q 'android.permission.INTERNET' "$manifest"; then
-  echo "合併後的 manifest 有 INTERNET 權限：$manifest" >&2
-  exit 1
-fi
-echo "OK：$manifest"
+for variant in debug release; do
+  echo "== 合併後的 manifest（$variant）不能有 INTERNET =="
+  manifest=$(find app/build/intermediates -path '*merged_manifest*' -path "*/$variant/*" -name AndroidManifest.xml | head -n 1)
+  if [ -z "$manifest" ]; then
+    echo "找不到合併後的 manifest（$variant）" >&2
+    exit 1
+  fi
+  if grep -q 'android.permission.INTERNET' "$manifest"; then
+    echo "合併後的 manifest 有 INTERNET 權限：$manifest" >&2
+    exit 1
+  fi
+  echo "OK：$manifest"
+done
