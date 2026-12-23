@@ -34,13 +34,14 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
         with:
           install_args: xcodegen
+      - run: sudo xcode-select -s /Applications/Xcode_27.3.app
       - run: make check-ios
       - uses: actions/upload-artifact@v7
         if: failure()

@@ -28,7 +28,7 @@ Apple Music 訂閱的歌有 DRM，任何 App 都讀不到內容，不能拿來�
 
 ## 開發
 
-需要 Python 3。Mac 另外需要 [mise](https://mise.jdx.dev/)，JDK 17 和 XcodeGen 由它安裝。改 Android 要有 Android SDK，改 iOS 要有 Xcode 26 以上。Windows 只能做 Android：自己裝 JDK 17，並把下面的 `make` 換成 `.\make.ps1`。
+需要 Python 3。Mac 另外需要 [mise](https://mise.jdx.dev/)，JDK 17 和 XcodeGen 由它安裝。改 Android 要有 Android SDK，改 iOS 要有 Xcode 27 以上。Windows 只能做 Android：自己裝 JDK 17，並把下面的 `make` 換成 `.\make.ps1`。
 
 ```bash
 make setup       # 準備 JDK、Android SDK、XcodeGen
