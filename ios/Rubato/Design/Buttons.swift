@@ -53,6 +53,7 @@ private struct ThemedButtonBody: View {
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .brightness(configuration.isPressed && kind == .primary ? -0.06 : 0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { if $0 { UiSound.button.play() } }
     }
 
     private var tight: Bool { layout.width < 360 || (!layout.roomy && dynamicTypeSize > .xLarge) }
@@ -122,6 +123,7 @@ private struct IconButtonBody: View {
             .opacity(isEnabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { if $0 { UiSound.button.play() } }
     }
 }
 

@@ -1,15 +1,11 @@
 import RubatoCore
 
 public struct PlayOptions: Equatable, Sendable {
-    public var compensationMs: Int
     public var hitSound: Bool
     public var hitOnBluetooth: Bool
     public var refresh: RefreshChoice
 
-    public init(
-        compensationMs: Int = 0, hitSound: Bool = true, hitOnBluetooth: Bool = false, refresh: RefreshChoice = .max
-    ) {
-        self.compensationMs = compensationMs
+    public init(hitSound: Bool = true, hitOnBluetooth: Bool = false, refresh: RefreshChoice = .max) {
         self.hitSound = hitSound
         self.hitOnBluetooth = hitOnBluetooth
         self.refresh = refresh

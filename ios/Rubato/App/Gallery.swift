@@ -123,6 +123,9 @@
             case "s7-first": result(.first)
             case "s7-kept": result(.unchanged, changed: true)
             case "s9": if let model { SettingsView(settings: model.settingsState, onOpen: { _ in }, onBack: {}) }
+            case "s9-restore":
+                if let model { SettingsView(settings: model.settingsState, onOpen: { _ in }, onRestoreDemo: {}, onBack: {}) }
+                NoticeOverlay(notice: Notice(UiText(.s9_demo_restored), problem: false)) { _ in }
             case "s10": calibration(.idle(nil))
             case "s10-start": calibration(.idle(.scattered), fromStart: true, saved: nil)
             case "s10-running": calibration(.running, taps: 6)

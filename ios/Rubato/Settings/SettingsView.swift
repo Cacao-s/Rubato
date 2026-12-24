@@ -13,6 +13,7 @@ struct SettingsView: View {
     @ObservedObject private var localizer = Localizer.shared
     @ObservedObject var settings: SettingsState
     let onOpen: (SettingsPage) -> Void
+    var onRestoreDemo: (() -> Void)?
     let onBack: () -> Void
 
     var body: some View {
@@ -36,7 +37,9 @@ struct SettingsView: View {
         }
         .pagePadding()
         .padding(.bottom, -layout.pageBottom)
+        .animation(.easeOut(duration: 0.2), value: onRestoreDemo == nil)
         .onAppear { settings.refreshOutput() }
+        .onChange(of: settings.game.uiSound) { if $0 { UiSound.result.play() } }
     }
 
     @ViewBuilder
@@ -110,6 +113,10 @@ struct SettingsView: View {
     @ViewBuilder
     private var pages: some View {
         DisclosureRow(title: tr(.settings_backup), id: "s9.backup") { onOpen(.backup) }
+        if let onRestoreDemo {
+            Hairline()
+            ActionRow(title: tr(.settings_restore_demo), systemImage: "arrow.counterclockwise", id: "s9.restoreDemo", action: onRestoreDemo)
+        }
         Hairline()
         DisclosureRow(title: tr(.settings_how_to_play), id: "s9.howTo") { onOpen(.howTo) }
         Hairline()

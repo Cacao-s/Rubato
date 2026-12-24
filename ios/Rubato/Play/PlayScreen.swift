@@ -8,6 +8,7 @@ struct PlayScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var stage = PlayStage()
     @ObservedObject var controller: PlayController
+    let onCalibrate: () -> Void
     let onExit: () -> Void
 
     var body: some View {
@@ -17,6 +18,7 @@ struct PlayScreen: View {
                 .accessibilityLabel(tr(.s5_play_area))
                 .accessibilityAddTraits(.allowsDirectInteraction)
                 .accessibilityHidden(!playing)
+                .accessibilitySortPriority(1)
             ZStack {
                 if playing { PlayCorner(content: corner) }
                 panel
@@ -72,7 +74,9 @@ struct PlayScreen: View {
     private var panel: some View {
         switch controller.phase {
         case .paused(let reason, let notice) where !controller.isTrial:
-            PauseMenu(controller: controller, reason: reason, notice: notice, onEnd: leave)
+            PauseMenu(
+                controller: controller, reason: reason, notice: notice, uncalibrated: controller.uncalibrated, onCalibrate: onCalibrate, onEnd: leave
+            )
                 .dialogTransition(reduceMotion)
         case .blocked(let notice):
             BlockedPanel(

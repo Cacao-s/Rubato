@@ -58,7 +58,7 @@ public final class PlayGame {
     public let rangeEndMs: Int64
     public let judgeConfig: JudgeConfig
     public let tPre: TPre
-    public let compensationMs: Double
+    public var compensationMs: Double
 
     public let notes: [Note]
     public let sweep: Sweep

@@ -121,17 +121,23 @@ final class FakeGameAudio: GameAudio {
     var playing = false
     var released = false
     var hits: [Float] = []
-    let interrupt: InterruptionHandler
+    private let onInterrupted: InterruptionHandler
 
     init(
         hasMusic: Bool, envelope: GainEnvelope, options: PlayOptions, hitSoundFile: URL?,
-        interrupt: @escaping InterruptionHandler
+        outputDevice: OutputDevice?, onInterrupted: @escaping InterruptionHandler
     ) {
         self.hasMusic = hasMusic
         self.envelope = envelope
         self.options = options
         self.hitSoundFile = hitSoundFile
-        self.interrupt = interrupt
+        self.outputDevice = outputDevice
+        self.onInterrupted = onInterrupted
+    }
+
+    func interrupt(_ interruption: AudioInterruption) {
+        outputDevice = interruption.output
+        onInterrupted(interruption)
     }
 
     func playFrom(_ songUs: Int64) -> Bool {
@@ -191,7 +197,7 @@ final class FakeAudio: AudioSystem {
     ) -> any GameAudio {
         let audio = FakeGameAudio(
             hasMusic: pcm != nil, envelope: envelope, options: options, hitSoundFile: hitSoundFile,
-            interrupt: onInterrupted)
+            outputDevice: currentOutput, onInterrupted: onInterrupted)
         audio.allowed = gameAllowed
         games.append(audio)
         return audio

@@ -1,3 +1,4 @@
+import RubatoCore
 import RubatoKit
 import RubatoRender
 import SwiftUI
@@ -6,10 +7,13 @@ import UIKit
 struct PauseMenu: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var confirmingEnd = false
     let controller: PlayController
     let reason: UiText?
     let notice: UiText?
+    let uncalibrated: OutputDevice?
+    let onCalibrate: () -> Void
     let onEnd: () -> Void
 
     var body: some View {
@@ -30,15 +34,19 @@ struct PauseMenu: View {
                     .themeType(.heading)
                     .accessibilityIdentifier("s6.score")
                 if let reason { WarningLine(reason.text()).accessibilityIdentifier("s6.reason") }
+                if let uncalibrated { calibrationLine(uncalibrated) }
                 if let notice { WarningLine(notice.text()).accessibilityIdentifier("s6.notice") }
             }
             .foregroundStyle(theme.text)
         } actions: {
             VStack(spacing: 10) {
-                Button(tr(.s6_resume), action: controller.resume)
-                    .buttonStyle(.themed(.primary, expands: true))
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("s6.resume")
+                HStack(spacing: 10) {
+                    if uncalibrated != nil, largeType { calibrate(expands: true) }
+                    Button(tr(.s6_resume), action: controller.resume)
+                        .buttonStyle(.themed(.primary, expands: true))
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("s6.resume")
+                }
                 HStack(alignment: .top, spacing: 10) {
                     Button(tr(.s6_restart), action: controller.restart)
                         .buttonStyle(.themed(.secondary, expands: true))
@@ -62,6 +70,23 @@ struct PauseMenu: View {
             await pause(ms: 3_000)
             if !Task.isCancelled { confirmingEnd = false }
         }
+    }
+
+    private var largeType: Bool { dynamicTypeSize > .xLarge }
+
+    private func calibrationLine(_ output: OutputDevice) -> some View {
+        HStack(spacing: 12) {
+            WarningLine(tr(.s6_uncalibrated, outputLabel(output)))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("s6.uncalibrated")
+            if !largeType { calibrate(expands: false).fixedSize() }
+        }
+    }
+
+    private func calibrate(expands: Bool) -> some View {
+        Button(tr(.s6_calibrate), action: onCalibrate)
+            .buttonStyle(.themed(.secondary, expands: expands))
+            .accessibilityIdentifier("s6.calibrate")
     }
 
     private var progress: String {

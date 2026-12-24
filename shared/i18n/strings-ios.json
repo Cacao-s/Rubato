@@ -60,6 +60,13 @@
     "s5_trial_end": {"zh-Hant": "結束試玩", "en": "End trial"},
     "s5_trial": {"zh-Hant": "試玩", "en": "Trial"},
     "s5_play_area": {"zh-Hant": "遊玩區。判定線經過節奏點時按下去。", "en": "Play area. Tap each note as the line crosses it."},
+    "output_named": {"zh-Hant": "%1$s %2$s", "en": "%1$s %2$s"},
+    "s6_reason_output_calibrated": {"zh-Hant": "輸出裝置換了，已換成「%1$s」的校正值", "en": "Output device changed. Now using the calibration for \"%1$s\"."},
+    "s6_uncalibrated": {"zh-Hant": "換到「%1$s」，還沒校正延遲，\n判定可能偏掉", "en": "\"%1$s\" isn't calibrated yet, so timing may be off."},
+    "s6_calibrate": {"zh-Hant": "去校正", "en": "Calibrate"},
+    "settings_restore_demo": {"zh-Hant": "恢復示範歌曲", "en": "Restore the demo song"},
+    "s9_demo_restored": {"zh-Hant": "已恢復示範歌曲，在遊戲列表裡", "en": "Demo song restored. It's in your game list."},
+    "s9_demo_failed": {"zh-Hant": "沒有恢復成功，請檢查空間再試一次", "en": "The demo song wasn't restored. Check the free space and try again."},
     "s6_reason_call": {"zh-Hant": "有來電或別的 App 用了聲音，已自動暫停", "en": "A call or another app took over the sound. Paused automatically."}
   }
 }

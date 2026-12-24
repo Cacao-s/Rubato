@@ -1,4 +1,5 @@
 import Foundation
+import RubatoCore
 
 /// A string key plus its arguments, translated when it is shown.
 public struct UiText: Equatable, Sendable {
@@ -26,6 +27,21 @@ public struct UiText: Equatable, Sendable {
 
     /// The text in the language the app shows now. Reading it in a SwiftUI body tracks language changes.
     @MainActor public func text() -> String { Localizer.shared.text(self) }
+}
+
+/// What the app calls an output: its kind, and its name unless it is the built-in speaker.
+public func outputName(_ device: OutputDevice?) -> UiText {
+    guard let device else { return UiText(.output_unknown) }
+    let kind =
+        switch device.kind {
+        case .speaker: UiText(.output_speaker)
+        case .wired: UiText(.output_wired)
+        case .bluetooth: UiText(.output_bluetooth)
+        case .usb: UiText(.output_usb)
+        case .other: UiText(.output_other)
+        }
+    if device.kind == .speaker || device.name.isEmpty { return kind }
+    return UiText(.output_named, .text(kind), .string(device.name))
 }
 
 extension StringKey {

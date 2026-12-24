@@ -8,17 +8,26 @@ struct PlayControllerTests {
     private let audio = FakeAudio()
     private let controller: PlayController
     private let scores = Scores()
+    private let measured = Measured()
+    private let buds = OutputDevice(kind: .bluetooth, name: "Buds")
+    private let budsName = UiText(.output_named, .text(UiText(.output_bluetooth)), "Buds")
 
     @MainActor final class Scores { var all: [ScoreSummary] = [] }
+    @MainActor final class Measured { var offsets = [OutputDevice(kind: .speaker, name: ""): 40] }
 
     init() {
         let silence = DecodedPcm(sampleRate: 1_000, startFrame: 0, samples: [Int16](repeating: 0, count: 70_000))
         let scores = scores
+        let measured = measured
         controller = PlayController(
             song: PlayableSong(
                 title: "recreate", artist: nil, pcm: silence, chart: DemoChart.build(),
                 rangeStartMs: DemoChart.rangeStartMs, rangeEndMs: DemoChart.rangeEndMs, difficulty: 1),
-            options: PlayOptions(compensationMs: 40), audio: audio, hitSoundFile: nil,
+            options: PlayOptions(), audio: audio, hitSoundFile: nil,
+            latencyOf: { device in
+                device.flatMap { measured.offsets[$0] }.map { OutputLatency(offsetMs: $0, basis: .measured) }
+                    ?? OutputLatency(offsetMs: 200, basis: .preset)
+            },
             onFinished: { scores.all.append($0) })
     }
 
@@ -73,15 +82,68 @@ struct PlayControllerTests {
         for (reason, text) in [
             (AudioInterruptionReason.focusLoss, UiText(.s6_reason_focus_loss)),
             (.focusLossTransient, UiText(.s6_reason_call)), (.becomingNoisy, UiText(.s6_reason_noisy)),
-            (.outputChanged, UiText(.s6_reason_output_changed, "bluetooth Buds")),
+            (.outputChanged, UiText(.s6_reason_output_changed, .text(UiText(.output_speaker)))),
         ] {
             controller.start()
-            game.interrupt(AudioInterruption(reason, output: OutputDevice(kind: .bluetooth, name: "Buds")))
+            game.interrupt(AudioInterruption(reason, output: audio.currentOutput))
             #expect(controller.phase == .paused(reason: text))
+            #expect(controller.uncalibrated == nil)
         }
         controller.start()
         controller.onHostPaused()
         #expect(controller.phase == .paused(reason: UiText(.s6_reason_left)))
+    }
+
+    /// Judging with the latency of the headphones that were just unplugged would make every tap a miss.
+    @Test func aCalibratedOutputBringsItsOwnLatency() {
+        measured.offsets[buds] = 210
+        controller.start()
+        frame(at: 10_000)
+        #expect(controller.judgeTime(0) == 9_960)
+        game.interrupt(AudioInterruption(.outputChanged, output: buds))
+        #expect(controller.phase == .paused(reason: UiText(.s6_reason_output_calibrated, .text(budsName))))
+        #expect(controller.uncalibrated == nil)
+        controller.resume()
+        frame(at: 10_000)
+        #expect(controller.judgeTime(0) == 9_790)
+        #expect(controller.game.compensationMs == 210)
+    }
+
+    @Test func anUncalibratedOutputIsAskedAboutUntilTheGameGoesOn() {
+        controller.start()
+        game.interrupt(AudioInterruption(.outputChanged, output: buds))
+        #expect(controller.phase == .paused(reason: nil))
+        #expect(controller.uncalibrated == buds)
+        #expect(controller.game.compensationMs == 200)
+        controller.resume()
+        #expect(controller.uncalibrated == nil)
+        controller.pause()
+        #expect(controller.uncalibrated == nil)
+    }
+
+    @Test func calibratingDuringThePauseChangesTheLatencyAndTheReason() {
+        controller.start()
+        game.interrupt(AudioInterruption(.outputChanged, output: buds))
+        controller.calibrationClosed()
+        #expect(controller.uncalibrated == buds)
+        measured.offsets[buds] = 185
+        controller.calibrationClosed()
+        #expect(controller.uncalibrated == nil)
+        #expect(controller.phase == .paused(reason: UiText(.s6_reason_output_calibrated, .text(budsName))))
+        controller.resume()
+        #expect(controller.game.compensationMs == 185)
+    }
+
+    @Test func anOutputChangedDuringThePauseCountsToo() {
+        controller.start()
+        controller.pause()
+        game.interrupt(AudioInterruption(.outputChanged, output: buds))
+        #expect(controller.phase == .paused(reason: nil))
+        #expect(controller.uncalibrated == buds)
+        game.interrupt(AudioInterruption(.becomingNoisy, output: audio.currentOutput))
+        #expect(controller.phase == .paused(reason: UiText(.s6_reason_output_calibrated, .text(UiText(.output_speaker)))))
+        #expect(controller.uncalibrated == nil)
+        #expect(controller.game.compensationMs == 40)
     }
 
     @Test func aTapOnTimeScoresAndSounds() {

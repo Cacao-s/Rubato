@@ -36,28 +36,34 @@ public final class PlayController: ObservableObject {
     /// Called whenever `phase` changes, so a display link that stopped can start again.
     public var onRenderNeeded: (() -> Void)?
     public private(set) var pausedAtMs = -Double.infinity
+    /// The output that took over since the game last played, when it has no calibration of its own.
+    @Published public private(set) var uncalibrated: OutputDevice?
 
     private let onFinished: @MainActor (ScoreSummary) -> Void
     private let now: () -> Int64
     private var resumeFromMs: Double
-    private let compensationMs: Double
+    private let latencyOf: @MainActor (OutputDevice?) -> OutputLatency
+    private var output: OutputDevice?
+    private var playedOutput: OutputDevice?
     private let renderCues = PlayGame.HitCount()
     private let touchCues = PlayGame.HitCount()
     private var finishPosted = false
 
     init(
         song: PlayableSong, options: PlayOptions, audio system: any AudioSystem, hitSoundFile: URL?,
-        isTrial: Bool = false, now: @escaping () -> Int64 = HostClock.now, onFinished: @escaping @MainActor (ScoreSummary) -> Void
+        isTrial: Bool = false, latencyOf: @escaping @MainActor (OutputDevice?) -> OutputLatency,
+        now: @escaping () -> Int64 = HostClock.now, onFinished: @escaping @MainActor (ScoreSummary) -> Void
     ) {
         self.song = song
         self.options = options
         self.isTrial = isTrial
         self.now = now
         self.onFinished = onFinished
-        compensationMs = Double(options.compensationMs)
+        self.latencyOf = latencyOf
+        output = system.currentOutput
         game = PlayGame(
             chart: song.chart, rangeStartMs: song.rangeStartMs, rangeEndMs: song.rangeEndMs, judgeConfig: JudgeConfig(),
-            tPre: .onePass, compensationMs: Double(options.compensationMs))
+            tPre: .onePass, compensationMs: Double(latencyOf(output).offsetMs))
         scene = PlayScene(game: game, silent: song.pcm == nil)
         resumeFromMs = game.leadStartMs
         audio = system.gameAudio(
@@ -94,7 +100,9 @@ public final class PlayController: ObservableObject {
             }
             return
         }
-        game.resume(fromJudgeMs: resumeFromMs - compensationMs - Self.judgeLagMs, countdownEndMs: pausedAtMs)
+        playedOutput = audio.outputDevice
+        use(playedOutput)
+        game.resume(fromJudgeMs: resumeFromMs - game.compensationMs - Self.judgeLagMs, countdownEndMs: pausedAtMs)
         phase = .playing
     }
 
@@ -142,19 +150,51 @@ public final class PlayController: ObservableObject {
     }
 
     private func onInterrupted(_ interruption: AudioInterruption) {
-        let output = interruption.output.map { "\($0.kind.code) \($0.name)" } ?? "-"
+        let moved = interruption.output != output
+        let basis = use(interruption.output)
         switch interruption.reason {
         case .focusLoss: pause(UiText(.s6_reason_focus_loss))
         case .focusLossTransient: pause(UiText(.s6_reason_call))
-        case .becomingNoisy: pause(UiText(.s6_reason_noisy))
-        case .outputChanged: pause(UiText(.s6_reason_output_changed, .string(output)))
+        case .becomingNoisy where phase == .playing: pause(UiText(.s6_reason_noisy))
+        case .becomingNoisy, .outputChanged:
+            var reason: UiText?
+            if moved, basis == .measured {
+                reason = calibratedReason
+            } else if uncalibrated == nil {
+                reason = UiText(.s6_reason_output_changed, .text(outputName(output)))
+            }
+            if case .paused = phase, moved { phase = .paused(reason: reason) } else { pause(reason) }
         }
     }
+
+    // MARK: Latency
+
+    private var calibratedReason: UiText { UiText(.s6_reason_output_calibrated, .text(outputName(output))) }
+
+    /// S10 was opened from the pause menu and closed again.
+    func calibrationClosed() {
+        let asked = uncalibrated != nil
+        if use(output) == .measured, asked, case .paused = phase { phase = .paused(reason: calibratedReason) }
+    }
+
+    @discardableResult
+    private func use(_ device: OutputDevice?) -> OutputLatency.Basis {
+        let latency = latencyOf(device)
+        output = device
+        game.compensationMs = Double(latency.offsetMs)
+        uncalibrated = latency.basis == .preset && device != playedOutput ? device : nil
+        return latency.basis
+    }
+
+    #if DEBUG
+        /// Acts as if `device` had just taken over the sound: a simulator cannot switch outputs.
+        public func pretendOutput(_ device: OutputDevice) { onInterrupted(AudioInterruption(.outputChanged, output: device)) }
+    #endif
 
     // MARK: Touch
 
     /// Song time used for judging a touch at a `HostClock` time, in milliseconds.
-    public func judgeTime(_ nanos: Int64) -> Double { Double(audio.songTimeAt(nanos)) / 1000 - compensationMs }
+    public func judgeTime(_ nanos: Int64) -> Double { Double(audio.songTimeAt(nanos)) / 1000 - game.compensationMs }
 
     /// Touches of one system event, their times from `judgeTime(_:)`.
     public func onTouch(_ events: [TouchEvent]) {
@@ -180,7 +220,7 @@ public final class PlayController: ObservableObject {
         let live = phase == .playing
         scene.displayMs = Double(audio.songTimeAt(presentNanos)) / 1000
         renderCues.clear()
-        game.advance({ Double(audio.songTimeAt(now())) / 1000 - compensationMs - Self.judgeLagMs }, cues: renderCues)
+        game.advance({ Double(audio.songTimeAt(now())) / 1000 - game.compensationMs - Self.judgeLagMs }, cues: renderCues)
         playCues(renderCues)
         game.snapshot(scene.frame, displayMs: scene.displayMs)
         if scene.frame.running, scene.displayMs >= game.endMs, !finishPosted {

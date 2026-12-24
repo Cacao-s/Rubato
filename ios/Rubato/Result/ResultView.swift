@@ -38,12 +38,14 @@ struct ResultView: View {
         if reduceMotion {
             hit = true
             counted = true
+            UiSound.result.play()
             return
         }
         await pause(ms: RankStage.sweepMs)
         if Task.isCancelled { return }
         hit = true
         Haptics.impact(.medium)
+        UiSound.result.play()
         withAnimation(.easeOut(duration: 0.9)) { counted = true }
     }
 

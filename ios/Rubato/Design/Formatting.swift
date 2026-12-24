@@ -31,15 +31,4 @@ func rankText(_ rank: Rank?) -> String { rank.map(rankLabel) ?? "–" }
 func formatOffset(_ ms: Int) -> String { String(format: "%+ld", ms) }
 
 @MainActor
-func outputLabel(_ device: OutputDevice?) -> String {
-    guard let device else { return tr(.output_unknown) }
-    let kind =
-        switch device.kind {
-        case .speaker: tr(.output_speaker)
-        case .wired: tr(.output_wired)
-        case .bluetooth: tr(.output_bluetooth)
-        case .usb: tr(.output_usb)
-        case .other: tr(.output_other)
-        }
-    return device.kind == .speaker || device.name.isEmpty ? kind : "\(kind) \(device.name)"
-}
+func outputLabel(_ device: OutputDevice?) -> String { outputName(device).text() }

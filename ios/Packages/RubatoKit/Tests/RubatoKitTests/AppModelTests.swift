@@ -22,6 +22,24 @@ struct AppModelTests {
         #expect(app.model.list.isEmpty)
     }
 
+    @Test func aDeletedDemoSongCanBeRestoredOnce() async throws {
+        let app = try await Harness(demo: true)
+        #expect(!app.model.canRestoreDemo)
+        app.model.restoreDemoSong()
+        app.model.deleteGame(app.model.list[0].id)
+        try await waitUntil("deleted") { app.model.list.isEmpty }
+        try await app.createGame("Mine")
+        #expect(app.model.canRestoreDemo)
+        app.model.restoreDemoSong()
+        app.model.restoreDemoSong()
+        try await waitUntil("restored") { app.model.message?.text == UiText(.s9_demo_restored) }
+        #expect(app.model.list.count { $0.isDemo } == 1)
+        #expect(app.model.list.count == 2)
+        #expect(app.model.selectedId == app.model.list.first { $0.isDemo }?.id)
+        #expect(app.model.missingIds.isEmpty)
+        #expect(!app.model.canRestoreDemo)
+    }
+
     @Test func sortIsRememberedAndSelectsTheFirst() async throws {
         let app = try await Harness()
         try await app.createGame("B")
@@ -235,7 +253,11 @@ struct AppModelTests {
         app.model.acceptMissingMusic()
         #expect(app.model.screen == .play)
         #expect(!app.audio.games[0].hasMusic)
-        #expect(app.audio.games[0].options.compensationMs == DefaultLatency.touchOnlyMs)
+        #expect(app.model.play?.game.compensationMs == Double(DefaultLatency.touchOnlyMs))
+        app.model.play?.start()
+        app.audio.games[0].interrupt(AudioInterruption(.outputChanged, output: OutputDevice(kind: .bluetooth, name: "Buds")))
+        #expect(app.model.play?.uncalibrated == nil)
+        #expect(app.model.play?.game.compensationMs == Double(DefaultLatency.touchOnlyMs))
     }
 
     @Test func newBluetoothOutputIsCalibratedFirst() async throws {
@@ -249,7 +271,29 @@ struct AppModelTests {
         app.model.settingsState.saveCalibration(buds, offsetMs: 210, by: CalibrationEntry.byTap)
         app.model.backToPrepare()
         #expect(app.model.screen == .play)
-        #expect(app.audio.games[0].options.compensationMs == 210)
+        #expect(app.model.play?.game.compensationMs == 210)
+    }
+
+    @Test func calibrationOpenedFromThePauseReturnsToTheSameGame() async throws {
+        let app = try await Harness()
+        let game = try await app.createGame("Song")
+        app.model.openPrepare(game.id)
+        try await waitUntil("play") { app.model.screen == .play }
+        let play = try #require(app.model.play)
+        play.start()
+        let buds = OutputDevice(kind: .bluetooth, name: "Buds")
+        app.audio.currentOutput = buds
+        app.audio.games[0].interrupt(AudioInterruption(.outputChanged, output: buds))
+        #expect(play.uncalibrated == buds)
+        app.model.go(.calibrate)
+        app.model.settingsState.saveCalibration(buds, offsetMs: 210, by: CalibrationEntry.byTap)
+        app.model.leaveCalibration()
+        #expect(app.model.screen == .play)
+        #expect(app.model.play === play)
+        #expect(play.uncalibrated == nil)
+        play.resume()
+        #expect(play.phase == .playing)
+        #expect(play.game.compensationMs == 210)
     }
 
     @Test func tooManyFingersIsWarnedOncePerLevelVersion() async throws {

@@ -122,6 +122,7 @@ public final class AppModel: ObservableObject {
     private var listJob: Task<Void, Never>?
     private var startJob: Task<Void, Never>?
     private var trialFromEditor: Int64?
+    private var restoringDemo = false
     private weak var calibration: CalibrationModel?
 
     public init(_ env: AppEnvironment) throws {
@@ -176,10 +177,17 @@ public final class AppModel: ObservableObject {
         _ games: GameRepository, _ prefs: LibraryPrefs, _ resources: AppResources, nowMs: Int64
     ) throws {
         if prefs.demoSeeded { return }
+        try addDemoSong(games, resources, nowMs: nowMs)
+        prefs.demoSeeded = true
+    }
+
+    @discardableResult
+    nonisolated private static func addDemoSong(
+        _ games: GameRepository, _ resources: AppResources, nowMs: Int64
+    ) throws -> String {
         try games.create(
             DemoSong.ref, rangeStartMs: DemoSong.rangeStartMs, rangeEndMs: DemoSong.rangeEndMs,
             chart: DemoSong.loadChart(resources), nowMs: nowMs)
-        prefs.demoSeeded = true
     }
 
     public var appVersion: String { env.appVersion }
@@ -244,6 +252,27 @@ public final class AppModel: ObservableObject {
                 prefs.forgetWarned(id)
                 if let uri, try games.usageOf(uri) == 0 { files.release(uri) }
             }
+        }
+    }
+
+    public var canRestoreDemo: Bool { listLoaded && !listError && !list.contains(where: \.isDemo) }
+
+    /// Puts the demo song back in the list after it was deleted, and selects it.
+    public func restoreDemoSong() {
+        guard canRestoreDemo, !restoringDemo else { return }
+        restoringDemo = true
+        Task {
+            do {
+                let id = try await offMain { [games, resources, now = env.nowMs()] in
+                    try Self.addDemoSong(games, resources, nowMs: now)
+                }
+                await loadList()
+                selectedId = id
+                message = Notice(UiText(.s9_demo_restored), problem: false)
+            } catch {
+                message = Notice(UiText(.s9_demo_failed), problem: true)
+            }
+            restoringDemo = false
         }
     }
 
@@ -731,6 +760,13 @@ public final class AppModel: ObservableObject {
         evaluate(state)
     }
 
+    /// S10 goes back to where it was opened: the paused game or S14.
+    public func leaveCalibration() {
+        guard let play else { return backToPrepare() }
+        play.calibrationClosed()
+        screen = .play
+    }
+
     /// S15: understood, start.
     public func tutorialDone() {
         device.tutorialSeen = true
@@ -753,9 +789,12 @@ public final class AppModel: ObservableObject {
     // MARK: Playing (S5 to S7)
 
     /// Latency to take off for the current output, for judging and for adding notes while playing.
-    private func compensation(hasMusic: Bool) -> Int {
-        guard hasMusic else { return DefaultLatency.touchOnlyMs }
-        return env.audio.currentOutput.map(device.offsetFor) ?? DefaultLatency.forKind(.speaker)
+    private func compensation(hasMusic: Bool) -> Int { latency(env.audio.currentOutput, hasMusic: hasMusic).offsetMs }
+
+    private func latency(_ output: OutputDevice?, hasMusic: Bool) -> OutputLatency {
+        guard hasMusic else { return OutputLatency(offsetMs: DefaultLatency.touchOnlyMs, basis: .touchOnly) }
+        guard let output else { return OutputLatency(offsetMs: DefaultLatency.forKind(.speaker), basis: .preset) }
+        return OutputLatency(offsetMs: device.offsetFor(output), basis: device.calibrationEntry(output) == nil ? .preset : .measured)
     }
 
     public func replay() {
@@ -767,11 +806,14 @@ public final class AppModel: ObservableObject {
         endPlay()
         let saved = settingsState.game
         let options = PlayOptions(
-            compensationMs: compensation(hasMusic: song.pcm != nil), hitSound: saved.hitSound,
-            hitOnBluetooth: saved.hitSoundBluetooth, refresh: device.refreshChoice)
+            hitSound: saved.hitSound, hitOnBluetooth: saved.hitSoundBluetooth, refresh: device.refreshChoice)
+        let hasMusic = song.pcm != nil
         play = PlayController(
             song: song, options: options, audio: env.audio, hitSoundFile: theme.hitSoundFile.map(resources.url),
-            isTrial: isTrial
+            isTrial: isTrial,
+            latencyOf: { [weak self] in
+                self?.latency($0, hasMusic: hasMusic) ?? OutputLatency(offsetMs: DefaultLatency.touchOnlyMs, basis: .touchOnly)
+            }
         ) { [weak self] summary in
             self?.playFinished(song, summary, gameId: gameId, songUri: songUri)
         }

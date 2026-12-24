@@ -28,6 +28,7 @@ struct RootView: View {
         .environment(\.locale, localizer.locale)
         .environment(\.loadCover, CoverLoader(model))
         .hidesHomeIndicator(screen == .play)
+        .onReceive(model.settingsState.$game) { UiSound.enabled = $0.uiSound }
     }
 
     private struct ScreenKey: Hashable {
@@ -52,16 +53,18 @@ struct RootView: View {
         case .prepare: PrepareScreen(model: model)
         case .howTo: HowToPlayView(confirmLabel: tr(.how_to_confirm_start), onConfirm: model.tutorialDone) { model.go(.games) }
         case .calibrate:
-            CalibrationScreen(model: model, fromStart: true, onDone: model.backToPrepare) {
-                model.skipCalibration()
-                if model.screen == .calibrate { model.backToPrepare() }
-            }
+            CalibrationScreen(model: model, fromStart: model.play == nil, onDone: model.leaveCalibration, onSkip: model.play == nil ? { skipCalibration() } : nil)
         case .touchTest: TouchTestScreen(settings: model.settingsState, onDone: model.backToPrepare)
-        case .play: Held(model.play) { PlayScreen(controller: $0, onExit: model.exitPlay) }
+        case .play: Held(model.play) { PlayScreen(controller: $0, onCalibrate: { model.go(.calibrate) }, onExit: model.exitPlay) }
         case .result: ResultScreen(model: model)
         case .appSettings: SettingsHost(model: model, entry: settingsPage) { model.go(.games) }
         case .edit: Held(model.editor) { EditorScreen(controller: $0) }
         }
+    }
+
+    private func skipCalibration() {
+        model.skipCalibration()
+        if model.screen == .calibrate { model.backToPrepare() }
     }
 
     @ViewBuilder

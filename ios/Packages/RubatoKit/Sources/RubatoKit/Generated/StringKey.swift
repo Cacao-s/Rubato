@@ -59,6 +59,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case language_zh_hant
     case offset_ms
     case output_bluetooth
+    case output_named
     case output_other
     case output_speaker
     case output_unknown
@@ -286,6 +287,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s5_silent
     case s5_trial
     case s5_trial_end
+    case s6_calibrate
     case s6_end_confirm
     case s6_end_note
     case s6_paused
@@ -293,11 +295,13 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s6_reason_focus_loss
     case s6_reason_left
     case s6_reason_noisy
+    case s6_reason_output_calibrated
     case s6_reason_output_changed
     case s6_reason_touch_cancelled
     case s6_restart
     case s6_resume
     case s6_score_combo
+    case s6_uncalibrated
     case s7_best
     case s7_good
     case s7_great
@@ -370,6 +374,8 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s8_timeline
     case s8_trial
     case s8_undo
+    case s9_demo_failed
+    case s9_demo_restored
     case settings_about
     case settings_backup
     case settings_calibrate_button
@@ -381,6 +387,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case settings_how_to_play
     case settings_language
     case settings_refresh
+    case settings_restore_demo
     case settings_theme
     case settings_title
     case settings_touch

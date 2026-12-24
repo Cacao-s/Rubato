@@ -29,7 +29,9 @@ struct SettingsHost: View {
     @ViewBuilder
     private var content: some View {
         switch page {
-        case nil: SettingsView(settings: model.settingsState, onOpen: { page = $0 }, onBack: onExit)
+        case nil:
+            SettingsView(
+                settings: model.settingsState, onOpen: { page = $0 }, onRestoreDemo: model.canRestoreDemo ? { model.restoreDemoSong() } : nil, onBack: onExit)
         case .calibrate: CalibrationScreen(model: model, fromStart: false, onDone: back, onSkip: nil)
         case .touchTest: TouchTestScreen(settings: model.settingsState, onDone: back)
         case .backup: BackupScreen(backup: model.backup, onBack: back)

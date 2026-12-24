@@ -92,6 +92,26 @@ struct DisclosureRow: View {
     }
 }
 
+struct ActionRow: View {
+    @Environment(\.appTheme) private var theme
+    let title: String
+    let systemImage: String
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            PanelRow(title) {
+                Image(systemName: systemImage)
+                    .type(.body, weight: .medium)
+                    .foregroundStyle(theme.tint)
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(PressableRowStyle(radius: 0))
+        .accessibilityIdentifier(id)
+    }
+}
 
 struct ChoiceStrip<Value: Hashable>: View {
     struct Option: Identifiable {

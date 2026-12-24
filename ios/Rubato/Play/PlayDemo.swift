@@ -8,6 +8,7 @@
     /// Plays the demo level by itself and measures it. Launch with `-playDemo YES`, and optionally `-playDemoTheme theme_2`
     /// and `-playDemoSeconds 60`. One line every ten seconds and a total go to the log (category `play-demo`) and to
     /// Library/Caches/play-demo.log. `-generateDemo YES` first times the making of a level from 90 s of the demo song, without saving it.
+    /// `-playDemoOutput YES` instead starts the demo level and, two seconds later, acts as if Bluetooth headphones were connected.
     @MainActor
     final class PlayDemo: NSObject {
         private static let log = Logger(subsystem: "com.zeyanlin.rubato", category: "play-demo")
@@ -30,6 +31,12 @@
             if defaults.bool(forKey: "generateDemo") { await timeGeneration() }
             guard defaults.bool(forKey: "playDemo"), let model else { return }
             if let theme = defaults.string(forKey: "playDemoTheme") { model.settingsState.setTheme(theme) }
+            if defaults.bool(forKey: "playDemoOutput") {
+                let controller = await start(model)
+                await pause(ms: 2_000)
+                controller?.pretendOutput(OutputDevice(kind: .bluetooth, name: "Buds X"))
+                return
+            }
             await play(model, seconds: defaults.double(forKey: "playDemoSeconds"))
         }
 
