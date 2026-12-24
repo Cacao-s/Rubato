@@ -34,7 +34,7 @@ public final class PlayRenderer {
     }
 
     public func draw(_ context: inout GraphicsContext, layout: PlayLayout, scene: PlayScene) {
-        PlayPainter(prepared: prepare(layout, scene.game, scale: context.environment.displayScale), theme: theme, scene: scene).draw(&context)
+        PlayPainter(prepared: prepare(layout, scene.game, scale: context.environment.displayScale), theme: theme, scene: scene, now: scene.displayMs).draw(&context)
     }
 
     private func prepare(_ layout: PlayLayout, _ game: PlayGame, scale: CGFloat) -> PreparedPlay {
@@ -72,16 +72,18 @@ private struct PlayPainter {
     private static let missFadeMs = 200.0
     private static let burstMs = 350.0
     private static let textMs = 500.0
+    private static let warmUpMs = 500.0
 
     let prepared: PreparedPlay
     let theme: ThemeColors
     let scene: PlayScene
+    let now: Double
+    var warming: NoteState?
 
     private var layout: PlayLayout { prepared.layout }
     private var game: PlayGame { prepared.game }
     private var sprites: NoteSprites { prepared.sprites }
     private var art: any NoteArt { sprites.art }
-    private var now: Double { scene.displayMs }
 
     func draw(_ context: inout GraphicsContext) {
         drawProgress(&context)
@@ -94,6 +96,7 @@ private struct PlayPainter {
         for k in low..<high { drawBody(&context, game.order[k]) }
         for k in (low..<high).reversed() { drawHead(&context, game.order[k]) }
 
+        if now < game.leadStartMs + Self.warmUpMs { warmUp(context) }
         for effect in scene.frame.effects { drawEffect(&context, effect) }
         drawCountdown(&context)
         drawHud(&context)
@@ -124,7 +127,7 @@ private struct PlayPainter {
 
     private func drawBody(_ context: inout GraphicsContext, _ index: Int) {
         let note = game.notes[index]
-        guard let state = scene.frame.states[index], state != .done else { return }
+        guard let state = warming ?? scene.frame.states[index], state != .done else { return }
         let alpha = state == .active ? 1 : passAlpha(note)
         let fade = state == .active ? 1 : fadeIn(note)
         if fade <= 0 { return }
@@ -144,7 +147,7 @@ private struct PlayPainter {
 
     private func drawHead(_ context: inout GraphicsContext, _ index: Int) {
         let note = game.notes[index]
-        guard let state = scene.frame.states[index], state != .done else { return }
+        guard let state = warming ?? scene.frame.states[index], state != .done else { return }
         let radius = layout.length(Geometry.noteRadius)
         let center = layout.point(note.x, note.headY(game.sweep))
         if state == .active {
@@ -211,6 +214,31 @@ private struct PlayPainter {
         context.draw(prepared.hud.grade(effect.grade), at: CGPoint(x: x, y: y), alpha: p < 0.7 ? 1 : (1 - p) / 0.3)
     }
 
+    /// Draws everything a game shows, too faint to see, so its shaders are ready before the first note.
+    private func warmUp(_ context: GraphicsContext) {
+        var faint = context
+        faint.opacity = 0.01
+        for kind in NoteKind.allCases {
+            guard let index = game.order.first(where: { game.notes[$0].kind == kind }) else { continue }
+            for state in [NoteState.pending, .active] {
+                let start = Double(game.notes[index].t)
+                let painter = PlayPainter(prepared: prepared, theme: theme, scene: scene, now: state == .active ? start + 30 : start - 30, warming: state)
+                painter.drawBody(&faint, index)
+                painter.drawHead(&faint, index)
+            }
+        }
+        for (index, grade) in Grade.allCases.enumerated() {
+            for age in [0, Self.missFadeMs / 2] {
+                drawEffect(
+                    &faint,
+                    PlayGame.Effect(
+                        noteIndex: 0, x: 0.2 * Double(index + 1), y: 0.5, grade: grade, bornMs: now - age, showText: true, burst: true,
+                        fadeRadius: Geometry.noteRadius))
+            }
+        }
+        drawCombo(&faint, 2)
+    }
+
     private func drawCountdown(_ context: inout GraphicsContext) {
         let n = ResumeRule.countdownAt(nowMs: now, resumeEndMs: scene.frame.countdownEndMs, beatMs: game.beatMs)
         if n <= 0 { return }
@@ -219,14 +247,16 @@ private struct PlayPainter {
         context.draw(prepared.hud.countdown(n), at: middle, alpha: 0.9, still: true)
     }
 
+    private func drawCombo(_ context: inout GraphicsContext, _ value: Int) {
+        let centerX = layout.leftEdge + layout.playWidth / 2
+        context.draw(prepared.hud.combo(value), at: CGPoint(x: centerX, y: layout.topEdge + layout.length(0.068)), still: true)
+        context.draw(prepared.hud.comboCaption, at: CGPoint(x: centerX, y: layout.topEdge + layout.length(0.103)), still: true)
+    }
+
     private func drawHud(_ context: inout GraphicsContext) {
         let hud = prepared.hud
         let top = layout.topEdge
-        if scene.frame.combo >= 2 {
-            let centerX = layout.leftEdge + layout.playWidth / 2
-            context.draw(hud.combo(scene.frame.combo), at: CGPoint(x: centerX, y: top + layout.length(0.068)), still: true)
-            context.draw(hud.comboCaption, at: CGPoint(x: centerX, y: top + layout.length(0.103)), still: true)
-        }
+        if scene.frame.combo >= 2 { drawCombo(&context, scene.frame.combo) }
         let right = layout.leftEdge + layout.playWidth - layout.length(0.04)
         if let trialLabel = scene.trialLabel {
             prepared.labels.draw(
