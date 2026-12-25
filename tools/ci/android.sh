@@ -19,10 +19,10 @@ cd android
 ./gradlew --no-daemon --console=plain :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 
 for variant in debug release; do
-  echo "== 合併後的 manifest（$variant）不能有 INTERNET =="
+  echo "== 合併後的 manifest（${variant}）不能有 INTERNET =="
   manifest=$(find app/build/intermediates -path '*merged_manifest*' -path "*/$variant/*" -name AndroidManifest.xml | head -n 1)
   if [ -z "$manifest" ]; then
-    echo "找不到合併後的 manifest（$variant）" >&2
+    echo "找不到合併後的 manifest（${variant}）" >&2
     exit 1
   fi
   if grep -q 'android.permission.INTERNET' "$manifest"; then
