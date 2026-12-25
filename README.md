@@ -51,3 +51,9 @@ make             # 列出所有指令
 | [docs/](docs/) | 產品網站和隱私權政策，由 GitHub Pages 發布到 [cacao-s.github.io/Rubato](https://cacao-s.github.io/Rubato/) |
 
 第三方套件、模型、字型和示範歌曲的授權在 [shared/licenses/](shared/licenses/)。
+
+## 贊助
+
+贊助完全自願，不會解鎖任何功能。除了 Ko-fi，也可以用 [USDT 或 BTC](https://linzeyan.github.io/zh-tw/support/)。
+
+<a href="https://ko-fi.com/C7A32D2NFU"><img height="36" src="https://storage.ko-fi.com/cdn/kofi6.png?v=6" alt="Buy Me a Coffee at ko-fi.com"></a>
