@@ -34,6 +34,12 @@ public struct PlayableSong: Sendable {
         self.difficulty = difficulty
     }
 
+    func withoutMusic() -> PlayableSong {
+        PlayableSong(
+            title: title, artist: artist, pcm: nil, chart: chart, rangeStartMs: rangeStartMs, rangeEndMs: rangeEndMs,
+            difficulty: difficulty)
+    }
+
     @MainActor public func displayTitle() -> String {
         let name = title ?? StringKey.common_untitled.text()
         guard let artist = artist?.nilIfBlank else { return name }

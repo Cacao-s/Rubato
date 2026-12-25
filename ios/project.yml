@@ -86,6 +86,20 @@ targets:
         CODE_SIGN_IDENTITY[sdk=iphoneos*]: Apple Development
         DEVELOPMENT_TEAM[sdk=iphoneos*]: NKJSLB6HBR
 
+  StressUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: StressUITests
+    dependencies:
+      - target: Rubato
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zeyanlin.rubato.stressuitests
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+
 schemes:
   Rubato:
     build:
@@ -95,3 +109,11 @@ schemes:
       config: Debug
     archive:
       config: Release
+  StressUITests:
+    build:
+      targets:
+        Rubato: [test]
+        StressUITests: [test]
+    test:
+      targets:
+        - StressUITests

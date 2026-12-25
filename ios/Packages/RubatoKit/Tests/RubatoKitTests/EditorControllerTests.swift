@@ -242,8 +242,19 @@ struct EditorControllerTests {
         #expect(editor.showExitDialog && bench.left == 0)
         editor.discardAndLeave()
         #expect(bench.left == 1)
-        #expect(bench.audio.players.last?.released == true)
+        #expect(bench.audio.players.last(where: \.hasPcm)?.released == true)
         #expect(try bench.games.list()[0].chartRev == 1)
+    }
+
+    /// SwiftUI keeps the last controller after the screen is gone; five minutes of music are 53 MB.
+    @Test func aClosedEditorHoldsNoMusic() async throws {
+        let bench = try Bench()
+        let editor = try await bench.ready()
+        #expect(editor.pcm != nil)
+        editor.requestExit()
+        #expect(bench.left == 1)
+        #expect(editor.pcm == nil)
+        #expect(bench.audio.players.last?.hasPcm == false)
     }
 
     @Test func savingSaysTheBestRecordWillBeMarked() throws {

@@ -121,7 +121,7 @@ public final class EditorController: ObservableObject {
     public var viewHeight = 360.0
 
     private var noticeUntil: Int64 = 0
-    private var pcm: DecodedPcm?
+    private(set) var pcm: DecodedPcm?
     private var player: any SongPlayer
     private var loadJob: Task<Void, Never>?
     private var extendJob: Task<Void, Never>?
@@ -600,6 +600,8 @@ public final class EditorController: ObservableObject {
         extendJob?.cancel()
         whole.release()
         player.release()
+        player = services.audio.player(nil)
+        pcm = nil
     }
 
     // MARK: S30 whole song density

@@ -361,6 +361,21 @@ struct AppModelTests {
         #expect(app.model.result?.best?.outcome == .unchanged)
     }
 
+    /// Decoded music takes about 10 MB a minute: only the running game may hold it.
+    @Test func aStartedGameIsTheOnlyOneThatHoldsTheMusic() async throws {
+        let app = try await Harness(tutorialSeen: false)
+        let game = try await app.createGame("Song")
+        app.model.openPrepare(game.id)
+        try await waitUntil("how to") { app.model.screen == .howTo }
+        app.model.tutorialDone()
+        app.model.tutorialDone()
+        #expect(app.audio.games.count == 1 && app.audio.games[0].hasMusic)
+        #expect(app.model.play?.song.pcm != nil)
+        #expect(app.model.prepare?.pcm == nil)
+        try await app.finishGame()
+        #expect(app.model.result?.song.pcm == nil)
+    }
+
     @Test func leavingTheGameKeepsNoRecord() async throws {
         let app = try await Harness()
         let game = try await app.createGame("Song")

@@ -32,7 +32,6 @@ struct PlayBackdrop: View {
     private static let open = Sweep(periodMs: 2000, originMs: 0, yTop: 0, yBot: 1, firstDir: .down)
 
     @Environment(\.appTheme) private var theme
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.layout) private var metrics
 
     var body: some View {
@@ -41,9 +40,8 @@ struct PlayBackdrop: View {
         ZStack {
             Canvas { context, size in
                 let width = max(size.width, size.height * CGFloat(Geometry.aspect))
-                let layout = PlayLayout.fit(surfaceWidth: Int(width * displayScale), surfaceHeight: Int(size.height * displayScale))
+                let layout = PlayLayout.fit(surfaceWidth: Int(width.rounded(.up)), surfaceHeight: Int(size.height.rounded(.up)))
                 context.translateBy(x: -min((width - size.width) / 2, 72), y: 0)
-                context.scaleBy(x: 1 / displayScale, y: 1 / displayScale)
                 renderer.drawBackdrop(&context, layout: layout, sweep: sweep)
             }
             LinearGradient(

@@ -158,16 +158,13 @@ private struct ThemeCard: View {
 }
 
 private struct ThemeThumbnail: View {
-    @Environment(\.displayScale) private var displayScale
     let colors: ThemeColors
 
     var body: some View {
         let renderer = PlayRenderer(theme: colors, background: BackgroundImages.thumbnail(colors), font: nil)
         Canvas { context, size in
-            let layout = PlayLayout.fit(surfaceWidth: Int(size.width * displayScale), surfaceHeight: Int(size.height * displayScale))
-            var backdrop = context
-            backdrop.scaleBy(x: 1 / displayScale, y: 1 / displayScale)
-            renderer.drawBackdrop(&backdrop, layout: layout, sweep: PlayBackdrop.sweep)
+            let layout = PlayLayout.fit(surfaceWidth: Int(size.width.rounded(.up)), surfaceHeight: Int(size.height.rounded(.up)))
+            renderer.drawBackdrop(&context, layout: layout, sweep: PlayBackdrop.sweep)
             let radius = size.height * 0.1
             let painter = NoteSamplePainter(theme: colors, radius: radius)
             let judgeY = size.height * 0.36

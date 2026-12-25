@@ -135,7 +135,7 @@ public struct GenerationPipeline: ChartGenerating {
         onProgress(.notes, 1)
         return Generated(
             song: PlayableSong(
-                title: song.title, artist: song.artist, pcm: pcm, chart: generated.chart, rangeStartMs: startMs,
+                title: song.title, artist: song.artist, pcm: nil, chart: generated.chart, rangeStartMs: startMs,
                 rangeEndMs: endMs, difficulty: generated.difficulty),
             counts: ChartStats.counts(playable),
             decodeMs: Int64((t1 - t0) / 1_000_000), analysisMs: Int64((t2 - t1) / 1_000_000), modelMs: Int64((t3 - t2) / 1_000_000),

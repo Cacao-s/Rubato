@@ -774,7 +774,7 @@ public final class AppModel: ObservableObject {
     }
 
     private func startPrepared(_ state: PrepareState) {
-        guard let chart = state.chart else { return }
+        guard screen != .play, let chart = state.chart else { return }
         let game = state.game
         Task {
             try? await offMain { [games, now = env.nowMs()] in try games.markPlayed(game.id, nowMs: now) }
@@ -784,6 +784,7 @@ public final class AppModel: ObservableObject {
                 title: game.title, artist: game.artist, pcm: state.pcm, chart: chart, rangeStartMs: game.rangeStartMs,
                 rangeEndMs: game.rangeEndMs, difficulty: game.difficulty),
             gameId: game.id, songUri: game.song?.uri)
+        state.pcm = nil
     }
 
     // MARK: Playing (S5 to S7)
@@ -827,7 +828,7 @@ public final class AppModel: ObservableObject {
             if let gameId {
                 update = try? await offMain { [bestRecords] in try bestRecords.record(gameId, summary) }
             }
-            result = ResultUi(song: song, summary: summary, gameId: gameId, songUri: songUri, best: update)
+            result = ResultUi(song: song.withoutMusic(), summary: summary, gameId: gameId, songUri: songUri, best: update)
             endPlay()
             screen = .result
         }
