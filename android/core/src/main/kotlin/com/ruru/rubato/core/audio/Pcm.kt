@@ -12,7 +12,7 @@ fun usToFrames(us: Long, sampleRate: Int): Long = Math.floorDiv(us * sampleRate,
 /** 第幾個 frame 換成歌的時間（微秒），往下取整。 */
 fun framesToUs(frames: Long, sampleRate: Int): Long = Math.floorDiv(frames * 1_000_000L, sampleRate.toLong())
 
-/** 放在 Java heap 外面的 16-bit 緩衝（D-31：5 分鐘約 53 MB，避免 heap 吃緊）。 */
+/** 直接記憶體的 16-bit 緩衝，`AudioTrack` 不用再複製（D-31）。Android 的直接記憶體也算在 App 的 heap 上限裡，5 分鐘約 53 MB。 */
 fun allocateDirectShorts(count: Int): ShortBuffer =
     ByteBuffer.allocateDirect(count * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
 

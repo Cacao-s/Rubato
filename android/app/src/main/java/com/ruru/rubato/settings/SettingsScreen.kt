@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
+import com.ruru.rubato.backup.BackupModel
 import com.ruru.rubato.backup.BackupScreen
 import com.ruru.rubato.ui.PageHeader
 
@@ -51,7 +52,7 @@ enum class SettingsPage { MAIN, CALIBRATE, TOUCH_TEST, HOW_TO_PLAY, ABOUT, BACKU
  * 換語言時 Activity 會重建，頁面用 `rememberSaveable` 留住。
  */
 @Composable
-fun SettingsHost(onExit: () -> Unit) {
+fun SettingsHost(backup: BackupModel, onExit: () -> Unit) {
     val context = LocalContext.current
     val state = remember { SettingsState(context) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
@@ -60,7 +61,10 @@ fun SettingsHost(onExit: () -> Unit) {
         SettingsPage.MAIN -> SettingsScreen(
             state = state,
             onBack = onExit,
-            onOpen = { page = it },
+            onOpen = {
+                if (it == SettingsPage.BACKUP) backup.open()
+                page = it
+            },
         )
         SettingsPage.CALIBRATE -> CalibrationScreen(state = state, fromStart = false, onDone = back, onSkip = null)
         SettingsPage.TOUCH_TEST -> TouchTestScreen(state = state, onDone = back)
@@ -73,7 +77,7 @@ fun SettingsHost(onExit: () -> Unit) {
             onBack = back,
         )
         SettingsPage.ABOUT -> AboutScreen(onBack = back)
-        SettingsPage.BACKUP -> BackupScreen(onBack = back)
+        SettingsPage.BACKUP -> BackupScreen(backup, onBack = back)
     }
 }
 

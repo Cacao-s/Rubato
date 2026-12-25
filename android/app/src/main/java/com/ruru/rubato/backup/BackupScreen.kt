@@ -22,29 +22,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
-import com.ruru.rubato.db.GameRepository
-import com.ruru.rubato.db.RubatoDb
 import com.ruru.rubato.library.BottomNotice
-import com.ruru.rubato.library.Notice
 import com.ruru.rubato.ui.PageHeader
-import com.ruru.rubato.ui.UiText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private val clockFormat get() = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
@@ -52,66 +38,10 @@ private fun formatTime(ms: Long): String = clockFormat.format(Date(ms))
 
 /** S13 備份與還原（design S13）：左邊匯出，右邊從備份還原。從 S9 進來 */
 @Composable
-fun BackupScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val manager = remember { BackupManager(context) }
-    var gameCount by remember { mutableStateOf<Int?>(null) }
-    var lastExport by remember { mutableStateOf(manager.lastExportAt) }
-    var busy by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<Notice?>(null) }
-    var candidate by remember { mutableStateOf<RestoreCandidate?>(null) }
-
-    LaunchedEffect(Unit) {
-        gameCount = withContext(Dispatchers.IO) { GameRepository(RubatoDb.get(context)).count() }
-    }
-
-    fun runExport(uri: android.net.Uri?) {
-        if (uri == null) return
-        busy = true
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) { manager.export(uri, System.currentTimeMillis()) }
-                lastExport = manager.lastExportAt
-                notice = Notice(UiText(R.string.s13_exported), problem = false)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                notice = Notice(UiText(R.string.s13_export_failed), problem = true, detail = e.message)
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri -> runExport(uri) }
-    val exporterBeforeRestore = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
-        runExport(uri)
-    }
-    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            busy = true
-            notice = null
-            scope.launch {
-                try {
-                    candidate = withContext(Dispatchers.IO) { manager.inspect(uri) }
-                } catch (e: BackupException) {
-                    val id = when (e.problem) {
-                        BackupProblem.NOT_BACKUP -> R.string.s13_err_not_backup
-                        BackupProblem.TOO_NEW -> R.string.s13_err_too_new
-                        BackupProblem.CORRUPT -> R.string.s13_err_corrupt
-                    }
-                    notice = Notice(UiText(id), problem = true)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    notice = Notice(UiText(R.string.s13_err_corrupt), problem = true)
-                } finally {
-                    busy = false
-                }
-            }
-        }
-    }
+fun BackupScreen(model: BackupModel, onBack: () -> Unit) {
+    LaunchedEffect(Unit) { model.load() }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri -> model.export(uri) }
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> model.pick(uri) }
 
     // 結果提示浮在右下角，幾秒後自己消失（design〈共通版面〉），不佔版面、不蓋住左邊的「匯出」
     Box(Modifier.fillMaxSize()) {
@@ -121,7 +51,7 @@ fun BackupScreen(onBack: () -> Unit) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.s13_export_title), style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(8.dp))
-                    val count = gameCount
+                    val count = model.gameCount
                     Text(
                         when {
                             count == null -> ""
@@ -132,38 +62,33 @@ fun BackupScreen(onBack: () -> Unit) {
                     Text(stringResource(R.string.s13_export_excludes), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        lastExport?.let { stringResource(R.string.s13_last_export, formatTime(it)) } ?: stringResource(R.string.s13_never_exported),
+                        model.lastExport?.let { stringResource(R.string.s13_last_export, formatTime(it)) } ?: stringResource(R.string.s13_never_exported),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = { exporter.launch(defaultBackupName()) }, enabled = !busy) { Text(stringResource(R.string.s13_export_button)) }
+                    Button(onClick = { exporter.launch(defaultBackupName()) }, enabled = !model.busy) { Text(stringResource(R.string.s13_export_button)) }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.s13_restore_title), style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(8.dp))
                     Text(stringResource(R.string.s13_restore_body))
-                    val count = gameCount
+                    val count = model.gameCount
                     if (count != null && count > 0) Text(stringResource(R.string.s13_restore_replaces, count))
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        OutlinedButton(onClick = { opener.launch(arrayOf("*/*")) }, enabled = !busy) { Text(stringResource(R.string.s13_pick_backup)) }
-                        if (busy) CircularProgressIndicator(Modifier.padding(start = 12.dp).height(24.dp), strokeWidth = 2.dp)
+                        OutlinedButton(onClick = { opener.launch(arrayOf("*/*")) }, enabled = !model.busy) { Text(stringResource(R.string.s13_pick_backup)) }
+                        if (model.busy) CircularProgressIndicator(Modifier.padding(start = 12.dp).height(24.dp), strokeWidth = 2.dp)
                     }
                 }
             }
         }
-        BottomNotice(notice, end = true) { shown -> if (notice === shown) notice = null }
+        BottomNotice(model.notice, end = true, onDismiss = model::dismissNotice)
     }
 
-    candidate?.let { picked ->
-        val current = gameCount ?: 0
+    model.candidate?.let { picked ->
+        val current = model.gameCount ?: 0
         AlertDialog(
-            onDismissRequest = {
-                if (!busy) {
-                    manager.discard(picked)
-                    candidate = null
-                }
-            },
+            onDismissRequest = model::cancelRestore,
             title = { Text(stringResource(R.string.s13_confirm_title)) },
             text = {
                 Column {
@@ -175,37 +100,14 @@ fun BackupScreen(onBack: () -> Unit) {
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        manager.discard(picked)
-                        candidate = null
-                    },
-                    enabled = !busy,
-                ) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = model::cancelRestore, enabled = !model.busy) { Text(stringResource(R.string.common_cancel)) }
             },
             confirmButton = {
                 Row {
-                    TextButton(onClick = { exporterBeforeRestore.launch(defaultBackupName()) }, enabled = !busy) {
+                    TextButton(onClick = { exporter.launch(defaultBackupName()) }, enabled = !model.busy) {
                         Text(stringResource(R.string.s13_export_first))
                     }
-                    TextButton(
-                        onClick = {
-                            busy = true
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) { manager.restore(picked) }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    manager.discard(picked)
-                                    candidate = null
-                                    busy = false
-                                    notice = Notice(UiText(R.string.s13_restore_failed), problem = true, detail = e.message)
-                                }
-                            }
-                        },
-                        enabled = !busy,
-                    ) { Text(stringResource(R.string.s13_restore_button)) }
+                    TextButton(onClick = model::restore, enabled = !model.busy) { Text(stringResource(R.string.s13_restore_button)) }
                 }
             },
         )

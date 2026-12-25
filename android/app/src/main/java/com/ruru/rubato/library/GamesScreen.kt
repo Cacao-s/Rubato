@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -60,8 +59,6 @@ import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.Screen
 import com.ruru.rubato.ui.rankLabel
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 private fun ListSort.label(): String = stringResource(
@@ -81,13 +78,9 @@ fun rankText(rank: Rank?): String = rank?.let { rankLabel(it) } ?: "－"
 @Composable
 fun CoverImage(songUri: String?, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val cover by produceState<ImageBitmap?>(null, songUri) {
-        value = withContext(Dispatchers.IO) { CoverLoader.load(context, songUri) }
-    }
+    val cover by produceState(CoverLoader.loaded(songUri), songUri) { value = CoverLoader.load(context, songUri) }
     val themeId = AppTheme.colors.id
-    val defaultCover by produceState<ImageBitmap?>(null, themeId) {
-        value = withContext(Dispatchers.IO) { AppTheme.loadCover(context, themeId)?.asImageBitmap() }
-    }
+    val defaultCover by produceState<ImageBitmap?>(null, themeId) { value = CoverLoader.loadDefault(context, themeId) }
     Box(
         modifier
             .size(size)

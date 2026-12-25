@@ -2,14 +2,20 @@ package com.ruru.rubato.library
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.ruru.rubato.audio.AudioSource
 import com.ruru.rubato.edit.SongSources
+import com.ruru.rubato.play.AppTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 歌讀不讀得到（S1、S14 執行時查，不存，data-model〈歌和遊戲的對應〉）；App 內建的歌（`asset`）永遠讀得到 */
 object SongAccess {
@@ -27,12 +33,36 @@ object SongAccess {
     }
 }
 
-/** 封面（UQ-08）：執行時從 MP3 標籤讀，沒有就回 null，畫面用預設圖 */
+/** 封面（UQ-08）：執行時從 MP3 標籤讀，沒有就回 null，畫面用預設圖。讀過的（包含沒有封面）留著，總共不超過 [CACHE_BYTES] */
 object CoverLoader {
     private const val MAX_EDGE = 320
+    private const val CACHE_BYTES = 16 shl 20
 
-    fun load(context: Context, songUri: String?): ImageBitmap? {
-        if (songUri == null) return null
+    private class Cover(val image: ImageBitmap?)
+
+    private val readers = Dispatchers.IO.limitedParallelism(4)
+    private val covers = object : LruCache<String, Cover>(CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Cover) = value.image?.asAndroidBitmap()?.allocationByteCount ?: 100
+    }
+
+    fun loaded(songUri: String?): ImageBitmap? = songUri?.let { covers[it]?.image }
+
+    suspend fun load(context: Context, songUri: String?): ImageBitmap? = songUri?.let { load(it) { read(context, it) } }
+
+    suspend fun loadDefault(context: Context, themeId: String): ImageBitmap? = load("theme:$themeId") { AppTheme.loadCover(context, themeId) }
+
+    private suspend fun load(key: String, read: () -> Bitmap?): ImageBitmap? {
+        covers[key]?.let { return it.image }
+        return withContext(readers) {
+            try {
+                (covers[key] ?: Cover(read()?.asImageBitmap()).also { covers.put(key, it) }).image
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun read(context: Context, songUri: String): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
             when (val source = SongSources.decode(songUri)) {
@@ -47,9 +77,7 @@ object CoverLoader {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1
             while (bounds.outWidth / (sample * 2) >= MAX_EDGE && bounds.outHeight / (sample * 2) >= MAX_EDGE) sample *= 2
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
-        } catch (_: Exception) {
-            null
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         } finally {
             try {
                 retriever.release()

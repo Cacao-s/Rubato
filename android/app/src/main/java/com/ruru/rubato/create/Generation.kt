@@ -121,7 +121,7 @@ enum class GenerationStage(@StringRes val labelRes: Int, val weight: Float) {
     NOTES(R.string.s4_stage_notes, 0.05f),
 }
 
-/** 產生完的結果：可以直接玩的一首；[modelProblems] 是 AI 模型沒跑成的原因（規則改用退路） */
+/** 產生完的結果，[song] 不帶音樂；[modelProblems] 是 AI 模型沒跑成的原因（規則改用退路） */
 class Generated(
     val song: PlayableSong,
     val counts: NoteCounts,
@@ -233,7 +233,7 @@ class GenerationPipeline(private val context: Context) {
         )
         onProgress(GenerationStage.NOTES, 1f)
         Generated(
-            song = PlayableSong(song.title ?: context.getString(R.string.common_untitled), song.artist, pcm, chart, startMs, endMs, generated.difficulty),
+            song = PlayableSong(song.title ?: context.getString(R.string.common_untitled), song.artist, null, chart, startMs, endMs, generated.difficulty),
             counts = ChartStats.counts(playable),
             decodeMs = decodeMs,
             analysisMs = analysis.totalMs,

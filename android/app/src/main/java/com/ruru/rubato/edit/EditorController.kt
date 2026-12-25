@@ -753,6 +753,8 @@ class EditorController(
                 throw e
             } catch (_: Exception) {
                 wholeTooLong = true
+            } catch (_: OutOfMemoryError) {
+                wholeTooLong = true
             } finally {
                 wholeProgress = null
             }
@@ -915,12 +917,15 @@ class EditorController(
                         startUs = maxOf(0L, s.rangeStartMs - DECODE_LEAD_MS) * 1000,
                         endUs = (s.rangeEndMs + DECODE_TAIL_MS) * 1000,
                         onProgress = { songState = SongState.Loading(it) },
+                        isCancelled = { !isActive },
                     )
                 }
                 installPcm(decoded)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                songState = SongState.Missing
+            } catch (_: OutOfMemoryError) {
                 songState = SongState.Missing
             }
         }
@@ -985,7 +990,7 @@ class EditorController(
         const val WAVEFORM_BUCKETS = 800
         const val WHOLE_WAVEFORM_BUCKETS = 1000
 
-        /** 整首讀進記憶體試聽，最長 10 分鐘（約 106 MB，放在 Java heap 外）；更長的歌不畫波形、不能試聽 */
+        /** 整首讀進記憶體試聽，最長 10 分鐘（約 106 MB）；更長的歌不畫波形、不能試聽 */
         const val WHOLE_READ_MAX_MS = 600_000L
         const val PREVIEW_END_MS = 5_000L
         const val TRIAL_PASSES = 4

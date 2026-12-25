@@ -2,6 +2,7 @@ package com.ruru.rubato.play
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.HardwareRenderer
 import android.graphics.Rect
 import android.os.Build
 import android.view.MotionEvent
@@ -53,6 +54,7 @@ class PlayView(context: Context, private val controller: PlayController) : Surfa
         wake = null
         loop?.stop()
         loop = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) HardwareRenderer().destroy()
         controller.onSurfaceDestroyed()
     }
 

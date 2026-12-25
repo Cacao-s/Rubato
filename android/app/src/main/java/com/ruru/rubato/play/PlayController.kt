@@ -39,6 +39,8 @@ class PlayableSong(
     val difficulty: Int,
 ) {
     val displayTitle: String get() = if (artist.isNullOrBlank()) title else "$title - $artist"
+
+    fun withoutMusic() = PlayableSong(title, artist, null, chart, rangeStartMs, rangeEndMs, difficulty)
 }
 
 /** S5、S6 的狀態 */

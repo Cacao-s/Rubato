@@ -5,12 +5,14 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.content.pm.PackageManager
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ruru.rubato.R
+import com.ruru.rubato.backup.BackupModel
 import com.ruru.rubato.backup.RestoreNotice
 import com.ruru.rubato.audio.AudioDecodeException
 import com.ruru.rubato.audio.AudioFileDecoder
@@ -77,6 +79,7 @@ import com.ruru.rubato.settings.SettingsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -145,6 +148,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** S10、S11 用的設定狀態（和 S9 各自一份，都讀同一個資料庫和偏好設定） */
     val settingsState: SettingsState by lazy { SettingsState(app) }
+
+    val backup: BackupModel by lazy { BackupModel(app, viewModelScope, games) }
 
     var settings: PrototypeSettings by mutableStateOf(if (DevTools.enabled) protoStore.load() else PrototypeSettings(showStats = false))
         private set
@@ -664,6 +669,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                 startUs = maxOf(0L, game.rangeStartMs - GenerationPipeline.DECODE_LEAD_MS) * 1000,
                                 endUs = endMs * 1000,
                                 onProgress = { state.progress = it },
+                                isCancelled = { !isActive },
                             )
                         } catch (_: SongUnavailableException) {
                             null
@@ -678,11 +684,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                prepare = null
-                screen = Screen.GAMES
-                message = Notice(UiText(R.string.s1_msg_game_unreadable), problem = true)
+                failPrepare(R.string.s1_msg_game_unreadable)
+            } catch (_: OutOfMemoryError) {
+                failPrepare(R.string.s4_fail_memory)
             }
         }
+    }
+
+    private fun failPrepare(@StringRes reason: Int) {
+        prepare = null
+        screen = Screen.GAMES
+        message = Notice(UiText(reason), problem = true)
     }
 
     private fun guaranteedFingers(): Int {
@@ -764,11 +776,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startPrepared(state: PrepareState) {
+        if (screen == Screen.PLAY) return
         val chart = state.chart ?: return
         val game = state.game
         val song = PlayableSong(game.title ?: getApplication<Application>().getString(R.string.common_untitled), game.artist, state.pcm, chart, game.rangeStartMs, game.rangeEndMs, game.difficulty)
         viewModelScope.launch(Dispatchers.IO) { games.markPlayed(game.id, System.currentTimeMillis()) }
         beginPlay(song, game.id, game.song?.uri, state.hasMusic)
+        state.pcm = null
     }
 
     // ---- 遊玩（S5～S7）----
@@ -834,7 +848,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         null
                     }
                 }
-                result = ResultUi(song, summary, gameId, songUri, update)
+                result = ResultUi(song.withoutMusic(), summary, gameId, songUri, update)
                 endPlay()
                 screen = Screen.RESULT
             }

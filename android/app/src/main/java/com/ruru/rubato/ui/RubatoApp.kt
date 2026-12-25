@@ -128,7 +128,7 @@ fun RubatoApp(vm: AppViewModel) {
                     Screen.RESULT -> ResultScreen(vm)
                     Screen.SETTINGS -> PrototypeSettingsScreen(vm.settings, vm::updateSettings) { vm.go(Screen.GAMES) }
                     Screen.MEASURE -> MeasurementScreen { vm.go(Screen.GAMES) }
-                    Screen.APP_SETTINGS -> SettingsHost { vm.go(Screen.GAMES) }
+                    Screen.APP_SETTINGS -> SettingsHost(vm.backup) { vm.go(Screen.GAMES) }
                     Screen.EDIT -> vm.editor?.let { EditorScreen(it) }
                     Screen.PLAY -> Unit
                 }
