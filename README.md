@@ -17,12 +17,12 @@
 
 ## 安裝
 
-還沒有公開下載。
+iPhone、iPad 在 [App Store](https://apps.apple.com/tw/app/rubato-%E6%88%91%E7%9A%84%E5%BF%83%E5%8B%95%E7%AF%80%E5%A5%8F/id6851323568) 免費下載；Android 還沒有公開下載。
 
 | | 需要 | 能用的音樂 | 進度 |
 |---|---|---|---|
 | Android | Android 8 以上的手機、平板 | MP3 | Google Play 內部測試 |
-| iPhone、iPad | iOS 15 以上 | 「檔案」裡的 MP3、AAC、ALAC、WAV，和音樂資料庫裡沒有 DRM 的歌 | 準備送審 |
+| iPhone、iPad | iOS 15 以上 | 「檔案」裡的 MP3、AAC、ALAC、WAV，和音樂資料庫裡沒有 DRM 的歌 | [App Store](https://apps.apple.com/tw/app/rubato-%E6%88%91%E7%9A%84%E5%BF%83%E5%8B%95%E7%AF%80%E5%A5%8F/id6851323568) |
 
 Apple Music 訂閱的歌有 DRM，任何 App 都讀不到內容，不能拿來產生關卡。
 

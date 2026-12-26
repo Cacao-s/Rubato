@@ -44,7 +44,10 @@ nav a:hover { text-decoration: underline; }
 .intro { display: grid; gap: 1.5rem 4rem; padding-block: clamp(2rem, 7vw, 5rem) clamp(2rem, 5vw, 3.5rem); align-items: end; }
 h1 { font-size: clamp(2.75rem, 11vw, 6.5rem); line-height: 1.1; letter-spacing: .02em; color: var(--starlight); }
 .intro p { max-width: 30em; }
-.intro .stores { margin-top: .75rem; color: var(--soft-night); }
+.get { display: inline-flex; align-items: center; min-height: 48px; margin-top: 1.5rem; padding-inline: 1.5rem; border-radius: 24px; background: var(--starlight); color: var(--night); font-weight: 600; line-height: 1; text-decoration: none; transition: transform .15s ease-out, background-color .15s ease-out; }
+.get:hover { background: #FFF; }
+.get:active { transform: scale(.96); }
+.intro .stores { margin-top: 1rem; color: var(--soft-night); }
 
 .field { margin: 0; }
 canvas { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 82svh; background: var(--night) url(img/star-trail.webp) center / cover; touch-action: pan-y; }
