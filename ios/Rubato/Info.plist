@@ -25,18 +25,6 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
-	<key>NSUbiquitousContainers</key>
-	<dict>
-		<key>iCloud.com.zeyanlin.rubato</key>
-		<dict>
-			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
-			<true/>
-			<key>NSUbiquitousContainerName</key>
-			<string>Rubato</string>
-			<key>NSUbiquitousContainerSupportedFolderLevels</key>
-			<string>None</string>
-		</dict>
-	</dict>
 	<key>UIAppFonts</key>
 	<array>
 		<string>outfit.ttf</string>

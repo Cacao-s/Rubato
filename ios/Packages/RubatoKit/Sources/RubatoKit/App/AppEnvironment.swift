@@ -75,13 +75,13 @@ public struct AppEnvironment {
                 maxRefreshRate: Double(UIScreen.main.maximumFramesPerSecond))
         }
 
-        private static func cloud() -> any CloudFolder {
+        private static func cloud() -> (any CloudFolder)? {
             #if DEBUG
                 if let path = UserDefaults.standard.string(forKey: "cloudFolder") {
                     return PlainCloudFolder(path.isEmpty ? nil : URL(fileURLWithPath: path))
                 }
             #endif
-            return ICloudFolder()
+            return Bundle.main.object(forInfoDictionaryKey: "NSUbiquitousContainers") == nil ? nil : ICloudFolder()
         }
 
         private static func hardwareModel() -> String {
