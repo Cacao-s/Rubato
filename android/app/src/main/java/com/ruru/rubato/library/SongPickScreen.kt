@@ -21,10 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +47,8 @@ import com.ruru.rubato.R
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.db.SongKind
 import com.ruru.rubato.ui.AppViewModel
+import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.PageHeader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

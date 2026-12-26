@@ -127,6 +127,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s14_output
     case s14_play_anyway
     case s14_reassign
+    case s14_recalibrate
     case s14_skip
     case s14_title
     case s14_touch_known
@@ -256,6 +257,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s3_range_summary
     case s3_start
     case s3_title
+    case s3_unreadable
     case s4_cancel_body
     case s4_cancel_confirm
     case s4_cancel_keep
@@ -271,6 +273,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s4_fail_other
     case s4_fail_unavailable
     case s4_failed
+    case s4_interrupted
     case s4_model_problems
     case s4_other_range
     case s4_play

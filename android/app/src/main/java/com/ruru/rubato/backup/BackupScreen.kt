@@ -14,12 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -27,7 +24,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.library.BottomNotice
+import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.PageHeader
+import com.ruru.rubato.ui.TextButton
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

@@ -26,16 +26,16 @@ import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.core.audio.OutputDevice
 import com.ruru.rubato.core.audio.OutputKind
+import com.ruru.rubato.ui.UiText
 import java.util.Locale
 
 /** 校正值顯示成帶正負號的數字，例如 `+24`、`-30`（design S9、S10：數字越大，判定越往後） */
 fun formatOffset(ms: Int): String = String.format(Locale.ROOT, "%+d", ms)
 
 /** 輸出裝置顯示的名字：手機喇叭不顯示型號；其他是「種類 產品名稱」（design S9、S10） */
-@Composable
-fun outputLabel(device: OutputDevice?): String {
-    if (device == null) return stringResource(R.string.output_unknown)
-    val kind = stringResource(
+fun outputName(device: OutputDevice?): UiText {
+    if (device == null) return UiText(R.string.output_unknown)
+    val kind = UiText(
         when (device.kind) {
             OutputKind.SPEAKER -> R.string.output_speaker
             OutputKind.WIRED -> R.string.output_wired
@@ -44,8 +44,11 @@ fun outputLabel(device: OutputDevice?): String {
             OutputKind.OTHER -> R.string.output_other
         },
     )
-    return if (device.kind == OutputKind.SPEAKER || device.name.isBlank()) kind else "$kind ${device.name}"
+    return if (device.kind == OutputKind.SPEAKER || device.name.isBlank()) kind else UiText(R.string.output_named, kind, device.name)
 }
+
+@Composable
+fun outputLabel(device: OutputDevice?): String = outputName(device).text()
 
 @Composable
 fun SectionTitle(text: String) {

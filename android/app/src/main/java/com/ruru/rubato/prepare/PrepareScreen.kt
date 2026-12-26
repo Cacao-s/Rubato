@@ -10,12 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,13 +25,18 @@ import com.ruru.rubato.library.CoverImage
 import com.ruru.rubato.library.displayTitle
 import com.ruru.rubato.library.rankText
 import com.ruru.rubato.library.scoreText
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.ruru.rubato.R
+import com.ruru.rubato.audio.AudioInterruptionMonitor
+import com.ruru.rubato.audio.OutputDeviceTracker
 import com.ruru.rubato.edit.ChartChanged
 import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.settings.formatOffset
 import com.ruru.rubato.settings.outputLabel
 import com.ruru.rubato.ui.AppViewModel
+import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.PageHeader
 import com.ruru.rubato.ui.Screen
 
@@ -44,7 +48,13 @@ import com.ruru.rubato.ui.Screen
 fun PrepareScreen(vm: AppViewModel) {
     val state = vm.prepare ?: return
     val game = state.game
+    val context = LocalContext.current
     BackHandler { vm.go(Screen.GAMES) }
+    DisposableEffect(vm) {
+        val outputs = AudioInterruptionMonitor(context, OutputDeviceTracker(context)) { vm.onPrepareOutputChanged() }
+        outputs.start()
+        onDispose { outputs.stop() }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
         PageHeader(stringResource(R.string.s14_title)) { vm.go(Screen.GAMES) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -69,14 +79,20 @@ fun PrepareScreen(vm: AppViewModel) {
         Spacer(Modifier.height(16.dp))
         if (state.loaded) {
             val output = state.output
-            Text(
-                if (state.hasMusic) {
-                    stringResource(R.string.s14_output, output?.let { outputLabel(it) } ?: "—", formatOffset(state.offsetMs))
-                } else {
-                    stringResource(R.string.s14_no_sound, state.offsetMs)
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    if (state.hasMusic) {
+                        stringResource(R.string.s14_output, output?.let { outputLabel(it) } ?: "—", formatOffset(state.offsetMs))
+                    } else {
+                        stringResource(R.string.s14_no_sound, state.offsetMs)
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.hasMusic && output != null && state.alerts.firstOrNull() !is PrepareAlert.Uncalibrated) {
+                    OutlinedButton(onClick = vm::openCalibration) { Text(stringResource(R.string.s14_recalibrate), maxLines = 1) }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             if (state.callNotice) {
                 Text(stringResource(R.string.s14_call_notice), color = Color(AppTheme.GOOD))
@@ -95,7 +111,7 @@ fun PrepareScreen(vm: AppViewModel) {
                     Text(stringResource(R.string.s14_uncalibrated, outputLabel(alert.device)), color = Color(AppTheme.GOOD))
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { vm.go(Screen.CALIBRATE) }) { Text(stringResource(R.string.s14_calibrate_first)) }
+                        Button(onClick = vm::openCalibration) { Text(stringResource(R.string.s14_calibrate_first)) }
                         OutlinedButton(onClick = vm::skipCalibration) { Text(stringResource(R.string.s14_skip)) }
                     }
                 }

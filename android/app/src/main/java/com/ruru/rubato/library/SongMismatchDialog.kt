@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -13,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.ui.AppViewModel
+import com.ruru.rubato.ui.TextButton
 
 /** S16 歌對不上（D-70、design S16）：關卡記的和選的歌名、長度不同，可以照樣使用。重新指定音樂和匯入找歌共用 */
 @Composable

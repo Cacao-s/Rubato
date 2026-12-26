@@ -6,14 +6,7 @@ import com.ruru.rubato.core.edit.AddRejection
 import com.ruru.rubato.core.edit.RangePlan
 import com.ruru.rubato.core.edit.RangeProblem
 import com.ruru.rubato.core.edit.SnapDivision
-
-/**
- * 還沒套上語言的一句話：控制器只記字串資源和參數，畫面用目前的語言換成文字（App 內切語言後，舊的 Context 不一定跟著換）。
- */
-class UiText(val resId: Int, val args: List<Any> = emptyList()) {
-    fun resolve(resources: Resources): String =
-        resources.getString(resId, *args.map { if (it is UiText) it.resolve(resources) else it }.toTypedArray())
-}
+import com.ruru.rubato.ui.UiText
 
 fun AddRejection.text(): UiText = UiText(
     when (this) {

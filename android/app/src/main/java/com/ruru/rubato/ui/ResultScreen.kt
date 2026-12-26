@@ -1,7 +1,6 @@
 package com.ruru.rubato.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,19 +12,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ruru.rubato.core.Rank
 import com.ruru.rubato.db.BestOutcome
 import com.ruru.rubato.library.CoverImage
@@ -35,14 +33,14 @@ import androidx.compose.ui.res.stringResource
 import com.ruru.rubato.R
 import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.settings.ScrollHintColumn
-import java.util.Locale
 
-/** S7 結算：分數、評級、最大連擊、各判定次數、和最佳紀錄比（F4）。先不放動畫 */
+/** S7 結算：分數、評級、最大連擊、各判定次數、和最佳紀錄比（F4） */
 @Composable
 fun ResultScreen(vm: AppViewModel) {
     val result = vm.result ?: return
     val song = result.song
     val summary = result.summary
+    val reveal = rememberRankReveal()
     BackHandler { vm.go(Screen.GAMES) }
     Column(
         Modifier
@@ -73,27 +71,21 @@ fun ResultScreen(vm: AppViewModel) {
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(112.dp)
-                        .border(3.dp, Color(AppTheme.ACCENT), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(rankLabel(summary.rank), fontFamily = font, fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Color(AppTheme.ACCENT))
-                }
-                Spacer(Modifier.width(40.dp))
+                RankStage(summary.rank, reveal, Modifier.size(200.dp, 164.dp))
+                Spacer(Modifier.width(32.dp))
                 // 照 design S7 的線框：NEW 跟分數同一行，之前最佳放在判定次數下面，矮螢幕也放得下
                 Column {
                     Row {
-                        Text(
-                            stringResource(R.string.s7_score, String.format(Locale.US, "%07d", summary.score)),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontFamily = font,
-                            modifier = Modifier.alignByBaseline(),
-                        )
+                        CountingScore(summary.score, reveal, Modifier.alignByBaseline())
                         newLabel?.let {
                             Spacer(Modifier.width(24.dp))
-                            Text(it, color = Color(AppTheme.ACCENT), style = MaterialTheme.typography.titleLarge, fontFamily = font, modifier = Modifier.alignByBaseline())
+                            Text(
+                                it,
+                                color = Color(AppTheme.ACCENT),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontFamily = font,
+                                modifier = Modifier.alignByBaseline().graphicsLayer { alpha = reveal.landing.value.coerceIn(0f, 1f) },
+                            )
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -109,7 +101,7 @@ fun ResultScreen(vm: AppViewModel) {
                         Spacer(Modifier.height(8.dp))
                         Row {
                             Text(bestLine, style = MaterialTheme.typography.titleMedium, fontFamily = font, modifier = Modifier.alignByBaseline())
-                            if (best?.chartChanged == true) {
+                            if (best.chartChanged) {
                                 Text(
                                     "  ${stringResource(R.string.common_chart_changed)}",
                                     color = Color(AppTheme.GOOD),
@@ -127,6 +119,17 @@ fun ResultScreen(vm: AppViewModel) {
             result.gameId?.let { id -> OutlinedButton(onClick = { vm.openEditor(id) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_edit_level), maxLines = 1) } }
             Button(onClick = vm::replay, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.s7_replay), maxLines = 1) }
         }
+    }
+}
+
+@Composable
+private fun CountingScore(score: Long, reveal: RankReveal, modifier: Modifier) {
+    val style = MaterialTheme.typography.headlineMedium.copy(fontFamily = AppTheme.fontFamily, fontFeatureSettings = "tnum")
+    val final = stringResource(R.string.s7_score, scoreText(score))
+    Box(modifier.clearAndSetSemantics { contentDescription = final }) {
+        val shown = (score * reveal.count.value.toDouble()).toLong()
+        Text(stringResource(R.string.s7_score, scoreText(0)), style = style, modifier = Modifier.alpha(0f))
+        Text(stringResource(R.string.s7_score, scoreText(shown)), style = style)
     }
 }
 

@@ -58,6 +58,7 @@
     <string name="language_zh_hant">"繁體中文"</string>
     <string name="offset_ms">"%1$s ms"</string>
     <string name="output_bluetooth">"Bluetooth"</string>
+    <string name="output_named">"%1$s %2$s"</string>
     <string name="output_other">"Other output"</string>
     <string name="output_speaker">"Phone speaker"</string>
     <string name="output_unknown">"No sound output"</string>
@@ -125,6 +126,7 @@
     <string name="s14_output">"Output: %1$s   %2$s ms"</string>
     <string name="s14_play_anyway">"Play anyway"</string>
     <string name="s14_reassign">"Choose again"</string>
+    <string name="s14_recalibrate">"Calibrate again"</string>
     <string name="s14_skip">"Skip"</string>
     <string name="s14_title">"Get ready"</string>
     <string name="s14_touch_known">"This level has up to %1$d simultaneous notes, and this phone detected %2$d fingers. Notes beyond that can\'t be hit and count as Miss."</string>
@@ -148,6 +150,8 @@
     <string name="s1_delete_title">"Delete \"%1$s\"?"</string>
     <string name="s1_edit">"Edit"</string>
     <string name="s1_empty_hint">"Pick an MP3 from your phone and the app turns it into a level"</string>
+    <string name="s1_empty_import_lead">"Got a level from a friend?"</string>
+    <string name="s1_empty_restore_lead">"New phone?"</string>
     <string name="s1_empty_title">"No games yet"</string>
     <string name="s1_load_failed">"Couldn\'t load your games"</string>
     <string name="s1_menu_demo_chart">"Test chart (silent, with lines)"</string>
@@ -249,6 +253,11 @@
     <string name="s3_range_summary">"Range %1$s–%2$s (10 seconds to 5 minutes)"</string>
     <string name="s3_start">"Start"</string>
     <string name="s3_title">"Choose range"</string>
+    <string name="s3_unreadable">"Can\'t read this song. Try another one."</string>
+    <string name="s4_cancel_body">"Progress so far is lost. The range you chose is kept."</string>
+    <string name="s4_cancel_confirm">"Stop"</string>
+    <string name="s4_cancel_keep">"Keep going"</string>
+    <string name="s4_cancel_title">"Stop making this level?"</string>
     <string name="s4_done_counts">"%1$d notes: %2$d tap · %3$d hold · %4$d line"</string>
     <string name="s4_done_range">"Range %1$s (%2$s)"</string>
     <string name="s4_done_timing">"Decode %1$d ms · Analysis %2$d ms · AI model %3$d ms · Rules %4$d ms · BPM %5$s · Sweep %6$d ms"</string>
@@ -260,6 +269,7 @@
     <string name="s4_fail_other">"Generation failed: %1$s"</string>
     <string name="s4_fail_unavailable">"Can\'t read this song"</string>
     <string name="s4_failed">"Couldn\'t make it: %1$s"</string>
+    <string name="s4_interrupted">"The system stopped it last time. Starting over."</string>
     <string name="s4_model_problems">"The AI model didn\'t run, so this level uses only beats and onsets: %1$s"</string>
     <string name="s4_other_range">"Pick another range"</string>
     <string name="s4_play">"Play"</string>
@@ -272,6 +282,9 @@
     <string name="s5_call_notice">"Try again after the call ends"</string>
     <string name="s5_end">"End"</string>
     <string name="s5_silent">"(No sound)"</string>
+    <string name="s5_trial">"Trial"</string>
+    <string name="s5_trial_end">"End trial"</string>
+    <string name="s6_calibrate">"Calibrate"</string>
     <string name="s6_end_confirm">"Tap again to end"</string>
     <string name="s6_end_note">"Score not saved"</string>
     <string name="s6_paused">"Paused"</string>
@@ -279,11 +292,13 @@
     <string name="s6_reason_focus_loss">"Another app started playing. Paused automatically."</string>
     <string name="s6_reason_left">"You left the game. Paused automatically."</string>
     <string name="s6_reason_noisy">"Headphones unplugged. Paused automatically."</string>
+    <string name="s6_reason_output_calibrated">"Output device changed. Now using the calibration for \"%1$s\"."</string>
     <string name="s6_reason_output_changed">"Output device changed (%1$s). Paused automatically."</string>
     <string name="s6_reason_touch_cancelled">"The system cancelled your touch. Paused automatically."</string>
     <string name="s6_restart">"Restart"</string>
     <string name="s6_resume">"Resume"</string>
     <string name="s6_score_combo">"Score %1$s   Combo %2$d"</string>
+    <string name="s6_uncalibrated">"\"%1$s\" isn\'t calibrated yet, so timing may be off."</string>
     <string name="s7_best">"Best  %1$s  %2$s"</string>
     <string name="s7_good">"Good"</string>
     <string name="s7_great">"Great"</string>
@@ -298,6 +313,8 @@
     <string name="s7_score">"Score  %1$s"</string>
     <string name="s8_back">"←"</string>
     <string name="s8_beat">"Beat %1$d"</string>
+    <string name="s8_crowded">"Spots with more than %2$d notes at once: %1$d"</string>
+    <string name="s8_crowded_next">"Next spot"</string>
     <string name="s8_density">"Density"</string>
     <string name="s8_difficulty">"Difficulty %1$d (%2$s)"</string>
     <string name="s8_hint_add_hold">"Press and hold = hold note"</string>
@@ -347,6 +364,8 @@
     <string name="s8_sweep_up">"Sweeping up ▲"</string>
     <string name="s8_trial">"▶ Try it"</string>
     <string name="s8_undo">"Undo"</string>
+    <string name="s9_demo_failed">"The demo song wasn\'t restored. Check the free space and try again."</string>
+    <string name="s9_demo_restored">"Demo song restored. It\'s in your game list."</string>
     <string name="settings_about">"About and licenses"</string>
     <string name="settings_backup">"Backup and restore"</string>
     <string name="settings_calibrate_button">"Calibrate"</string>
@@ -358,6 +377,7 @@
     <string name="settings_how_to_play">"How to play"</string>
     <string name="settings_language">"Language"</string>
     <string name="settings_refresh">"Screen refresh rate"</string>
+    <string name="settings_restore_demo">"Restore the demo song"</string>
     <string name="settings_theme">"Theme"</string>
     <string name="settings_title">"Settings"</string>
     <string name="settings_touch">"Touch test"</string>

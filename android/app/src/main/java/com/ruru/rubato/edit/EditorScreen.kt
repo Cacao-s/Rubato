@@ -17,16 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +44,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -55,6 +55,9 @@ import com.ruru.rubato.R
 import com.ruru.rubato.core.edit.SnapDivision
 import com.ruru.rubato.play.PlayLayout
 import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.OutlinedButton
+import com.ruru.rubato.ui.TextButton
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToLong
 
@@ -68,7 +71,12 @@ fun EditorScreen(c: EditorController) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar(c)
-            if (c.songState == SongState.Missing) MissingBanner { c.requestReassign() }
+            val missing = c.songState == SongState.Missing
+            if (missing) Banner(stringResource(R.string.s8_music_missing), stringResource(R.string.s8_reassign)) { c.requestReassign() }
+            val crowded = c.crowdedTimes
+            if (crowded.isNotEmpty() && !missing) {
+                Banner(stringResource(R.string.s8_crowded, crowded.size, c.maxFingers ?: 0), stringResource(R.string.s8_crowded_next)) { c.nextCrowded() }
+            }
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 LeftColumn(c)
                 Box(Modifier.weight(1f).fillMaxSize()) { PlayArea(c) }
@@ -112,13 +120,13 @@ private fun TopBar(c: EditorController) {
 }
 
 @Composable
-private fun MissingBanner(onPick: () -> Unit) {
+private fun Banner(text: String, action: String, onAction: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(Color(AppTheme.BG_BOTTOM)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(R.string.s8_music_missing), Modifier.weight(1f))
-        TextButton(onClick = onPick) { Text(stringResource(R.string.s8_reassign)) }
+        Text(text, Modifier.weight(1f))
+        TextButton(onClick = onAction) { Text(action) }
     }
 }
 
@@ -162,7 +170,7 @@ private fun RightColumn(c: EditorController) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.s8_snap), Modifier.width(54.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
             for (option in listOf(SnapDivision.HALF, SnapDivision.QUARTER, SnapDivision.THIRD, SnapDivision.OFF)) {
-                CompactChip(c.snap == option, stringResource(option.labelRes)) { c.snap = option }
+                CompactChip(c.snap == option, stringResource(option.labelRes)) { c.chooseSnap(option) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -244,6 +252,8 @@ private fun Timeline(c: EditorController) {
             }
         }
         val wave = c.waveform
+        val crowded = c.crowdedTimes
+        val crowdedMark = rememberTextMeasurer().measure("!", MaterialTheme.typography.labelLarge.copy(color = Color(AppTheme.GOOD), fontWeight = FontWeight.Bold))
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -276,6 +286,10 @@ private fun Timeline(c: EditorController) {
             for (note in s.playable) {
                 val x = (note.t - s.rangeStartMs) / span * w
                 drawLine(Color(AppTheme.TAP), Offset(x, h * 0.62f), Offset(x, h * 0.95f), 1.5f)
+            }
+            for (time in crowded) {
+                val x = (time - s.rangeStartMs) / span * w
+                drawText(crowdedMark, topLeft = Offset((x - crowdedMark.size.width / 2f).coerceIn(0f, w - crowdedMark.size.width), 0f))
             }
             val px = (c.timeMs - s.rangeStartMs) / span * w
             drawLine(Color(AppTheme.ACCENT), Offset(px, 0f), Offset(px, h), 3f)
@@ -370,7 +384,7 @@ private fun RangePanel(c: EditorController, onPick: () -> Unit) {
             c.wholeProgress?.let { Text(stringResource(R.string.s31_reading_song, (it * 100).toInt()), style = MaterialTheme.typography.bodySmall) }
             if (c.wholeTooLong) Text(stringResource(R.string.s31_no_wave), style = MaterialTheme.typography.bodySmall)
             c.extendProgress?.let {
-                Text(stringResource(R.string.s31_progress, it.segment + 1, it.total))
+                Text("${stringResource(R.string.s31_progress, it.segment + 1, it.total)} · ${stringResource(it.stage.labelRes)}")
                 LinearProgressIndicator(progress = { it.fraction }, modifier = Modifier.fillMaxWidth())
             }
             c.rangeMessage?.let { Text(it.resolve(resources), color = Color(AppTheme.GOOD)) }

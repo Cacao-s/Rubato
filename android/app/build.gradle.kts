@@ -26,6 +26,11 @@ val syncLicenses = tasks.register<Sync>("syncLicenses") {
     into(layout.buildDirectory.dir("generated/licenseAssets/licenses"))
 }
 
+val syncSounds = tasks.register<Sync>("syncSounds") {
+    from(sharedDir.resolve("sounds"))
+    into(layout.buildDirectory.dir("generated/soundAssets/sounds"))
+}
+
 android {
     namespace = "com.ruru.rubato"
     compileSdk = 36
@@ -75,13 +80,14 @@ android {
     }
 
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/licenseAssets").get().asFile)
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/soundAssets").get().asFile)
 }
 
-// lint（release 的 lintVital 一系列）也會讀這個 assets 目錄，要等授權檔同步完
+// lint（release 的 lintVital 一系列）也會讀這些 assets 目錄，要等授權檔、音效同步完
 tasks.matching {
     (it.name.startsWith("merge") && it.name.endsWith("Assets")) || it.name.contains("lint", ignoreCase = true)
 }.configureEach {
-    dependsOn(syncLicenses)
+    dependsOn(syncLicenses, syncSounds)
 }
 
 sqldelight {

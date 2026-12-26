@@ -12,6 +12,7 @@ import com.ruru.rubato.core.chart.Chart
 import com.ruru.rubato.core.generator.AnalysisInput
 import com.ruru.rubato.core.generator.ChartGenerator
 import com.ruru.rubato.core.generator.TimeSpan
+import com.ruru.rubato.create.GenerationStage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
@@ -24,42 +25,43 @@ import kotlinx.coroutines.withContext
  * - 在背景執行，取消就丟 `CancellationException`，範圍不變。
  */
 class RangeExtender(private val context: Context) {
-    /** [onProgress] 第幾段（從 0）、一共幾段、這一段的進度 0～1 */
     suspend fun extend(
         chart: Chart,
         songSource: AudioSource,
         missing: List<TimeSpan>,
         newRangeStartMs: Long,
         newRangeEndMs: Long,
-        onProgress: (segment: Int, total: Int, fraction: Float) -> Unit,
+        onProgress: (ExtendProgress) -> Unit,
     ): Chart = withContext(Dispatchers.Default) {
         val job = coroutineContext.job
         var current = chart
         missing.forEachIndexed { index, span ->
-            val report = { fraction: Float -> onProgress(index, missing.size, fraction) }
-            report(0f)
+            val report = { stage: GenerationStage, fraction: Float -> onProgress(ExtendProgress(index, missing.size, stage, fraction)) }
+            report(GenerationStage.DECODE, 0f)
             val decodeStart = maxOf(0L, span.startMs - PAD_MS)
             val pcm = AudioFileDecoder(context).decode(
                 source = songSource,
                 startUs = decodeStart * 1000,
                 endUs = (span.endMs + PAD_MS) * 1000,
-                onProgress = { report(it * DECODE_SHARE) },
+                onProgress = { report(GenerationStage.DECODE, it * DECODE_SHARE) },
                 isCancelled = { !job.isActive },
             )
             ensureActive()
+            report(GenerationStage.BEATS, DECODE_SHARE)
             val audio = AnalysisAudio.fromPcm16(pcm.samples.duplicate(), DecodedPcm.CHANNELS, pcm.sampleRate)
             val signal = SignalAnalyzer().analyze(audio)
-            report(DECODE_SHARE + SIGNAL_SHARE)
+            report(GenerationStage.MELODY, DECODE_SHARE + SIGNAL_SHARE)
             ensureActive()
             val model = ModelAnalyzer(context).analyze(
                 audio,
-                { report(DECODE_SHARE + SIGNAL_SHARE + it * MODEL_SHARE) },
+                { report(GenerationStage.MELODY, DECODE_SHARE + SIGNAL_SHARE + it * MODEL_SHARE) },
                 { !job.isActive },
             )
             ensureActive()
+            report(GenerationStage.NOTES, DECODE_SHARE + SIGNAL_SHARE + MODEL_SHARE)
             val input = AnalysisInput.of(signal, model.notes, model.voice, pcm.startUs / 1000)
             current = ChartGenerator.extend(current, span, input, newRangeStartMs, newRangeEndMs).chart
-            report(1f)
+            report(GenerationStage.NOTES, 1f)
         }
         current
     }

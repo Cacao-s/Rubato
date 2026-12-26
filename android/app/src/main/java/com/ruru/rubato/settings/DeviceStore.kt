@@ -4,6 +4,7 @@ import android.content.Context
 import com.ruru.rubato.core.audio.OutputDevice
 import com.ruru.rubato.core.calibration.CalibrationEntry
 import com.ruru.rubato.core.calibration.CalibrationTable
+import com.ruru.rubato.core.edit.SnapDivision
 import com.ruru.rubato.core.touch.normalizedTouchMax
 
 /** 畫面更新率的選擇（D-65，data-model `refresh_mode`）：最順＝跟手機最高，省電＝60Hz */
@@ -52,6 +53,10 @@ class DeviceStore(context: Context) {
         get() = RefreshChoice.fromCode(prefs.getString(KEY_REFRESH, null))
         set(value) = prefs.edit().putString(KEY_REFRESH, value.code).apply()
 
+    var editSnap: SnapDivision
+        get() = SnapDivision.entries.firstOrNull { it.division == prefs.getInt(KEY_EDIT_SNAP, SnapDivision.DEFAULT.division) } ?: SnapDivision.DEFAULT
+        set(value) = prefs.edit().putInt(KEY_EDIT_SNAP, value.division).apply()
+
     /** 看過玩法說明（S14 第一次玩時用，design S15） */
     var tutorialSeen: Boolean
         get() = prefs.getBoolean(KEY_TUTORIAL, false)
@@ -70,5 +75,6 @@ class DeviceStore(context: Context) {
         private const val KEY_TOUCH_AT = "touch_tested_at"
         private const val KEY_REFRESH = "refresh_mode"
         private const val KEY_TUTORIAL = "tutorial_seen"
+        private const val KEY_EDIT_SNAP = "edit_snap"
     }
 }

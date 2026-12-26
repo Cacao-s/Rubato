@@ -40,6 +40,10 @@ class PlayScene(val game: PlayGame, val silent: Boolean) {
     @Volatile
     var silentLabel: String = ""
 
+    /** 試玩時右上顯示這個字，不顯示分數；不是試玩是空字串（design S5〈試玩模式〉） */
+    @Volatile
+    var trialLabel: String = ""
+
     /** 這一格預計顯示時的歌曲時間（D-21） */
     var displayMs = 0.0
 
@@ -98,6 +102,8 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
     private val path = Path()
     private val arc = RectF()
     private val digits = CharArray(16)
+    private val scoreRoll = ScoreRoll()
+    private val comboFade = ComboFade()
 
     private var configured: PlayLayout? = null
     private var stars = FloatArray(0)
@@ -503,22 +509,22 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
     private fun drawHud(canvas: Canvas, layout: PlayLayout, scene: PlayScene) {
         val frame = scene.frame
         val cx = layout.left + layout.width / 2f
-        // 連擊：上方中間，2 以上才顯示
-        if (frame.combo >= 2) {
-            val count = writeDigits(frame.combo.toLong(), 0)
-            drawOutlinedChars(canvas, digits, count, cx, layout.top + layout.size(0.068), layout.size(0.06), theme.HUD, 1f)
-            drawOutlined(canvas, "COMBO", cx, layout.top + layout.size(0.103), layout.size(0.024), theme.SUBTLE, 1f, false)
+        // 連擊：上方中間，2 以上才顯示；Miss 歸零時淡出
+        comboFade.update(frame.combo, scene.displayMs)
+        if (comboFade.count > 0) {
+            val count = writeDigits(comboFade.count.toLong(), 0)
+            drawOutlinedChars(canvas, digits, count, cx, layout.top + layout.size(0.068), layout.size(0.06), theme.HUD, comboFade.alpha)
+            drawOutlined(canvas, "COMBO", cx, layout.top + layout.size(0.103), layout.size(0.024), theme.SUBTLE, comboFade.alpha, false)
         }
-        // 分數：右上，7 位數補 0，每一位放在固定寬度的格子
-        val scoreSize = layout.size(SCORE_SIZE)
-        text.textSize = scoreSize
-        val cell = digitCell
         val right = layout.left + layout.width - layout.size(0.04)
-        val count = writeDigits(frame.score, 7)
-        text.color = theme.HUD
-        for (i in 0 until count) {
-            val x = right - (count - i - 0.5f) * cell
-            canvas.drawText(digits, i, 1, x, layout.top + layout.size(0.075), text)
+        val trial = scene.trialLabel
+        if (trial.isNotEmpty()) {
+            label.textSize = layout.size(0.042)
+            label.color = theme.HUD
+            label.textAlign = Paint.Align.RIGHT
+            canvas.drawText(trial, right, layout.top + layout.size(0.071), label)
+        } else {
+            drawScore(canvas, layout, right, scoreRoll.shown(frame.score, scene.displayMs, frame.running))
         }
         // 難度：右下。遊玩時不顯示歌名（使用者 2026-12-22），左下只在沒有聲音時標「無聲」
         label.textSize = layout.size(0.032)
@@ -530,6 +536,17 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
         }
         label.textAlign = Paint.Align.RIGHT
         canvas.drawText(scene.difficultyLabel, right, baseline, label)
+    }
+
+    /** 分數：右上，7 位數補 0，每一位放在固定寬度的格子 */
+    private fun drawScore(canvas: Canvas, layout: PlayLayout, right: Float, score: Long) {
+        text.textSize = layout.size(SCORE_SIZE)
+        text.color = theme.HUD
+        val count = writeDigits(score, 7)
+        for (i in 0 until count) {
+            val x = right - (count - i - 0.5f) * digitCell
+            canvas.drawText(digits, i, 1, x, layout.top + layout.size(0.075), text)
+        }
     }
 
     private fun drawStats(canvas: Canvas, layout: PlayLayout, scene: PlayScene) {

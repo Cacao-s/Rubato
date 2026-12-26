@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.backup.BackupModel
 import com.ruru.rubato.backup.BackupScreen
+import com.ruru.rubato.library.BottomNotice
+import com.ruru.rubato.library.Notice
+import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.PageHeader
 
 /** 設定相關的頁面（S9 往下走的 S10、S11、S15、S17） */
@@ -52,20 +55,24 @@ enum class SettingsPage { MAIN, CALIBRATE, TOUCH_TEST, HOW_TO_PLAY, ABOUT, BACKU
  * 換語言時 Activity 會重建，頁面用 `rememberSaveable` 留住。
  */
 @Composable
-fun SettingsHost(backup: BackupModel, onExit: () -> Unit) {
+fun SettingsHost(start: SettingsPage, backup: BackupModel, notice: Notice?, onDismissNotice: (Notice) -> Unit, onRestoreDemo: (() -> Unit)?, onExit: () -> Unit) {
     val context = LocalContext.current
     val state = remember { SettingsState(context) }
-    var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
-    val back = { page = SettingsPage.MAIN }
+    var page by rememberSaveable { mutableStateOf(start) }
+    val back = { if (page == start) onExit() else page = start }
     when (page) {
-        SettingsPage.MAIN -> SettingsScreen(
-            state = state,
-            onBack = onExit,
-            onOpen = {
-                if (it == SettingsPage.BACKUP) backup.open()
-                page = it
-            },
-        )
+        SettingsPage.MAIN -> Box(Modifier.fillMaxSize()) {
+            SettingsScreen(
+                state = state,
+                onBack = onExit,
+                onRestoreDemo = onRestoreDemo,
+                onOpen = {
+                    if (it == SettingsPage.BACKUP) backup.open()
+                    page = it
+                },
+            )
+            BottomNotice(notice, end = true, onDismiss = onDismissNotice)
+        }
         SettingsPage.CALIBRATE -> CalibrationScreen(state = state, fromStart = false, onDone = back, onSkip = null)
         SettingsPage.TOUCH_TEST -> TouchTestScreen(state = state, onDone = back)
         SettingsPage.HOW_TO_PLAY -> HowToPlayScreen(
@@ -83,12 +90,12 @@ fun SettingsHost(backup: BackupModel, onExit: () -> Unit) {
 
 /** S9 設定：左邊「遊戲」（跟著備份），右邊「這台手機」（不跟著備份）（design S9） */
 @Composable
-fun SettingsScreen(state: SettingsState, onBack: () -> Unit, onOpen: (SettingsPage) -> Unit) {
+fun SettingsScreen(state: SettingsState, onBack: () -> Unit, onRestoreDemo: (() -> Unit)?, onOpen: (SettingsPage) -> Unit) {
     LaunchedEffect(Unit) { state.refreshOutput() }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
         PageHeader(stringResource(R.string.settings_title), onBack)
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            ScrollHintColumn(Modifier.weight(1f).fillMaxHeight()) { GameColumn(state) }
+            ScrollHintColumn(Modifier.weight(1f).fillMaxHeight()) { GameColumn(state, onRestoreDemo) }
             ScrollHintColumn(Modifier.weight(1f).fillMaxHeight()) { PhoneColumn(state, onOpen) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -100,7 +107,7 @@ fun SettingsScreen(state: SettingsState, onBack: () -> Unit, onOpen: (SettingsPa
 }
 
 @Composable
-private fun GameColumn(state: SettingsState) {
+private fun GameColumn(state: SettingsState, onRestoreDemo: (() -> Unit)?) {
     val game = state.game
     Text(
         stringResource(R.string.settings_game_title),
@@ -125,7 +132,7 @@ private fun GameColumn(state: SettingsState) {
     SwitchRow(stringResource(R.string.settings_hit_sound), game.hitSound, state::setHitSound)
     SwitchRow(stringResource(R.string.settings_hit_sound_bluetooth), game.hitSoundBluetooth, state::setHitSoundBluetooth)
     SwitchRow(stringResource(R.string.settings_ui_sound), game.uiSound, state::setUiSound)
-
+    if (onRestoreDemo != null) OutlinedButton(onClick = onRestoreDemo) { Text(stringResource(R.string.settings_restore_demo)) }
 }
 
 @Composable

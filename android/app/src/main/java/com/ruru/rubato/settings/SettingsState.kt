@@ -14,6 +14,7 @@ import com.ruru.rubato.core.calibration.CalibrationTable
 import com.ruru.rubato.db.DbGameSettingsStore
 import com.ruru.rubato.db.RubatoDb
 import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.ui.UiSound
 
 /**
  * S9～S11 共用的設定狀態：讀寫「跟著備份」的遊戲設定（[GameSettingsStore]）和「這台手機」的偏好設定（[DeviceStore]）。
@@ -53,6 +54,7 @@ class SettingsState(
 
     fun refreshOutput() {
         output = outputs.current()
+        calibration = device.calibration()
     }
 
     fun setLanguage(language: AppLanguage) {
@@ -70,7 +72,11 @@ class SettingsState(
 
     fun setHitSoundBluetooth(on: Boolean) = update(game.copy(hitSoundBluetooth = on))
 
-    fun setUiSound(on: Boolean) = update(game.copy(uiSound = on))
+    fun setUiSound(on: Boolean) {
+        update(game.copy(uiSound = on))
+        UiSound.enabled = on
+        if (on) UiSound.result()
+    }
 
     fun chooseRefresh(choice: RefreshChoice) {
         device.refreshChoice = choice

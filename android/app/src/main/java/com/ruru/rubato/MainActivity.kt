@@ -6,7 +6,9 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.RubatoApp
 import com.ruru.rubato.ui.RubatoTheme
@@ -20,7 +22,8 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         // 音量鍵調的是遊戲的聲音（USAGE_GAME 走 STREAM_MUSIC）
         volumeControlStream = AudioManager.STREAM_MUSIC
-        vm = ViewModelProvider(this)[AppViewModel::class.java]
+        val extras = MutableCreationExtras(defaultViewModelCreationExtras).apply { set(DEFAULT_ARGS_KEY, Bundle()) }
+        vm = ViewModelProvider.create(viewModelStore, defaultViewModelProviderFactory, extras)[AppViewModel::class]
         if (savedInstanceState == null) openLevelFrom(intent)
         setContent {
             RubatoTheme {

@@ -44,7 +44,7 @@ class PlayGame(
     val rangeEndMs: Long,
     val judgeConfig: JudgeConfig,
     val tPre: TPre,
-    val compensationMs: Double,
+    @Volatile var compensationMs: Double,
 ) {
     val notes: List<Note> = chart.playableNotes(rangeStartMs, rangeEndMs)
     val sweep = chart.sweep

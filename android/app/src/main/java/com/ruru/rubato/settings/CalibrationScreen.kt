@@ -16,11 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +49,10 @@ import com.ruru.rubato.core.calibration.DefaultLatency
 import com.ruru.rubato.core.calibration.estimateOffset
 import com.ruru.rubato.core.calibration.matchTapsToBeats
 import com.ruru.rubato.core.calibration.stepOffset
+import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.PageHeader
+import com.ruru.rubato.ui.TextButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -161,7 +161,10 @@ fun CalibrationScreen(state: SettingsState, fromStart: Boolean, onDone: () -> Un
 
     val title = if (fromStart) R.string.calibration_title_start else R.string.calibration_title
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
-        PageHeader(stringResource(title), if (phase == CalibrationPhase.Running) null else onDone)
+        PageHeader(stringResource(title)) {
+            if (run != null) abort(null)
+            onDone()
+        }
         val entry = device?.let { state.calibrationEntry(it) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.calibration_output, outputLabel(device)))

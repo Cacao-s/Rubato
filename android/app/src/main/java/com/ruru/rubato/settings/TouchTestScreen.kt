@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.core.touch.MAX_TOUCH_POINTS
 import com.ruru.rubato.core.touch.TouchTestSession
+import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.OutlinedButton
 
 private class TouchPoint(val label: Int, val x: Float, val y: Float)
 

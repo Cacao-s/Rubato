@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -33,7 +30,10 @@ import com.ruru.rubato.db.GameDerived
 import com.ruru.rubato.library.BottomNotice
 import com.ruru.rubato.library.SongMatch
 import com.ruru.rubato.ui.AppViewModel
+import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.PageHeader
+import com.ruru.rubato.ui.TextButton
 import kotlinx.coroutines.launch
 
 /** S12 分享（對話框，從 S1 的「分享」進來）：「傳給朋友」開系統分享畫面，「存成檔案」開系統儲存畫面（F11） */

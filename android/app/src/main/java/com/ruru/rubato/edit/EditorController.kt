@@ -9,8 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ruru.rubato.R
 import com.ruru.rubato.audio.AudioFileDecoder
+import com.ruru.rubato.audio.AudioInterruptionMonitor
 import com.ruru.rubato.audio.AudioSource
 import com.ruru.rubato.audio.MusicPlayer
+import com.ruru.rubato.audio.OutputDeviceTracker
 import com.ruru.rubato.audio.SilentSongPlayer
 import com.ruru.rubato.audio.SongPlayer
 import com.ruru.rubato.audio.SongUnavailableException
@@ -18,7 +20,6 @@ import com.ruru.rubato.core.audio.DecodedPcm
 import com.ruru.rubato.core.audio.Waveform
 import com.ruru.rubato.core.chart.ChartStats
 import com.ruru.rubato.core.chart.Note
-import com.ruru.rubato.core.difficulty.Difficulty
 import com.ruru.rubato.core.edit.AddResult
 import com.ruru.rubato.core.edit.ChartEditing
 import com.ruru.rubato.core.edit.EditLatency
@@ -35,10 +36,13 @@ import com.ruru.rubato.core.edit.RangeRules
 import com.ruru.rubato.core.edit.SnapDivision
 import com.ruru.rubato.core.generator.NoRhythmException
 import com.ruru.rubato.core.geometry.Geometry
+import com.ruru.rubato.create.GenerationStage
 import com.ruru.rubato.create.SongInfoLoader
 import com.ruru.rubato.library.SongMatch
 import com.ruru.rubato.library.SongMismatch
 import com.ruru.rubato.play.PlayableSong
+import com.ruru.rubato.settings.outputName
+import com.ruru.rubato.ui.UiText
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -82,7 +86,7 @@ class SongMismatchPrompt(
 enum class RangePreview { START, END }
 
 /** 改範圍套用到一半的進度（要分析新段落時） */
-data class ExtendProgress(val segment: Int, val total: Int, val fraction: Float)
+data class ExtendProgress(val segment: Int, val total: Int, val stage: GenerationStage, val fraction: Float)
 
 /**
  * 修改關卡（S8）一次進來到離開的全部狀態：譜面和復原重做（[EditSession]）、播放、手勢、S30、S31、S32、S33。
@@ -103,10 +107,12 @@ class EditorController(
     /** 目前輸出裝置要扣的延遲校正（毫秒，和遊玩判定同一個值，從這台手機的偏好設定讀）；參數是現在有沒有音樂 */
     private val compensationMs: (hasMusic: Boolean) -> Int = { 0 },
     private val nanoClock: () -> Long = System::nanoTime,
-    private val onTrial: (PlayableSong, trialStartMs: Long) -> Unit,
+    private val onTrial: (PlayableSong) -> Unit,
     private val onLeave: () -> Unit,
     /** 「重新指定」「換一首」：走 S2 重新指定用途，選好由 [onSongReassigned] 接回來（design S2、S8） */
     private val onReassign: () -> Unit = {},
+    snap: SnapDivision = SnapDivision.DEFAULT,
+    private val onSnap: (SnapDivision) -> Unit = {},
 ) {
     val gameId: String = game.gameId
     val title: String = game.title ?: context.getString(R.string.common_untitled)
@@ -150,7 +156,8 @@ class EditorController(
     val difficultyDelta: Int get() = state.difficulty - session.openedDifficulty
 
     var mode: EditMode by mutableStateOf(EditMode.ADD)
-    var snap: SnapDivision by mutableStateOf(SnapDivision.DEFAULT)
+    var snap: SnapDivision by mutableStateOf(snap)
+        private set
     var speed: Float by mutableFloatStateOf(1f)
         private set
     var panel: EditPanel by mutableStateOf(EditPanel.NONE)
@@ -160,6 +167,23 @@ class EditorController(
 
     /** 這台手機測到的手指數（還沒測就是 null）；超過的點照樣加，但提示一次（D-67） */
     var maxFingers: Int? = null
+
+    private var crowdedIn: EditState? = null
+    private var crowded: List<Long> = emptyList()
+
+    val crowdedTimes: List<Long>
+        get() {
+            val s = state
+            if (s !== crowdedIn) {
+                crowdedIn = s
+                crowded = CrowdedSpots.times(s.playable, maxFingers)
+            }
+            return crowded
+        }
+
+    fun nextCrowded() {
+        CrowdedSpots.next(crowdedTimes, timeMs)?.let(::seekTo)
+    }
 
     /** 播放位置（歌曲毫秒）；播放中由 [tick] 每格更新 */
     var timeMs: Long by mutableLongStateOf(clampToVisible(game.rangeStartMs, session.state))
@@ -265,8 +289,35 @@ class EditorController(
         return ms.coerceIn(low, maxOf(low, high))
     }
 
+    private val sound = AudioInterruptionMonitor(context, OutputDeviceTracker(context)) { onInterrupted(it) }
+
+    private fun takeSound(): Boolean {
+        sound.start()
+        if (sound.requestFocus()) return true
+        show(UiText(R.string.s5_call_notice))
+        return false
+    }
+
+    internal fun onInterrupted(interruption: AudioInterruptionMonitor.Interruption) {
+        val text = when (interruption.reason) {
+            AudioInterruptionMonitor.Reason.FOCUS_LOSS -> UiText(R.string.s6_reason_focus_loss)
+            AudioInterruptionMonitor.Reason.FOCUS_LOSS_TRANSIENT -> UiText(R.string.s6_reason_call)
+            AudioInterruptionMonitor.Reason.BECOMING_NOISY -> UiText(R.string.s6_reason_noisy)
+            AudioInterruptionMonitor.Reason.OUTPUT_CHANGED -> UiText(R.string.s6_reason_output_changed, outputName(interruption.output))
+            else -> return
+        }
+        if ((!playing || !hasMusic) && previewing == null) return
+        pause()
+        stopPreview()
+        show(text, INTERRUPTED_NOTICE_MS)
+    }
+
     fun togglePlay() {
         if (playing) pause() else play()
+    }
+
+    private fun backFromEnd() {
+        if (timeMs >= clampToVisible(state.rangeEndMs - 1)) timeMs = clampToVisible(state.rangeStartMs)
     }
 
     fun play() {
@@ -274,8 +325,8 @@ class EditorController(
             show(UiText(R.string.s8_notice_loading_play))
             return
         }
-        val s = state
-        if (timeMs >= s.rangeEndMs) timeMs = clampToVisible(s.rangeStartMs)
+        if (hasMusic && !takeSound()) return
+        backFromEnd()
         refreshLatency()
         applySpeed()
         player.playFrom(timeMs * 1000)
@@ -300,6 +351,11 @@ class EditorController(
     fun nextPass() = seekTo(page.endMs)
     fun stepBack() = seekTo(builder.prevGrid(timeMs))
     fun stepForward() = seekTo(builder.nextGrid(timeMs))
+
+    fun chooseSnap(value: SnapDivision) {
+        snap = value
+        onSnap(value)
+    }
 
     fun changeSpeed(value: Float) {
         speed = value
@@ -527,7 +583,7 @@ class EditorController(
             is AddResult.Added -> {
                 commit(result.state)
                 reject = null
-                if (result.exceedsFingers) show(UiText(R.string.s8_notice_fingers, listOf(maxFingers ?: 0)), 3_000)
+                if (result.exceedsFingers) show(UiText(R.string.s8_notice_fingers, maxFingers ?: 0), 3_000)
             }
             is AddResult.Rejected -> {
                 reject = RejectMark(result.note, result.blockers, result.reason.text(), nanoClock() + REJECT_MS * 1_000_000)
@@ -586,7 +642,7 @@ class EditorController(
         draftStore.delete(gameId)
         session.markSaved()
         version++
-        show(if (hasBestRecord) UiText(R.string.s8_notice_saved_best, listOf(UiText(R.string.common_chart_changed))) else UiText(R.string.s8_notice_saved), 3_000)
+        show(if (hasBestRecord) UiText(R.string.s8_notice_saved_best, UiText(R.string.common_chart_changed)) else UiText(R.string.s8_notice_saved), 3_000)
         return true
     }
 
@@ -624,6 +680,7 @@ class EditorController(
     /** 切到背景：停止播放；沒存的修改另外存成草稿，不蓋過關卡（design S8〈存檔〉） */
     fun onHostStopped() {
         pause()
+        stopPreview()
         cancelGesture()
         if (session.isDirty && !released) {
             val s = session.state
@@ -654,6 +711,7 @@ class EditorController(
         extendJob?.cancel()
         releaseWhole()
         player.release()
+        sound.stop()
     }
 
     // ───── S30 整首加減 ─────
@@ -768,6 +826,7 @@ class EditorController(
             return
         }
         val decoded = wholePcm ?: return
+        if (!takeSound()) return
         stopPreview()
         val from = if (which == RangePreview.START) draftStartMs else maxOf(draftStartMs, draftEndMs - PREVIEW_END_MS)
         previewStopMs = draftEndMs
@@ -826,13 +885,11 @@ class EditorController(
                 val source = songSource ?: return
                 val start = draftStartMs
                 val end = draftEndMs
-                extendProgress = ExtendProgress(0, plan.missing.size, 0f)
+                extendProgress = ExtendProgress(0, plan.missing.size, GenerationStage.DECODE, 0f)
                 rangeMessage = null
                 extendJob = scope.launch {
                     try {
-                        val chart = RangeExtender(context).extend(old.chart, source, plan.missing, start, end) { segment, total, fraction ->
-                            extendProgress = ExtendProgress(segment, total, fraction)
-                        }
+                        val chart = RangeExtender(context).extend(old.chart, source, plan.missing, start, end) { extendProgress = it }
                         extendProgress = null
                         finishRange(EditState(chart, start, end))
                     } catch (e: CancellationException) {
@@ -845,7 +902,7 @@ class EditorController(
                     } catch (_: OutOfMemoryError) {
                         failExtend(UiText(R.string.s31_fail_memory))
                     } catch (e: Exception) {
-                        failExtend(UiText(R.string.s31_fail_other, listOf(e.javaClass.simpleName)))
+                        failExtend(UiText(R.string.s31_fail_other, e.javaClass.simpleName))
                     }
                 }
             }
@@ -951,36 +1008,32 @@ class EditorController(
 
     // ───── 試玩 ─────
 
-    /** 試玩一小段：從現在這一趟的開頭（前面照遊玩的 T_pre 倒回）、1 倍速，走一般遊玩的路徑（design S8） */
+    /** 試玩一小段：從現在的播放位置（前面照遊玩的 T_pre 倒回）玩到範圍結束、1 倍速，走一般遊玩的路徑（design〈S5 試玩模式〉） */
     fun requestTrial() {
         if (songState is SongState.Loading) {
             show(UiText(R.string.s8_notice_loading_trial))
             return
         }
         pause()
+        backFromEnd()
         val s = state
-        val period = s.chart.sweep.periodMs
-        val start = page.startMs.coerceIn(s.rangeStartMs, s.rangeEndMs - 1)
-        val end = minOf(s.rangeEndMs, start + maxOf(TRIAL_PASSES * period, TRIAL_MIN_MS))
-        val notes = s.chart.playableNotes(start, end)
-        if (notes.isEmpty()) {
+        val start = timeMs.coerceIn(s.rangeStartMs, s.rangeEndMs - 1)
+        if (s.chart.playableNotes(start, s.rangeEndMs).isEmpty()) {
             show(UiText(R.string.s8_notice_trial_empty))
             return
         }
-        onTrial(
-            PlayableSong(title, artist, pcm, s.chart, start, end, Difficulty.of(notes, start, end)),
-            start,
-        )
+        onTrial(PlayableSong(title, artist, pcm, s.chart, start, s.rangeEndMs, s.difficulty))
     }
 
-    /** 試玩回來，停在試玩開始的地方 */
-    fun onTrialFinished(startMs: Long) {
-        timeMs = clampToVisible(startMs.coerceIn(state.rangeStartMs, state.rangeEndMs - 1))
+    /** 試玩回來，停在試玩結束的地方；還在前導就結束，停在試玩開始的地方 */
+    fun onTrialFinished(endedMs: Double) {
+        if (endedMs > timeMs) seekTo(endedMs.toLong())
     }
 
     companion object {
         const val LONG_PRESS_MS = 400L
         const val NOTICE_MS = 2_000L
+        const val INTERRUPTED_NOTICE_MS = 4_000L
         const val REJECT_MS = 1_500L
         const val SLOP_DP = 10f
         const val JUDGE_LINE_DP = 16f
@@ -993,7 +1046,5 @@ class EditorController(
         /** 整首讀進記憶體試聽，最長 10 分鐘（約 106 MB）；更長的歌不畫波形、不能試聽 */
         const val WHOLE_READ_MAX_MS = 600_000L
         const val PREVIEW_END_MS = 5_000L
-        const val TRIAL_PASSES = 4
-        const val TRIAL_MIN_MS = 8_000L
     }
 }

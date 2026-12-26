@@ -15,8 +15,10 @@ import com.ruru.rubato.R
 import com.ruru.rubato.audio.AudioInterruptionMonitor
 import com.ruru.rubato.audio.GameAudio
 import com.ruru.rubato.audio.MusicPlayer
+import com.ruru.rubato.audio.OutputDeviceTracker
 import com.ruru.rubato.core.audio.DecodedPcm
 import com.ruru.rubato.core.audio.GainEnvelope
+import com.ruru.rubato.core.audio.OutputDevice
 import com.ruru.rubato.core.chart.Chart
 import com.ruru.rubato.core.judge.TouchAction
 import com.ruru.rubato.core.judge.TouchEvent
@@ -68,9 +70,14 @@ class PlayController(
     val song: PlayableSong,
     val settings: PrototypeSettings,
     val options: PlayOptions,
+    val isTrial: Boolean = false,
+    latencyOf: (OutputDevice?) -> OutputLatency,
     private val onFinished: (ScoreSummary) -> Unit,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val output = PlayOutput(OutputDeviceTracker(context).current(), latencyOf)
+
+    val uncalibrated: OutputDevice? get() = output.uncalibrated
 
     val game = PlayGame(
         chart = song.chart,
@@ -78,7 +85,7 @@ class PlayController(
         rangeEndMs = song.rangeEndMs,
         judgeConfig = settings.judgeConfig(),
         tPre = settings.tPre,
-        compensationMs = options.compensationMs.toDouble(),
+        compensationMs = output.latency.offsetMs.toDouble(),
     )
 
     /** 前導淡入到範圍開始，範圍結束後淡出 1 秒（design S5〈狀態〉） */
@@ -117,12 +124,11 @@ class PlayController(
         private set
 
     private var resumeFromMs = game.leadStartMs
-    private val compensationMs = options.compensationMs.toDouble()
     private val scene = PlayScene(game, silent = song.pcm == null)
     private val renderer = PlayRenderer(AppTheme.loadBackground(context), AppTheme.typeface(context))
     private val renderCues = PlayGame.HitCount()
     private val touchCues = PlayGame.HitCount()
-    private val judgeNow: () -> Double = { audio.songTimeAt(System.nanoTime()) / 1000.0 - compensationMs - JUDGE_LAG_MS }
+    private val judgeNow: () -> Double = { audio.songTimeAt(System.nanoTime()) / 1000.0 - game.compensationMs - JUDGE_LAG_MS }
 
     val frameStats = FrameStats()
 
@@ -187,7 +193,9 @@ class PlayController(
             }
             return
         }
-        game.resume(resumeFromMs - compensationMs - JUDGE_LAG_MS, pausedAtMs)
+        output.played()
+        applyLatency()
+        game.resume(resumeFromMs - game.compensationMs - JUDGE_LAG_MS, pausedAtMs)
         phase = PlayPhase.Playing
     }
 
@@ -219,9 +227,10 @@ class PlayController(
     }
 
     /** 畫面上畫在遊玩區裡的文字（難度、無聲標示）依目前語言，由 S5 的 Composable 傳進來 */
-    fun setSceneLabels(difficulty: String, silentLabel: String) {
+    fun setSceneLabels(difficulty: String, silentLabel: String, trialLabel: String) {
         scene.difficultyLabel = difficulty
         scene.silentLabel = silentLabel
+        scene.trialLabel = if (isTrial) trialLabel else ""
     }
 
     fun onHostPaused() = audio.onHostPaused()
@@ -232,23 +241,37 @@ class PlayController(
         if (phase != PlayPhase.Playing) return
         val summary = game.finish()
         audio.pause()
+        pausedAtMs = song.rangeEndMs.toDouble()
         phase = PlayPhase.Finished
         recordPlay("結束")
         onFinished(summary)
     }
 
-    private fun onInterrupted(interruption: AudioInterruptionMonitor.Interruption) {
-        val output = interruption.output?.let { "${it.kind.code} ${it.name}" } ?: "-"
+    internal fun onInterrupted(interruption: AudioInterruptionMonitor.Interruption) {
+        val moved = output.switchTo(interruption.output)
         val reason = when (interruption.reason) {
             AudioInterruptionMonitor.Reason.FOCUS_LOSS -> UiText(R.string.s6_reason_focus_loss)
             AudioInterruptionMonitor.Reason.FOCUS_LOSS_TRANSIENT -> UiText(R.string.s6_reason_call)
             AudioInterruptionMonitor.Reason.BECOMING_NOISY -> UiText(R.string.s6_reason_noisy)
-            AudioInterruptionMonitor.Reason.OUTPUT_CHANGED -> UiText(R.string.s6_reason_output_changed, output)
+            AudioInterruptionMonitor.Reason.OUTPUT_CHANGED -> output.changedReason
             AudioInterruptionMonitor.Reason.HOST_PAUSED,
             AudioInterruptionMonitor.Reason.SURFACE_DESTROYED,
             -> UiText(R.string.s6_reason_left)
         }
-        pause(reason)
+        if (moved && phase is PlayPhase.Paused) phase = PlayPhase.Paused(output.changedReason) else pause(reason)
+        applyLatency()
+    }
+
+    fun calibrationClosed() {
+        val asked = uncalibrated != null
+        output.refresh()
+        applyLatency()
+        val reason = output.calibratedReason
+        if (asked && reason != null && phase is PlayPhase.Paused) phase = PlayPhase.Paused(reason)
+    }
+
+    private fun applyLatency() {
+        game.compensationMs = output.latency.offsetMs.toDouble()
     }
 
     // ---- 畫面（主執行緒） ----
@@ -329,7 +352,7 @@ class PlayController(
         TouchEvent(time, event.getPointerId(index), action, layout.playX(event.getX(index)), layout.playY(event.getY(index)))
 
     /** 判定時間 ＝ songTimeAt(觸控時間) − 延遲補償（data-model〈延遲校正怎麼套用〉） */
-    private fun judgeTime(nanos: Long): Double = audio.songTimeAt(nanos) / 1000.0 - compensationMs
+    private fun judgeTime(nanos: Long): Double = audio.songTimeAt(nanos) / 1000.0 - game.compensationMs
 
     private fun eventNanos(event: MotionEvent): Long =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) event.eventTimeNanos else event.eventTime * 1_000_000L
@@ -404,7 +427,7 @@ class PlayController(
             return
         }
         val hz = 1e9 / periodNanos
-        val output = audio.outputDevice?.let { "${it.kind.code}" } ?: "-"
+        val outputCode = audio.outputDevice?.kind?.code ?: "-"
         val hitOut = audio.hitSounds.outputLatencyMs?.let { Measurements.fmt(it) } ?: "-"
         val delivery = if (hits > 0) Measurements.fmt(deliverySumNanos / 1e6 / hits) else "-"
         val lowLatency = if (audio.hitSounds.grantedLowLatency) "低延遲" else "一般"
@@ -412,9 +435,9 @@ class PlayController(
         // 只放在左上（暫停鍵右邊到中間之前），不要蓋到上方中間的連擊
         scene.stats = listOf(
             frameStats.recent,
-            "螢幕 ${Measurements.fmt(hz)}Hz · 時鐘 $clock · 輸出 $output",
+            "螢幕 ${Measurements.fmt(hz)}Hz · 時鐘 $clock · 輸出 $outputCode",
             "打擊音效 $lowLatency · 輸出 ${hitOut}ms · 觸控送達 ${delivery}ms",
-            "平均偏差 $offset · 補償 ${options.compensationMs}ms",
+            "平均偏差 $offset · 補償 ${game.compensationMs.toInt()}ms",
         )
     }
 
@@ -444,7 +467,7 @@ class PlayController(
                 musicBufferMs = (audio.player as? MusicPlayer)?.bufferMs,
                 musicMaxWriteBlockMs = (audio.player as? MusicPlayer)?.maxWriteBlockMs,
                 settings = settings,
-                compensationMs = options.compensationMs,
+                compensationMs = output.latency.offsetMs,
                 refresh = options.refresh.code,
             ),
         )

@@ -1,7 +1,7 @@
 package com.ruru.rubato.play
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,13 +20,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -37,7 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +54,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.ruru.rubato.R
 import com.ruru.rubato.core.geometry.Geometry
+import com.ruru.rubato.settings.outputLabel
+import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.LARGE_TYPE
+import com.ruru.rubato.ui.OutlinedButton
+import com.ruru.rubato.ui.UiSound
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -59,11 +69,12 @@ import java.util.Locale
  * 這一局要留著接著玩；釋放由 `AppViewModel` 在離開遊玩時做（修正 I）。
  */
 @Composable
-fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
-    val activity = LocalContext.current as? Activity
+fun PlayScreen(controller: PlayController, onCalibrate: () -> Unit, onExit: () -> Unit) {
+    val activity = LocalActivity.current
     val difficultyLabel = stringResource(R.string.common_difficulty, controller.song.difficulty)
     val silentLabel = stringResource(R.string.s5_silent)
-    SideEffect { controller.setSceneLabels(difficultyLabel, silentLabel) }
+    val trialLabel = stringResource(R.string.s5_trial)
+    SideEffect { controller.setSceneLabels(difficultyLabel, silentLabel, trialLabel) }
     DisposableEffect(controller) {
         val window = activity?.window
         val insets = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -78,6 +89,12 @@ fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
         if (controller.phase == PlayPhase.Loading) controller.start()
     }
     BackHandler { controller.onBack() }
+    if (controller.isTrial && controller.phase is PlayPhase.Paused) {
+        LaunchedEffect(controller) {
+            controller.quit()
+            onExit()
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(AppTheme.BG_TOP))) {
         AndroidView(factory = { PlayView(it, controller) }, modifier = Modifier.fillMaxSize())
@@ -96,8 +113,16 @@ fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
         )
 
         when (val phase = controller.phase) {
-            PlayPhase.Playing -> PauseButton(Modifier.offset(left + PAUSE_LEFT_DP, top + PAUSE_TOP_DP).size(pauseSize)) { controller.pause() }
-            is PlayPhase.Paused -> Overlay { PausePanel(controller, phase, onExit) }
+            PlayPhase.Playing -> if (controller.isTrial) {
+                val height = minOf(TRIAL_END_DP, playHeight * Geometry.TOP_BAND.toFloat() - TRIAL_TOP_DP)
+                EndTrialButton(Modifier.offset(left + PAUSE_LEFT_DP, top + TRIAL_TOP_DP).height(height)) { controller.pause() }
+            } else {
+                PauseButton(Modifier.offset(left + PAUSE_LEFT_DP, top + PAUSE_TOP_DP).size(pauseSize)) {
+                    UiSound.button()
+                    controller.pause()
+                }
+            }
+            is PlayPhase.Paused -> if (!controller.isTrial) Overlay { PausePanel(controller, phase, onCalibrate, onExit) }
             is PlayPhase.Blocked -> Overlay {
                 Panel {
                     Text(phase.notice.text(), style = MaterialTheme.typography.titleMedium)
@@ -107,7 +132,7 @@ fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
                         OutlinedButton(onClick = {
                             controller.quit()
                             onExit()
-                        }) { Text(stringResource(R.string.s5_end)) }
+                        }) { Text(stringResource(if (controller.isTrial) R.string.s5_trial_end else R.string.s5_end)) }
                     }
                 }
             }
@@ -119,6 +144,8 @@ fun PlayScreen(controller: PlayController, onExit: () -> Unit) {
 private val PAUSE_DP = 48.dp
 private val PAUSE_LEFT_DP = 8.dp
 private val PAUSE_TOP_DP = 6.dp
+private val TRIAL_END_DP = 40.dp
+private val TRIAL_TOP_DP = 2.dp
 
 /** 左上角暫停鍵，按的範圍 48 dp（design S5〈顯示〉）；Compose 疊在遊玩區上面，節奏點蓋不到 */
 @Composable
@@ -139,6 +166,18 @@ private fun PauseButton(modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
+@Composable
+private fun EndTrialButton(modifier: Modifier, onClick: () -> Unit) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier,
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(AppTheme.BG_TOP).copy(alpha = 0.7f), contentColor = Color(AppTheme.HUD)),
+        ) { Text(stringResource(R.string.s5_trial_end), maxLines = 1) }
+    }
+}
+
 /** 畫面停在暫停那一格，蓋一層半透明的暗色；觸控不會穿過去 */
 @Composable
 private fun Overlay(content: @Composable () -> Unit) {
@@ -156,7 +195,7 @@ private fun Overlay(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Panel(bottomPadding: Dp = 24.dp, content: @Composable () -> Unit) {
+private fun Panel(bottomPadding: Dp = 24.dp, content: @Composable ColumnScope.() -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Color(AppTheme.BG_BOTTOM),
@@ -169,7 +208,9 @@ private fun Panel(bottomPadding: Dp = 24.dp, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun PausePanel(controller: PlayController, phase: PlayPhase.Paused, onExit: () -> Unit) {
+private fun PausePanel(controller: PlayController, phase: PlayPhase.Paused, onCalibrate: () -> Unit, onExit: () -> Unit) {
+    val uncalibrated = controller.uncalibrated
+    val largeType = LocalDensity.current.fontScale > LARGE_TYPE
     var endArmed by remember { mutableStateOf(false) }
     LaunchedEffect(endArmed) {
         if (endArmed) {
@@ -191,17 +232,31 @@ private fun PausePanel(controller: PlayController, phase: PlayPhase.Paused, onEx
             Text(song.displayTitle, color = Color(AppTheme.SUBTLE), modifier = Modifier.weight(1f), maxLines = 1)
             Text(stringResource(R.string.common_difficulty, song.difficulty), color = Color(AppTheme.SUBTLE))
         }
-        Text(stringResource(R.string.s6_score_combo, String.format(Locale.US, "%07d", summary.score), controller.game.combo()))
-        phase.reason?.let {
-            Spacer(Modifier.height(8.dp))
-            Text("! ${it.text()}", color = Color(AppTheme.ACCENT))
-        }
-        phase.notice?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it.text(), color = Color(AppTheme.GOOD))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Text(stringResource(R.string.s6_score_combo, String.format(Locale.US, "%07d", summary.score), controller.game.combo()))
+            phase.reason?.let {
+                Spacer(Modifier.height(8.dp))
+                Text("! ${it.text()}", color = Color(AppTheme.ACCENT))
+            }
+            uncalibrated?.let {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("! ${stringResource(R.string.s6_uncalibrated, outputLabel(it))}", color = Color(AppTheme.ACCENT), modifier = Modifier.weight(1f))
+                    if (!largeType) OutlinedButton(onClick = onCalibrate) { Text(stringResource(R.string.s6_calibrate), maxLines = 1) }
+                }
+            }
+            phase.notice?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it.text(), color = Color(AppTheme.GOOD))
+            }
         }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = { controller.resume() }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.s6_resume)) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (uncalibrated != null && largeType) {
+                OutlinedButton(onClick = onCalibrate, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.s6_calibrate)) }
+            }
+            Button(onClick = { controller.resume() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.s6_resume)) }
+        }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = { controller.restart() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.s6_restart)) }

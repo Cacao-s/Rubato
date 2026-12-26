@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,16 +21,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,8 +56,12 @@ import com.ruru.rubato.edit.ChartChanged
 import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.prototype.DevTools
 import com.ruru.rubato.settings.ScrollHintColumn
+import com.ruru.rubato.settings.SettingsPage
 import com.ruru.rubato.ui.AppViewModel
+import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.Screen
+import com.ruru.rubato.ui.TextButton
 import com.ruru.rubato.ui.rankLabel
 import java.util.Locale
 
@@ -123,7 +128,7 @@ private fun GamesContent(vm: AppViewModel, pickSong: () -> Unit, importLevel: ()
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = importLevel) { Text(stringResource(R.string.s12_import)) }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { vm.go(Screen.APP_SETTINGS) }) { Text(stringResource(R.string.settings_title)) }
+            OutlinedButton(onClick = { vm.openSettings() }) { Text(stringResource(R.string.settings_title)) }
             if (DevTools.enabled) DebugMenu(vm)
         }
         if (vm.nearPermissionLimit) {
@@ -135,7 +140,7 @@ private fun GamesContent(vm: AppViewModel, pickSong: () -> Unit, importLevel: ()
                 Button(onClick = vm::reload) { Text(stringResource(R.string.common_retry)) }
             }
             !vm.listLoaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            vm.list.isEmpty() -> EmptyState(pickSong)
+            vm.list.isEmpty() -> EmptyState(pickSong, onRestore = { vm.openSettings(SettingsPage.BACKUP) }, onImport = importLevel, enabled = !vm.loadingSong)
             else -> Row(Modifier.fillMaxSize().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(vm.list, key = { it.id }) { item ->
@@ -177,13 +182,31 @@ private fun DebugMenu(vm: AppViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyState(onPick: () -> Unit) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+private fun EmptyState(onPick: () -> Unit, onRestore: () -> Unit, onImport: () -> Unit, enabled: Boolean) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(stringResource(R.string.s1_empty_title), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.s1_empty_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onPick) { Text(stringResource(R.string.s1_pick_song)) }
+        Button(onClick = onPick, enabled = enabled) { Text(stringResource(R.string.s1_pick_song)) }
+        Spacer(Modifier.height(24.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally)) {
+            Lead(stringResource(R.string.s1_empty_restore_lead), stringResource(R.string.s13_restore_title), onRestore)
+            Lead(stringResource(R.string.s1_empty_import_lead), stringResource(R.string.s12_import_title), onImport)
+        }
+    }
+}
+
+@Composable
+private fun Lead(question: String, answer: String, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(question, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onClick) { Text(answer) }
     }
 }
 
@@ -192,8 +215,8 @@ private fun GameRow(item: GameListItem, missing: Boolean, selected: Boolean, all
     val sameSong = all.count { it.id != item.id && it.song?.uri != null && it.song.uri == item.song?.uri } > 0
     val note = when {
         missing -> stringResource(R.string.s1_note_missing)
-        item.best == null -> stringResource(R.string.s1_note_unplayed)
         sameSong -> "${clock(item.rangeStartMs)}–${clock(item.rangeEndMs)}"
+        item.best == null -> stringResource(R.string.s1_note_unplayed)
         else -> null
     }
     Row(

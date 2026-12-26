@@ -4,12 +4,14 @@ import android.app.Application
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Bundle
 import android.content.pm.PackageManager
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ruru.rubato.R
 import com.ruru.rubato.backup.BackupModel
@@ -35,6 +37,7 @@ import com.ruru.rubato.create.Generated
 import com.ruru.rubato.create.GenerationPipeline
 import com.ruru.rubato.create.GenerationStage
 import com.ruru.rubato.create.NotMp3Exception
+import com.ruru.rubato.create.PendingGeneration
 import com.ruru.rubato.create.SongInfo
 import com.ruru.rubato.create.SongInfoLoader
 import com.ruru.rubato.db.BestRecordRepository
@@ -62,6 +65,7 @@ import com.ruru.rubato.library.SongMatch
 import com.ruru.rubato.library.SongMismatch
 import com.ruru.rubato.library.UriPermissions
 import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.play.OutputLatency
 import com.ruru.rubato.share.ImportDraft
 import com.ruru.rubato.share.LevelTransfer
 import com.ruru.rubato.play.PlayController
@@ -75,13 +79,16 @@ import com.ruru.rubato.prototype.DevTools
 import com.ruru.rubato.prototype.PrototypeSettings
 import com.ruru.rubato.prototype.PrototypeSettingsStore
 import com.ruru.rubato.settings.DeviceStore
+import com.ruru.rubato.settings.SettingsPage
 import com.ruru.rubato.settings.SettingsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /** 畫面（design〈導覽結構〉）：S1 我的遊戲、S3 選範圍、S4 產生中、S14 準備開始、S15、S10、S11、S5～S6 遊玩、S7 結算、S8 修改；原型專用的試玩設定、量測 */
 enum class Screen { GAMES, SONG_PICK, IMPORT_LEVEL, RANGE, GENERATE, PREPARE, HOW_TO, CALIBRATE, TOUCH_TEST, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS, EDIT }
@@ -91,8 +98,9 @@ sealed interface GenerationUi {
     data class Running(val stage: GenerationStage, val progress: Float) : GenerationUi
     data class Done(val generated: Generated) : GenerationUi
 
-    /** [retryRange]：換一段（回 S3）比換一首有用 */
-    data class Failed(val message: UiText, val retryRange: Boolean) : GenerationUi
+    data class Failed(val message: UiText, val remedy: Remedy) : GenerationUi
+
+    enum class Remedy { OTHER_SONG, OTHER_RANGE, TRY_AGAIN }
 }
 
 /** S7：[best] 是這局存完最佳紀錄的結果（測試譜面、沒有遊戲時是 null） */
@@ -134,7 +142,7 @@ class PrepareState(val game: GameListItem) {
  * App 的狀態（D-04 的 AppViewModel）：S1 清單、建立遊戲（S2～S4）、S14 準備、遊玩、S7 結算與最佳紀錄、S8 的接線。
  * 資料庫的存取都在背景執行緒；每次寫完 [GameRepository.dataVersion] 加 1，清單自己重查。
  */
-class AppViewModel(app: Application) : AndroidViewModel(app) {
+class AppViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val db = RubatoDb.get(app)
     val games = GameRepository(db)
     private val bestRecords = BestRecordRepository(db, games)
@@ -183,9 +191,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var rangeLengthMs: Long by mutableStateOf(DEFAULT_LENGTH_MS)
     var generation: GenerationUi by mutableStateOf(GenerationUi.Idle)
         private set
+    var generationInterrupted: Boolean by mutableStateOf(false)
+        private set
     var createdGameId: String? by mutableStateOf(null)
         private set
     private var job: Job? = null
+    private var generating: PendingGeneration? = null
 
     // ---- S14、遊玩、S7、S8 ----
     var prepare: PrepareState? by mutableStateOf(null)
@@ -200,7 +211,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var editor: EditorController? by mutableStateOf(null)
         private set
-    private var trialFromEditor: Long? = null
     private var playingGameId: String? = null
 
     init {
@@ -208,7 +218,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             message = Notice(UiText(R.string.s13_restored, restored), problem = false)
             RestoreNotice.applyLanguage(gameSettings.load().language)
         }
-        AppTheme.select(gameSettings.load().themeId)
+        val settings = gameSettings.load()
+        AppTheme.select(settings.themeId)
+        UiSound.enabled = settings.uiSound
+        UiSound.load(app)
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { seedDemoSong() }
@@ -216,16 +229,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             games.dataVersion.collect { loadList() }
         }
+        saved.get<Bundle>(PendingGeneration.KEY)?.let(PendingGeneration::from)?.let(::resumeGenerate)
     }
 
     // ---- 清單 ----
 
-    /** 示範歌曲（F7）：第一次打開放進清單，之後刪掉就不再放（設定裡的「恢復示範歌曲」之後做） */
+    /** 示範歌曲（F7）：第一次打開放進清單，之後刪掉就不再放，要用 S9 的「恢復示範歌曲」（[restoreDemoSong]） */
     private fun seedDemoSong() {
         if (prefs.demoSeeded) return
-        val demo = SongRef(DemoSongRef.URI, SongKind.ASSET, DemoSong.TITLE, DemoSong.ARTIST, "demo-song.mp3", DemoSong.DURATION_MS)
-        games.create(demo, DemoSong.RANGE_START_MS, DemoSong.RANGE_END_MS, DemoSong.loadChart(getApplication()), System.currentTimeMillis())
+        addDemoSong()
         prefs.demoSeeded = true
+    }
+
+    private fun addDemoSong(): String {
+        val demo = SongRef(DemoSongRef.URI, SongKind.ASSET, DemoSong.TITLE, DemoSong.ARTIST, "demo-song.mp3", DemoSong.DURATION_MS)
+        return games.create(demo, DemoSong.RANGE_START_MS, DemoSong.RANGE_END_MS, DemoSong.loadChart(getApplication()), System.currentTimeMillis())
+    }
+
+    val canRestoreDemo: Boolean get() = listLoaded && !listError && list.none { it.isDemo }
+    private var restoringDemo = false
+
+    fun restoreDemoSong() {
+        if (restoringDemo || !canRestoreDemo) return
+        restoringDemo = true
+        viewModelScope.launch {
+            message = try {
+                val id = withContext(Dispatchers.IO) { addDemoSong() }
+                loadList()
+                selectedId = id
+                Notice(UiText(R.string.s9_demo_restored), problem = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Notice(UiText(R.string.s9_demo_failed), problem = true)
+            } finally {
+                restoringDemo = false
+            }
+        }
     }
 
     fun reload() {
@@ -248,6 +288,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             listError = false
             if (list.none { it.id == selectedId }) selectedId = list.firstOrNull()?.id
             nearPermissionLimit = withContext(Dispatchers.IO) { UriPermissions.isNearLimit(getApplication()) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             listError = true
         } finally {
@@ -291,6 +333,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = target
     }
 
+    var settingsStart: SettingsPage by mutableStateOf(SettingsPage.MAIN)
+        private set
+
+    fun openSettings(start: SettingsPage = SettingsPage.MAIN) {
+        if (start == SettingsPage.BACKUP) backup.open()
+        settingsStart = start
+        go(Screen.APP_SETTINGS)
+    }
+
     // ---- 選歌（S2）----
 
     var pickMode: PickMode by mutableStateOf(PickMode.NewGame)
@@ -308,6 +359,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         message = null
         screen = Screen.SONG_PICK
+    }
+
+    fun backToSongs() {
+        discardPickedSong()
+        openSongPicker(PickMode.NewGame)
     }
 
     fun openReassignPicker(gameId: String) {
@@ -412,6 +468,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (r.oldUri != null && r.oldUri != ref.uri && games.usageOf(r.oldUri) == 0) UriPermissions.release(getApplication(), r.oldUri)
             }
         }
+        loadList()
         message = Notice(if (outcome.others > 0) UiText(R.string.s1_msg_reassigned_others, outcome.others) else UiText(R.string.s1_msg_reassigned), problem = false)
         when (pickReturn) {
             Screen.PREPARE -> openPrepare(gameId)
@@ -602,43 +659,84 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** S3「建立」→ S4；產生完存成一筆遊戲 */
     fun startGenerate() {
         val info = song ?: return
-        job?.cancel()
+        generate(PendingGeneration(info, rangeStartMs, rangeStartMs + rangeLengthMs, UUID.randomUUID().toString()))
+    }
+
+    private fun resumeGenerate(work: PendingGeneration) {
+        song = work.song
+        rangeStartMs = work.startMs
+        rangeLengthMs = work.endMs - work.startMs
         generation = GenerationUi.Running(GenerationStage.DECODE, 0f)
+        generationInterrupted = true
         screen = Screen.GENERATE
-        val start = rangeStartMs
-        val end = rangeStartMs + rangeLengthMs
         job = viewModelScope.launch {
-            try {
-                val generated = GenerationPipeline(getApplication()).run(info, start, end) { stage, progress ->
-                    generation = GenerationUi.Running(stage, progress)
-                }
-                val ref = songRefOf(info)
-                createdGameId = withContext(Dispatchers.IO) {
-                    games.create(ref, start, end, generated.song.chart, System.currentTimeMillis())
-                }
-                generation = GenerationUi.Done(generated)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: SongUnavailableException) {
-                generation = GenerationUi.Failed(UiText(R.string.s4_fail_unavailable), retryRange = false)
-            } catch (_: AudioDecodeException) {
-                generation = GenerationUi.Failed(UiText(R.string.s4_fail_decode), retryRange = false)
-            } catch (_: NoRhythmException) {
-                generation = GenerationUi.Failed(UiText(R.string.s4_fail_no_rhythm), retryRange = true)
-            } catch (_: OutOfMemoryError) {
-                generation = GenerationUi.Failed(UiText(R.string.s4_fail_memory), retryRange = true)
-            } catch (e: Exception) {
-                generation = GenerationUi.Failed(UiText(R.string.s4_fail_other, e.javaClass.simpleName), retryRange = true)
+            val finished = withContext(Dispatchers.IO) { games.list().any { it.id == work.gameId } }
+            if (finished) {
+                createdGameId = work.gameId
+                selectedId = work.gameId
+                forgetGenerating()
+                go(Screen.GAMES)
+            } else {
+                job = null
+                generate(work, interrupted = true)
             }
         }
     }
 
+    private fun generate(work: PendingGeneration, interrupted: Boolean = false) {
+        job?.cancel()
+        generating = work
+        saved[PendingGeneration.KEY] = work.toBundle()
+        generationInterrupted = interrupted
+        generation = GenerationUi.Running(GenerationStage.DECODE, 0f)
+        screen = Screen.GENERATE
+        job = viewModelScope.launch {
+            val outcome = try {
+                val generated = GenerationPipeline(getApplication()).run(work.song, work.startMs, work.endMs) { stage, progress ->
+                    generation = GenerationUi.Running(stage, progress)
+                }
+                withContext(Dispatchers.IO) {
+                    games.create(songRefOf(work.song), work.startMs, work.endMs, generated.song.chart, System.currentTimeMillis(), work.gameId)
+                }
+                loadList()
+                createdGameId = work.gameId
+                selectedId = work.gameId
+                GenerationUi.Done(generated)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: SongUnavailableException) {
+                GenerationUi.Failed(UiText(R.string.s4_fail_unavailable), GenerationUi.Remedy.OTHER_SONG)
+            } catch (_: AudioDecodeException) {
+                GenerationUi.Failed(UiText(R.string.s4_fail_decode), GenerationUi.Remedy.OTHER_SONG)
+            } catch (_: NoRhythmException) {
+                GenerationUi.Failed(UiText(R.string.s4_fail_no_rhythm), GenerationUi.Remedy.OTHER_RANGE)
+            } catch (_: OutOfMemoryError) {
+                GenerationUi.Failed(UiText(R.string.s4_fail_memory), GenerationUi.Remedy.OTHER_RANGE)
+            } catch (e: Exception) {
+                GenerationUi.Failed(UiText(R.string.s4_fail_other, e.javaClass.simpleName), GenerationUi.Remedy.TRY_AGAIN)
+            }
+            forgetGenerating()
+            generation = outcome
+        }
+    }
+
+    private fun forgetGenerating() {
+        generating = null
+        saved.remove<Bundle>(PendingGeneration.KEY)
+    }
+
     /** S4「取消」：回 S3，範圍保留 */
     fun cancelGenerate() {
-        job?.cancel()
+        val running = job
+        val id = generating?.gameId
         job = null
+        forgetGenerating()
         generation = GenerationUi.Idle
         screen = Screen.RANGE
+        viewModelScope.launch {
+            running?.cancelAndJoin()
+            if (id != null) withContext(Dispatchers.IO) { games.delete(id) }
+        }
     }
 
     // ---- S14 準備開始 ----
@@ -705,7 +803,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun evaluate(state: PrepareState) {
         val output = outputs.current()
         state.output = output
-        state.offsetMs = if (state.hasMusic) output?.let(device::offsetFor) ?: DefaultLatency.forKind(OutputKind.SPEAKER) else DefaultLatency.TOUCH_ONLY_MS
+        state.offsetMs = latency(output, state.hasMusic).offsetMs
         val touchMax = device.touchMaxFingers
         state.alerts = PrepareChecks.alerts(
             hasMusic = state.hasMusic,
@@ -740,6 +838,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun retryPrepare() = prepare?.let(::evaluate)
+
+    fun onPrepareOutputChanged() {
+        val state = prepare ?: return
+        if (screen != Screen.PREPARE || !state.loaded || outputs.current() == state.output) return
+        state.answers = state.answers.copy(calibrationSkipped = false)
+        evaluate(state)
+    }
+
+    // ---- S10（從 S14、S6 進來）----
+
+    fun openCalibration() {
+        settingsState.refreshOutput()
+        go(Screen.CALIBRATE)
+    }
+
+    fun leaveCalibration() {
+        val paused = play
+        if (paused == null) {
+            backToPrepare()
+        } else {
+            paused.calibrationClosed()
+            screen = Screen.PLAY
+        }
+    }
 
     fun acceptMissingMusic() = answer { it.copy(missingMusicAccepted = true) }
 
@@ -787,18 +909,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 遊玩（S5～S7）----
 
-    /** 目前輸出裝置要扣的延遲校正（毫秒），遊玩判定和 S8 邊播邊加點用同一個算法；沒有音樂是固定的觸控補償 */
-    private fun compensationFor(hasMusic: Boolean): Int {
-        if (!hasMusic) return DefaultLatency.TOUCH_ONLY_MS
-        val output = outputs.current()
-        return output?.let(device::offsetFor) ?: DefaultLatency.forKind(OutputKind.SPEAKER)
+    private fun latency(output: OutputDevice?, hasMusic: Boolean): OutputLatency = when {
+        !hasMusic -> OutputLatency(DefaultLatency.TOUCH_ONLY_MS, OutputLatency.Basis.TOUCH_ONLY)
+        output == null -> OutputLatency(DefaultLatency.forKind(OutputKind.SPEAKER), OutputLatency.Basis.PRESET)
+        else -> OutputLatency(device.offsetFor(output), if (device.calibrationEntry(output) != null) OutputLatency.Basis.MEASURED else OutputLatency.Basis.PRESET)
     }
 
-    private fun optionsFor(hasMusic: Boolean): PlayOptions {
-        val saved = gameSettings.load()
-        val compensation = compensationFor(hasMusic)
-        return PlayOptions(compensation, saved.hitSound, saved.hitSoundBluetooth, device.refreshChoice)
-    }
+    /** 目前輸出裝置要扣的延遲校正（毫秒），S8 邊播邊加點和遊玩判定用同一個算法（[latency]） */
+    private fun compensationFor(hasMusic: Boolean): Int = latency(outputs.current(), hasMusic).offsetMs
 
     /** 測試譜面（除錯入口）：沒有音樂，固定含點擊、長按、畫線；不存成績 */
     fun playDemo() {
@@ -827,42 +945,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 開一局（S5）；instrumentation 測試（PlayRecreateTest）也直接從這裡開 */
-    internal fun beginPlay(song: PlayableSong, gameId: String?, songUri: String?, hasMusic: Boolean) {
+    internal fun beginPlay(song: PlayableSong, gameId: String?, songUri: String?, hasMusic: Boolean, isTrial: Boolean = false) {
         message = null
         playingGameId = gameId
         endPlay()
-        play = PlayController(getApplication(), song, settings, optionsFor(hasMusic)) { summary ->
-            val trial = trialFromEditor
-            if (trial != null && editor != null) {
-                trialFromEditor = null
-                endPlay()
-                editor?.onTrialFinished(trial)
-                screen = Screen.EDIT
-                return@PlayController
-            }
-            viewModelScope.launch {
-                val update = gameId?.let { id ->
-                    try {
-                        withContext(Dispatchers.IO) { bestRecords.record(id, summary) }
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                result = ResultUi(song.withoutMusic(), summary, gameId, songUri, update)
-                endPlay()
-                screen = Screen.RESULT
-            }
-        }
+        val chosen = gameSettings.load()
+        play = PlayController(
+            getApplication(),
+            song,
+            settings,
+            PlayOptions(chosen.hitSound, chosen.hitSoundBluetooth, device.refreshChoice),
+            isTrial = isTrial,
+            latencyOf = { latency(it, hasMusic) },
+        ) { summary -> if (isTrial) exitPlay() else showResult(song, summary, gameId, songUri) }
         screen = Screen.PLAY
     }
 
-    /** 遊玩畫面離開（結束、不記成績）：回 S1，釋放這一局的音訊 */
+    private fun showResult(song: PlayableSong, summary: ScoreSummary, gameId: String?, songUri: String?) {
+        viewModelScope.launch {
+            val update = gameId?.let { id ->
+                try {
+                    withContext(Dispatchers.IO) { bestRecords.record(id, summary) }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            result = ResultUi(song.withoutMusic(), summary, gameId, songUri, update)
+            endPlay()
+            screen = Screen.RESULT
+        }
+    }
+
+    /** 遊玩畫面離開（結束、不記成績）：回 S1，試玩回 S8 停在結束的地方，釋放這一局的音訊 */
     fun exitPlay() {
+        val trialEndMs = play?.takeIf { it.isTrial }?.pausedAtMs
         endPlay()
-        val trial = trialFromEditor
-        trialFromEditor = null
-        if (trial != null && editor != null) {
-            editor?.onTrialFinished(trial)
+        val editing = editor
+        if (trialEndMs != null && editing != null) {
+            editing.onTrialFinished(trialEndMs)
             screen = Screen.EDIT
         } else {
             go(Screen.GAMES)
@@ -877,6 +997,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         endPlay()
+        editor?.release()
     }
 
     // ---- S8 修改關卡 ----
@@ -888,28 +1009,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 Triple(chartStore.load(gameId), draftStore.load(gameId), bestRecords.get(gameId) != null)
             }
             if (stored == null) return@launch
+            val loaded = prepare?.takeIf { it.game.id == gameId && it.loaded }?.pcm
             editor?.release()
             editor = EditorController(
                 context = getApplication(),
                 scope = viewModelScope,
                 game = stored,
-                initialPcm = null,
+                initialPcm = loaded,
                 chartStore = chartStore,
                 draftStore = draftStore,
                 draft = draft,
                 hasBestRecord = hasBest,
                 compensationMs = ::compensationFor,
-                onTrial = { trial, startMs ->
-                    trialFromEditor = startMs
-                    beginPlay(trial, null, null, trial.pcm != null)
-                },
+                onTrial = { trial -> beginPlay(trial, null, null, trial.pcm != null, isTrial = true) },
                 onLeave = {
                     editor = null
+                    selectedId = gameId
                     go(Screen.GAMES)
                 },
                 onReassign = { openReassignPicker(gameId) },
+                snap = device.editSnap,
+                onSnap = { device.editSnap = it },
             ).also { it.maxFingers = device.touchMaxFingers }
             prepare?.job?.cancel()
+            prepare = null
             screen = Screen.EDIT
         }
     }

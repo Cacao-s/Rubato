@@ -11,15 +11,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.ruru.rubato.audio.AudioDecodeException
 import com.ruru.rubato.audio.AudioFileDecoder
+import com.ruru.rubato.audio.AudioInterruptionMonitor
 import com.ruru.rubato.prototype.DevTools
 import com.ruru.rubato.audio.MusicPlayer
+import com.ruru.rubato.audio.OutputDeviceTracker
+import com.ruru.rubato.audio.SongUnavailableException
 import com.ruru.rubato.core.audio.DecodedPcm
 import com.ruru.rubato.core.audio.Waveform
 import com.ruru.rubato.edit.EditorController
 import com.ruru.rubato.edit.RangePreview
 import com.ruru.rubato.edit.RangeSelector
-import com.ruru.rubato.library.PickMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -34,10 +37,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,12 +48,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.ruru.rubato.R
 import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.ui.AppViewModel
+import com.ruru.rubato.ui.Button
 import com.ruru.rubato.ui.GenerationUi
+import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.PageHeader
 import com.ruru.rubato.ui.Screen
+import com.ruru.rubato.ui.TextButton
 import java.util.Locale
 
 /**
@@ -75,10 +83,18 @@ fun RangeScreen(vm: AppViewModel) {
     var player by remember(song) { mutableStateOf<MusicPlayer?>(null) }
     var previewStopMs by remember(song) { mutableStateOf(0L) }
 
+    var unreadable by remember(song) { mutableStateOf(false) }
+    var callNotice by remember(song) { mutableStateOf(false) }
+
     fun stopPreview() {
         player?.release()
         player = null
         previewing = null
+    }
+    val sound = remember(song) {
+        AudioInterruptionMonitor(context, OutputDeviceTracker(context)) {
+            if (it.reason != AudioInterruptionMonitor.Reason.OUTPUT_CHANGED) stopPreview()
+        }
     }
     LaunchedEffect(song) {
         if (duration > EditorController.WHOLE_READ_MAX_MS) return@LaunchedEffect
@@ -97,6 +113,10 @@ fun RangeScreen(vm: AppViewModel) {
             waveform = withContext(Dispatchers.Default) { Waveform.peaks(decoded, 0, duration, EditorController.WHOLE_WAVEFORM_BUCKETS) }
         } catch (e: CancellationException) {
             throw e
+        } catch (_: SongUnavailableException) {
+            unreadable = true
+        } catch (_: AudioDecodeException) {
+            if ((progress ?: 0f) == 0f) unreadable = true else tooLong = true
         } catch (_: Exception) {
             tooLong = true
         } catch (_: OutOfMemoryError) {
@@ -105,7 +125,16 @@ fun RangeScreen(vm: AppViewModel) {
             progress = null
         }
     }
-    DisposableEffect(song) { onDispose { stopPreview() } }
+    DisposableEffect(song) {
+        val owner = context as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) stopPreview() }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose {
+            owner?.lifecycle?.removeObserver(observer)
+            stopPreview()
+            sound.stop()
+        }
+    }
     LaunchedEffect(previewing) {
         while (previewing != null) {
             val current = player
@@ -119,6 +148,9 @@ fun RangeScreen(vm: AppViewModel) {
             return
         }
         val decoded = pcm ?: return
+        sound.start()
+        callNotice = !sound.requestFocus()
+        if (callNotice) return
         stopPreview()
         val from = if (which == RangePreview.START) start else maxOf(start, end - EditorController.PREVIEW_END_MS)
         previewStopMs = end
@@ -134,14 +166,15 @@ fun RangeScreen(vm: AppViewModel) {
     }
 
     val problem = when {
+        unreadable -> R.string.s3_unreadable
         length < AppViewModel.MIN_LENGTH_MS -> R.string.s31_problem_too_short
         length > AppViewModel.MAX_LENGTH_MS -> R.string.s31_problem_too_long
         else -> null
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { PageHeader(stringResource(R.string.s3_title)) { vm.go(Screen.GAMES) } }
-            OutlinedButton(onClick = { vm.openSongPicker(PickMode.NewGame) }) { Text(stringResource(R.string.common_other_song)) }
+            Box(Modifier.weight(1f)) { PageHeader(stringResource(R.string.s3_title), vm::backToSongs) }
+            if (!unreadable) OutlinedButton(onClick = vm::backToSongs) { Text(stringResource(R.string.common_other_song)) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text(
@@ -155,7 +188,7 @@ fun RangeScreen(vm: AppViewModel) {
                 startMs = start,
                 endMs = end,
                 waveform = waveform,
-                enabled = true,
+                enabled = !unreadable,
                 onChange = ::change,
             )
             progress?.let { Text(stringResource(R.string.s31_reading_song, (it * 100).toInt()), style = MaterialTheme.typography.bodySmall) }
@@ -163,8 +196,9 @@ fun RangeScreen(vm: AppViewModel) {
             Text(
                 if (problem != null) stringResource(problem) else stringResource(R.string.s3_range_summary, clock(start), clock(end)),
                 color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
+                style = if (unreadable) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall,
             )
+            if (callNotice) Text(stringResource(R.string.s5_call_notice), color = Color(AppTheme.GOOD))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val canPreview = pcm != null
@@ -175,7 +209,11 @@ fun RangeScreen(vm: AppViewModel) {
                 Text(stringResource(if (previewing == RangePreview.END) R.string.s31_preview_stop else R.string.s31_preview_end), maxLines = 1)
             }
             Spacer(Modifier.weight(1f))
-            Button(onClick = { stopPreview(); vm.startGenerate() }, enabled = problem == null) { Text(stringResource(R.string.s3_create)) }
+            if (unreadable) {
+                Button(onClick = vm::backToSongs) { Text(stringResource(R.string.common_other_song)) }
+            } else {
+                Button(onClick = { stopPreview(); vm.startGenerate() }, enabled = problem == null) { Text(stringResource(R.string.s3_create)) }
+            }
         }
     }
 }
@@ -187,11 +225,14 @@ fun GenerateScreen(vm: AppViewModel) {
     val range = "${clock(vm.rangeStartMs)}–${clock(vm.rangeStartMs + vm.rangeLengthMs)}"
     when (val state = vm.generation) {
         is GenerationUi.Running, GenerationUi.Idle -> {
-            BackHandler(onBack = vm::cancelGenerate)
+            var asking by remember { mutableStateOf(false) }
+            BackHandler { asking = true }
+            if (asking) CancelDialog(onKeep = { asking = false }, onCancel = vm::cancelGenerate)
             val stage = (state as? GenerationUi.Running)?.stage ?: GenerationStage.DECODE
             val progress = (state as? GenerationUi.Running)?.progress ?: 0f
             Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
                 Text(stringResource(R.string.s4_title, song.title ?: stringResource(R.string.common_untitled), range), style = MaterialTheme.typography.titleLarge)
+                if (vm.generationInterrupted) Text(stringResource(R.string.s4_interrupted), color = Color(AppTheme.GOOD))
                 Spacer(Modifier.height(16.dp))
                 for (s in GenerationStage.entries) {
                     val mark = when {
@@ -206,7 +247,7 @@ fun GenerateScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.s4_stay), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = vm::cancelGenerate) { Text(stringResource(R.string.common_cancel)) }
+                    OutlinedButton(onClick = { asking = true }) { Text(stringResource(R.string.common_cancel)) }
                 }
             }
         }
@@ -249,13 +290,27 @@ fun GenerateScreen(vm: AppViewModel) {
                 Text(stringResource(R.string.s4_failed, state.message.text()), style = MaterialTheme.typography.titleLarge, color = Color(AppTheme.GOOD))
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text(stringResource(R.string.common_other_song)) }
-                    if (state.retryRange) OutlinedButton(onClick = { vm.go(Screen.RANGE) }) { Text(stringResource(R.string.s4_other_range)) }
-                    Button(onClick = vm::startGenerate) { Text(stringResource(R.string.common_try_again)) }
+                    OutlinedButton(onClick = { vm.go(Screen.GAMES) }) { Text(stringResource(R.string.common_back_to_games)) }
+                    when (state.remedy) {
+                        GenerationUi.Remedy.OTHER_SONG -> Button(onClick = vm::backToSongs) { Text(stringResource(R.string.common_other_song)) }
+                        GenerationUi.Remedy.OTHER_RANGE -> Button(onClick = { vm.go(Screen.RANGE) }) { Text(stringResource(R.string.s4_other_range)) }
+                        GenerationUi.Remedy.TRY_AGAIN -> Button(onClick = vm::startGenerate) { Text(stringResource(R.string.common_try_again)) }
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun CancelDialog(onKeep: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = { Text(stringResource(R.string.s4_cancel_title)) },
+        text = { Text(stringResource(R.string.s4_cancel_body)) },
+        confirmButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.s4_cancel_keep)) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.s4_cancel_confirm)) } },
+    )
 }
 
 /** 四個階段合成一條整體進度 */
