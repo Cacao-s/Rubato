@@ -8,6 +8,8 @@ object ChartValidator {
     /** 物件數上限（data-model：以 10 分鐘估，範圍定 5 分鐘後保留） */
     const val MAX_NOTES = 20_000
 
+    const val MAX_TIME_MS = 1_000_000_000L
+
     private const val MAX_REPORTED = 20
 
     /** 有問題就丟例外：`geo` 太新是 [ChartTooNewException]，其他是 [ChartFormatException] */
@@ -48,10 +50,29 @@ object ChartValidator {
             if (b.startMs < a.endMs) add("analyzed[${i + 1}] must start after analyzed[$i] ends")
         }
 
+        if (!timesAreSane(chart)) {
+            add("a time value is out of range")
+            return@buildList
+        }
+
         if (chart.notes.size > MAX_NOTES) add("too many notes: ${chart.notes.size} > $MAX_NOTES")
         chart.notes.forEachIndexed { i, note ->
             noteProblems(note, chart.analyzed, chart.sweep).forEach { add("notes[$i]: $it") }
         }
+    }
+
+    private fun timesAreSane(chart: Chart): Boolean {
+        fun sane(t: Long) = t in -MAX_TIME_MS..MAX_TIME_MS
+        return sane(chart.sweep.periodMs) && sane(chart.sweep.originMs) &&
+            chart.timing.beats.all(::sane) &&
+            chart.analyzed.all { sane(it.startMs) && sane(it.endMs) } &&
+            chart.notes.all { note ->
+                sane(note.t) && when (note) {
+                    is TapNote -> true
+                    is HoldNote -> sane(note.durationMs)
+                    is LineNote -> note.points.all { sane(it.t) }
+                }
+            }
     }
 
     /**

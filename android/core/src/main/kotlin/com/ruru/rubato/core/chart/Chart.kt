@@ -15,6 +15,20 @@ data class Chart(
     /** 範圍內、啟用中的點（M-13：用開始時間 `t` 判斷，範圍是 [startMs, endMs)），遊玩、計分、難度都只看這些 */
     fun playableNotes(rangeStartMs: Long, rangeEndMs: Long): List<Note> =
         notes.filter { it.enabled && it.t >= rangeStartMs && it.t < rangeEndMs }
+
+    /**
+     * The chart for a copy of the song in which every moment comes [offsetMs] later.
+     * What would come before the beginning of that copy is left out.
+     */
+    fun shifted(offsetMs: Long): Chart = copy(
+        timing = timing.copy(beats = timing.beats.map { it + offsetMs }),
+        sweep = sweep.copy(originMs = sweep.originMs + offsetMs),
+        analyzed = analyzed.mapNotNull { span ->
+            val end = span.endMs + offsetMs
+            if (end <= 0) null else span.copy(startMs = maxOf(span.startMs + offsetMs, 0), endMs = end)
+        },
+        notes = notes.mapNotNull { if (it.t + offsetMs < 0) null else it.shifted(offsetMs) },
+    )
 }
 
 /** 節拍格線 `timing`（D-12、D-41、D-49） */
@@ -32,7 +46,25 @@ data class Sweep(
     val yTop: Double,
     val yBot: Double,
     val firstDir: SweepDirection,
-)
+    /** Chosen by the player for one game; a level file does not carry it. */
+    val speed: PlaySpeed = PlaySpeed.NORMAL,
+) {
+    /** Length of one pass at the chosen speed. */
+    val passMs: Double get() = periodMs / speed.factor
+}
+
+/** How fast the judgement line moves. [percent] is what the database stores. */
+enum class PlaySpeed(val percent: Int) {
+    NORMAL(100),
+    FAST(150),
+    DOUBLE(200);
+
+    val factor: Double get() = percent / 100.0
+
+    companion object {
+        fun of(percent: Long?): PlaySpeed? = entries.firstOrNull { it.percent.toLong() == percent }
+    }
+}
 
 enum class SweepDirection(val code: String) {
     DOWN("down"),
@@ -138,6 +170,12 @@ data class LineNote(
 }
 
 data class LinePoint(val t: Long, val x: Double)
+
+fun Note.shifted(offsetMs: Long): Note = when (this) {
+    is TapNote -> copy(t = t + offsetMs)
+    is HoldNote -> copy(t = t + offsetMs)
+    is LineNote -> copy(t = t + offsetMs, points = points.map { it.copy(t = it.t + offsetMs) })
+}
 
 /** 一串節奏點的判定單位總數 N（data-model〈判定單位、分數、評級、連擊〉） */
 fun List<Note>.unitCount(): Int = sumOf { it.unitCount }

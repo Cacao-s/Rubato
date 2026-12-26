@@ -11,6 +11,7 @@ import com.ruru.rubato.core.geometry.Geometry
 import com.ruru.rubato.core.geometry.TPre
 import com.ruru.rubato.core.geometry.directionAt
 import com.ruru.rubato.core.geometry.firstFlatSegment
+import com.ruru.rubato.core.geometry.legs
 import com.ruru.rubato.core.geometry.yAt
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -63,8 +64,8 @@ class NotePlacement(
     val sweep: Sweep,
     val tPre: TPre = Geometry.DEFAULT_T_PRE,
 ) {
-    private val leadMs = tPre.passes * sweep.periodMs
-    private val speedPerMs = (sweep.yBot - sweep.yTop) / sweep.periodMs
+    private val leadMs = tPre.passes * sweep.passMs
+    private val speedPerMs = (sweep.yBot - sweep.yTop) / sweep.passMs
 
     /**
      * 把 [note] 放進 [others]（譜面上啟用中的點，不含 [note] 自己）行不行。
@@ -164,15 +165,11 @@ class NotePlacement(
                 val targets = ArrayList<Circle>(note.points.size + 1)
                 val body = ArrayList<Capsule>(note.points.size)
                 targets += head
-                var px = headX
-                var py = headY
-                for (point in note.points) {
-                    val x = point.x * Geometry.ASPECT
-                    val y = sweep.yAt(point.t)
-                    targets += Circle(x, y, Geometry.LINE_DOT_RADIUS)
-                    body += Capsule(px, py, x, y, Geometry.LINE_WIDTH / 2)
-                    px = x
-                    py = y
+                for (leg in note.legs(sweep)) {
+                    for ((a, b) in leg.zipWithNext()) {
+                        body += Capsule(a.x * Geometry.ASPECT, a.y, b.x * Geometry.ASPECT, b.y, Geometry.LINE_WIDTH / 2)
+                    }
+                    targets += Circle(leg.last().x * Geometry.ASPECT, leg.last().y, Geometry.LINE_DOT_RADIUS)
                 }
                 Shape(note, from, to, targets, body)
             }

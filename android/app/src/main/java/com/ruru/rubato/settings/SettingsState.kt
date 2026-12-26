@@ -11,9 +11,12 @@ import com.ruru.rubato.audio.OutputDeviceTracker
 import com.ruru.rubato.core.audio.OutputDevice
 import com.ruru.rubato.core.calibration.CalibrationEntry
 import com.ruru.rubato.core.calibration.CalibrationTable
+import com.ruru.rubato.core.chart.PlaySpeed
 import com.ruru.rubato.db.DbGameSettingsStore
 import com.ruru.rubato.db.RubatoDb
 import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.play.HitVibration
+import com.ruru.rubato.play.LiveVibration
 import com.ruru.rubato.ui.UiSound
 
 /**
@@ -24,11 +27,13 @@ class SettingsState(
     context: Context,
     private val games: GameSettingsStore = DbGameSettingsStore(RubatoDb.get(context)),
     private val device: DeviceStore = DeviceStore(context),
+    private val vibration: HitVibration? = LiveVibration.ifSupported(context),
+    private val onSpeedChanged: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val outputs = OutputDeviceTracker(appContext)
 
-    var game: GameSettings by mutableStateOf(games.load().copy(language = AppLanguage.fromLocales(AppCompatDelegate.getApplicationLocales())))
+    var game: GameSettings by mutableStateOf(loadGame())
         private set
 
     var calibration: CalibrationTable by mutableStateOf(device.calibration())
@@ -52,6 +57,12 @@ class SettingsState(
 
     val theme: ThemeOption get() = AppThemes.byId(game.themeId)
 
+    private fun loadGame() = games.load().copy(language = AppLanguage.fromLocales(AppCompatDelegate.getApplicationLocales()))
+
+    fun reload() {
+        game = loadGame()
+    }
+
     fun refreshOutput() {
         output = outputs.current()
         calibration = device.calibration()
@@ -72,11 +83,26 @@ class SettingsState(
 
     fun setHitSoundBluetooth(on: Boolean) = update(game.copy(hitSoundBluetooth = on))
 
+    val canVibrate: Boolean get() = vibration != null
+
+    fun setHaptic(on: Boolean) {
+        update(game.copy(haptic = on))
+        if (on) vibration?.hit(soft = false)
+    }
+
     fun setUiSound(on: Boolean) {
         update(game.copy(uiSound = on))
         UiSound.enabled = on
         if (on) UiSound.result()
     }
+
+    /** 沒有自己選速度的遊戲都用這個 */
+    fun setSpeed(speed: PlaySpeed) {
+        update(game.copy(speed = speed))
+        onSpeedChanged()
+    }
+
+    fun setBackground(background: BackgroundSettings) = update(game.copy(background = background))
 
     fun chooseRefresh(choice: RefreshChoice) {
         device.refreshChoice = choice

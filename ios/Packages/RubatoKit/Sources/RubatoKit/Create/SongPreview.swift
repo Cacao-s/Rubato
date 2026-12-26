@@ -10,26 +10,27 @@ public enum RangePreview: Sendable {
 @MainActor
 public final class SongPreview: ObservableObject {
     public static let waveformBuckets = 1000
-    public static let readMaxMs: Int64 = 600_000
     public static let previewEndMs: Int64 = 5_000
 
+    /// Fills up from the left while the song is being read.
     @Published public private(set) var waveform: [Float]?
     /// 0…1 while the song is being read; nil otherwise.
     @Published public private(set) var progress: Float?
-    @Published public private(set) var tooLong = false
+    @Published public private(set) var unreadable = false
+    /// Set from the press of a listen button on, a moment before anything is heard.
     @Published public private(set) var previewing: RangePreview?
-    @Published public private(set) var canPreview = false
     /// Why a listen button did not play. Gone at the next press.
     @Published public private(set) var notice: UiText?
 
     private let files: SongFiles
     private let decoder: any SongDecoding
     private let audio: any AudioSystem
-    private var pcm: DecodedPcm?
+    private var songUri: String?
     private var job: Task<Void, Never>?
     private var player: (any SongPlayer)?
-    private var stopMs: Int64 = 0
-    private var watcher: Task<Void, Never>?
+    private var listening: Task<Void, Never>?
+    /// The piece heard last, for listening to it again.
+    private var piece: DecodedPcm?
 
     init(files: SongFiles, decoder: any SongDecoding, audio: any AudioSystem) {
         self.files = files
@@ -37,34 +38,32 @@ public final class SongPreview: ObservableObject {
         self.audio = audio
     }
 
+    public var canPreview: Bool { songUri != nil }
+
     func read(_ songUri: String, durationMs: Int64) {
         release()
-        tooLong = durationMs > Self.readMaxMs
-        if tooLong { return }
+        self.songUri = songUri
+        unreadable = false
         progress = 0
         job = Task { [weak self, files, decoder] in
-            let result: (DecodedPcm, [Float])?
             do {
                 guard let url = files.url(songUri) else { throw SongUnavailableException("no file for \(songUri)") }
-                let decoded = try await decoder.decode(url, startUs: 0, endUs: durationMs * 1000) { [weak self] value in
-                    Task { @MainActor [weak self] in
-                        if self?.progress != nil { self?.progress = value }
-                    }
+                try await decoder.waveform(url, durationMs: durationMs, buckets: Self.waveformBuckets) { [weak self] peaks, progress in
+                    Task { @MainActor [weak self] in self?.show(peaks, progress, of: songUri) }
                 }
-                result = (decoded, await Self.peaks(decoded, 0, durationMs, Self.waveformBuckets))
             } catch {
-                result = nil
+                guard let self, !Task.isCancelled else { return }
+                self.unreadable = self.waveform == nil
             }
             guard let self, !Task.isCancelled else { return }
             self.progress = nil
-            if let (decoded, peaks) = result {
-                self.pcm = decoded
-                self.waveform = peaks
-                self.canPreview = true
-            } else {
-                self.tooLong = true
-            }
         }
+    }
+
+    private func show(_ peaks: [Float], _ progress: Float, of songUri: String) {
+        guard self.songUri == songUri else { return }
+        waveform = peaks
+        if self.progress != nil { self.progress = progress }
     }
 
     nonisolated static func peaks(_ pcm: DecodedPcm, _ fromMs: Int64, _ toMs: Int64, _ buckets: Int) async -> [Float] {
@@ -77,33 +76,52 @@ public final class SongPreview: ObservableObject {
             stop()
             return
         }
-        guard let pcm else { return }
+        guard let songUri else { return }
         stop()
-        let from = which == .start ? startMs : max(startMs, endMs - Self.previewEndMs)
-        stopMs = endMs
-        let next = audio.player(pcm)
-        guard next.playFrom(from * 1000) else {
-            next.release()
-            notice = UiText(.s5_call_notice)
-            return
-        }
-        player = next
         previewing = which
-        watcher = Task { [weak self] in
-            while !Task.isCancelled {
+        let fromMs = which == .start ? startMs : max(startMs, endMs - Self.previewEndMs)
+        listening = Task { [weak self] in
+            guard let pcm = await self?.piece(of: songUri, fromMs, endMs), !Task.isCancelled else { return }
+            guard let self, self.play(pcm, fromMs) else { return }
+            while !Task.isCancelled, let player = self.player, player.songTimeAt(HostClock.now()) / 1000 < endMs {
                 try? await Task.sleep(nanoseconds: 50_000_000)
-                guard let self, let player = self.player else { return }
-                if player.songTimeAt(HostClock.now()) / 1000 >= self.stopMs {
-                    self.stop()
-                    return
-                }
             }
+            if !Task.isCancelled { self.stop() }
         }
     }
 
+    private func piece(of songUri: String, _ fromMs: Int64, _ toMs: Int64) async -> DecodedPcm? {
+        if let piece, piece.startUs <= fromMs * 1000, piece.endUs >= toMs * 1000 { return piece }
+        piece = nil
+        var made: DecodedPcm?
+        if let url = files.url(songUri) {
+            made = try? await decoder.excerpt(url, startUs: fromMs * 1000, endUs: toMs * 1000)
+        }
+        if Task.isCancelled { return nil }
+        guard let made else {
+            stop()
+            notice = UiText(.s1_msg_unreadable)
+            return nil
+        }
+        piece = made
+        return made
+    }
+
+    private func play(_ pcm: DecodedPcm, _ fromMs: Int64) -> Bool {
+        let next = audio.player(pcm)
+        guard next.playFrom(fromMs * 1000) else {
+            next.release()
+            stop()
+            notice = UiText(.s5_call_notice)
+            return false
+        }
+        player = next
+        return true
+    }
+
     public func stop() {
-        watcher?.cancel()
-        watcher = nil
+        listening?.cancel()
+        listening = nil
         player?.release()
         player = nil
         previewing = nil
@@ -114,9 +132,9 @@ public final class SongPreview: ObservableObject {
         stop()
         job?.cancel()
         job = nil
+        songUri = nil
         progress = nil
-        pcm = nil
         waveform = nil
-        canPreview = false
+        piece = nil
     }
 }

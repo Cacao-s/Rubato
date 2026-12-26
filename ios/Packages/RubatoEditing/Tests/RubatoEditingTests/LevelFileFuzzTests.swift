@@ -157,7 +157,7 @@ private func exercise(_ file: LevelFile, density: Int) throws {
     game.advance({ Double(start) + 5_000 }, cues: cues)
     let held = game.pause()
     let from = ResumeRule.resumeFromMs(
-        pauseMs: Double(start) + 5_000, sweepPeriodMs: sweep.periodMs, tPre: game.tPre, activeStartsMs: held,
+        pauseMs: Double(start) + 5_000, passMs: sweep.passMs, tPre: game.tPre, activeStartsMs: held,
         sessionStartMs: game.leadStartMs)
     game.resume(fromJudgeMs: from, countdownEndMs: from + 3 * game.beatMs)
     _ = ResumeRule.countdownAt(nowMs: from, resumeEndMs: from + 3 * game.beatMs, beatMs: game.beatMs)

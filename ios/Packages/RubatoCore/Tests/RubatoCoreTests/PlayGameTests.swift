@@ -77,7 +77,7 @@ import Testing
         let active = game.pause()
         #expect(active == [5_000])
         let from = ResumeRule.resumeFromMs(
-            pauseMs: 6_000, sweepPeriodMs: sweep.periodMs, tPre: .onePass, activeStartsMs: active,
+            pauseMs: 6_000, passMs: sweep.passMs, tPre: .onePass, activeStartsMs: active,
             sessionStartMs: game.leadStartMs)
         #expect(from == 3_000)
         game.resume(fromJudgeMs: from, countdownEndMs: 6_000)

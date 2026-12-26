@@ -19,7 +19,13 @@ import com.ruru.rubato.ui.TextButton
 fun SongMismatchDialog(vm: AppViewModel) {
     val prompt = vm.mismatchPrompt ?: return
     val dash = stringResource(R.string.s16_no_title)
-    val title = if (prompt.mismatch.titleDiffers) stringResource(R.string.s16_title_song) else stringResource(R.string.s16_title_length)
+    val title = stringResource(
+        when {
+            prompt.mismatch.soundDiffers -> R.string.s16_title_sound
+            prompt.mismatch.titleDiffers -> R.string.s16_title_song
+            else -> R.string.s16_title_length
+        },
+    )
     AlertDialog(
         onDismissRequest = vm::cancelMismatch,
         title = { Text(title) },

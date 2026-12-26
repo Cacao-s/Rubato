@@ -1,6 +1,7 @@
 package com.ruru.rubato.settings
 
 import android.content.Context
+import android.net.Uri
 import com.ruru.rubato.core.audio.OutputDevice
 import com.ruru.rubato.core.calibration.CalibrationEntry
 import com.ruru.rubato.core.calibration.CalibrationTable
@@ -17,6 +18,9 @@ enum class RefreshChoice(val code: String) {
         fun fromCode(code: String?): RefreshChoice = entries.firstOrNull { it.code == code } ?: MAX
     }
 }
+
+/** Where automatic backups go, when the last one was written and a hash of what it held. */
+data class AutoBackupFile(val uri: Uri, val savedAt: Long?, val digest: String?)
 
 /**
  * 這台手機的偏好設定（data-model〈這台手機的偏好設定〉，SharedPreferences `rubato_device`）：
@@ -67,8 +71,27 @@ class DeviceStore(context: Context) {
         get() = if (prefs.contains(KEY_LAST_EXPORT)) prefs.getLong(KEY_LAST_EXPORT, 0L) else null
         set(value) = prefs.edit().apply { if (value == null) remove(KEY_LAST_EXPORT) else putLong(KEY_LAST_EXPORT, value) }.apply()
 
+    /** Null while automatic backup is off. */
+    var autoBackup: AutoBackupFile?
+        get() = prefs.getString(KEY_AUTO_BACKUP_URI, null)?.let {
+            AutoBackupFile(
+                Uri.parse(it),
+                if (prefs.contains(KEY_AUTO_BACKUP_AT)) prefs.getLong(KEY_AUTO_BACKUP_AT, 0L) else null,
+                prefs.getString(KEY_AUTO_BACKUP_DIGEST, null),
+            )
+        }
+        set(value) = prefs.edit().apply {
+            remove(KEY_AUTO_BACKUP_AT)
+            putString(KEY_AUTO_BACKUP_URI, value?.uri?.toString())
+            putString(KEY_AUTO_BACKUP_DIGEST, value?.digest)
+            value?.savedAt?.let { putLong(KEY_AUTO_BACKUP_AT, it) }
+        }.apply()
+
     companion object {
         const val FILE = "rubato_device"
+        private const val KEY_AUTO_BACKUP_URI = "auto_backup_uri"
+        private const val KEY_AUTO_BACKUP_AT = "auto_backup_at"
+        private const val KEY_AUTO_BACKUP_DIGEST = "auto_backup_digest"
         private const val KEY_LAST_EXPORT = "last_export_at"
         private const val KEY_CALIBRATION = "calibration_v1"
         private const val KEY_TOUCH_MAX = "touch_max_fingers"

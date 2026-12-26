@@ -59,6 +59,14 @@ extension CGContext {
         restoreGState()
     }
 
+    func drawFilling(_ image: CGImage, _ size: CGSize) {
+        let scale = max(size.width / CGFloat(image.width), size.height / CGFloat(image.height))
+        let drawn = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+        drawUpright(
+            image,
+            in: CGRect(x: (size.width - drawn.width) / 2, y: (size.height - drawn.height) / 2, width: drawn.width, height: drawn.height))
+    }
+
     func drawUpright(_ image: CGImage, in rect: CGRect) {
         at(rect.minX, rect.maxY, scaleY: -1) { $0.draw(image, in: CGRect(origin: .zero, size: rect.size)) }
     }

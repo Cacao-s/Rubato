@@ -27,6 +27,17 @@ class EditState(
 
     fun copy(chart: Chart = this.chart, rangeStartMs: Long = this.rangeStartMs, rangeEndMs: Long = this.rangeEndMs) =
         EditState(chart, rangeStartMs, rangeEndMs)
+
+    /**
+     * The same level for a copy of the song in which every moment comes [offsetMs] later.
+     * Null when too little of it would be left.
+     */
+    fun shifted(offsetMs: Long): EditState? {
+        val start = maxOf(rangeStartMs + offsetMs, 0)
+        val end = rangeEndMs + offsetMs
+        if (RangeRules.validate(start, end) != null) return null
+        return EditState(chart.shifted(offsetMs), start, end).takeIf { it.playable.isNotEmpty() }
+    }
 }
 
 /**
@@ -85,6 +96,14 @@ class EditSession(
         undoStack.addLast(current)
         current = next
         return true
+    }
+
+    /** Moves every step of the history along with the song. A step that cannot move stays where it is. */
+    fun shift(offsetMs: Long) {
+        fun moved(step: Step) = Step(step.state.shifted(offsetMs) ?: step.state, step.id)
+        undoStack.replaceAll(::moved)
+        redoStack.replaceAll(::moved)
+        current = moved(current)
     }
 
     /** 存檔完成（或草稿已經另外處理）：現在這一步算「已存」 */

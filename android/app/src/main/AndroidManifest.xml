@@ -7,6 +7,7 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- 觸控宣告（D-23）：觸控螢幕與雙指獨立追蹤必要，5 指以上不必要 -->
     <uses-feature

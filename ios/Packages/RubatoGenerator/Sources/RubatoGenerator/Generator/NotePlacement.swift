@@ -37,8 +37,8 @@ public struct NotePlacement: Sendable {
     public init(_ sweep: Sweep, tPre: TPre = Geometry.defaultTPre) {
         self.sweep = sweep
         self.tPre = tPre
-        leadMs = tPre.passes * Double(sweep.periodMs)
-        speedPerMs = (sweep.yBot - sweep.yTop) / Double(sweep.periodMs)
+        leadMs = tPre.passes * sweep.passMs
+        speedPerMs = (sweep.yBot - sweep.yTop) / sweep.passMs
     }
 
     public func check(
@@ -136,15 +136,15 @@ public struct NotePlacement: Sendable {
             let tail = min(max(headY + sign * Double(hold.durationMs) * speedPerMs, 0.0), 1.0)
             body.append(Capsule(x1: headX, y1: headY, x2: headX, y2: tail, halfWidth: Geometry.holdWidth / 2))
         case .line(let line):
-            var px = headX
-            var py = headY
-            for point in line.points {
-                let x = point.x * Geometry.aspect
-                let y = sweep.yAt(point.t)
-                targets.append(Circle(x: x, y: y, r: Geometry.lineDotRadius))
-                body.append(Capsule(x1: px, y1: py, x2: x, y2: y, halfWidth: Geometry.lineWidth / 2))
-                px = x
-                py = y
+            for leg in line.legs(sweep) {
+                for (a, b) in zip(leg, leg.dropFirst()) {
+                    body.append(
+                        Capsule(
+                            x1: a.x * Geometry.aspect, y1: a.y, x2: b.x * Geometry.aspect, y2: b.y,
+                            halfWidth: Geometry.lineWidth / 2))
+                }
+                let stop = leg[leg.count - 1]
+                targets.append(Circle(x: stop.x * Geometry.aspect, y: stop.y, r: Geometry.lineDotRadius))
             }
         }
         return Shape(note: note, from: Double(note.t) - leadMs, to: Double(note.endMs), targets: targets, body: body)

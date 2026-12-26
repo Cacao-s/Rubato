@@ -1,6 +1,7 @@
 package com.ruru.rubato.settings
 
 import androidx.core.os.LocaleListCompat
+import com.ruru.rubato.core.chart.PlaySpeed
 
 /** 語言選項（design S9、D-27、D-69）。[tag] 是 BCP 47，空字串是跟隨系統 */
 enum class AppLanguage(val code: String, val tag: String) {
@@ -47,7 +48,13 @@ data class GameSettings(
     val hitSound: Boolean = true,
     val hitSoundBluetooth: Boolean = false,
     val uiSound: Boolean = true,
+    val speed: PlaySpeed = PlaySpeed.NORMAL,
+    val haptic: Boolean = true,
+    val background: BackgroundSettings = BackgroundSettings(),
 )
+
+/** 自訂背景（S19）；[dim]、[blur] 是百分比 */
+data class BackgroundSettings(val on: Boolean = false, val dim: Int = 60, val blur: Int = 20)
 
 interface GameSettingsStore {
     fun load(): GameSettings

@@ -14,12 +14,15 @@ public final class PlayRenderer {
     public let theme: ThemeColors
     private let font: ThemeFont?
     private let background: CGImage?
+    private let picture: PlayPicture?
     private(set) var prepared: PreparedPlay?
 
-    public init(theme: ThemeColors, background: CGImage?, font: ThemeFont?) {
+    /// `picture` replaces the background of the theme.
+    public init(theme: ThemeColors, background: CGImage?, picture: PlayPicture? = nil, font: ThemeFont?) {
         self.theme = theme
         self.font = font
         self.background = background
+        self.picture = picture
     }
 
     public func drawBackdrop(_ context: inout GraphicsContext, layout: PlayLayout, sweep: Sweep) {
@@ -29,7 +32,7 @@ public final class PlayRenderer {
     }
 
     func backdrop(_ layout: PlayLayout, sweep: Sweep, scale: CGFloat) -> Image? {
-        BackdropCache.shared.image(theme, layout: layout, sweep: sweep, picture: background, scale: scale)
+        BackdropCache.shared.image(theme, layout: layout, sweep: sweep, art: background, picture: picture, scale: scale)
             .map { Image(decorative: $0, scale: scale) }
     }
 
@@ -90,7 +93,7 @@ private struct PlayPainter {
         art.drawJudgeLine(&context, sprites, layout: layout, y: layout.py(game.sweep.yAt(now)))
 
         let windowStart = now - Double(game.maxSpanMs) - game.judgeConfig.goodMs - 300
-        let windowEnd = now + game.tPre.passes * Double(game.sweep.periodMs) + 50
+        let windowEnd = now + game.tPre.passes * game.sweep.passMs + 50
         let low = game.sortedTimes.partitionPoint { Double($0) < windowStart }
         let high = game.sortedTimes.partitionPoint { Double($0) <= windowEnd }
         for k in low..<high { drawBody(&context, game.order[k]) }

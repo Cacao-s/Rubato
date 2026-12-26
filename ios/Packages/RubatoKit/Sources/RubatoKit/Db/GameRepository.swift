@@ -1,6 +1,8 @@
 import Foundation
 import GRDB
 import RubatoCore
+import RubatoEditing
+import RubatoGenerator
 
 /// A whole row of `game`, chart included.
 public struct GameRow: Codable, Equatable, Sendable, FetchableRecord, PersistableRecord {
@@ -25,6 +27,9 @@ public struct GameRow: Codable, Equatable, Sendable, FetchableRecord, Persistabl
     public var derivedVersion: Int
     public var createdAt: Int64
     public var lastPlayedAt: Int64?
+    /// Nil plays at the speed of the settings.
+    public var speed: Int?
+    public var songPrint: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -46,7 +51,13 @@ public struct GameRow: Codable, Equatable, Sendable, FetchableRecord, Persistabl
         case derivedVersion = "derived_version"
         case createdAt = "created_at"
         case lastPlayedAt = "last_played_at"
+        case speed
+        case songPrint = "song_print"
     }
+}
+
+extension GameRow {
+    func level() throws -> EditState { EditState(try ChartJson.decode(chartJson), rangeStartMs, rangeEndMs) }
 }
 
 public struct Reassigned: Equatable, Sendable {
@@ -66,26 +77,29 @@ public final class GameRepository: Sendable {
 
     public func list() throws -> [GameListItem] {
         try db.read { db in
-            try Row.fetchAll(
+            var bests: [String: [PlaySpeed: BestRecord]] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT * FROM best_record") {
+                guard let speed = PlaySpeed(rawValue: row["speed"]) else { continue }
+                bests[row["game_id"], default: [:]][speed] = BestRecord(row)
+            }
+            let speed = try Int.fetchOne(db, sql: "SELECT speed FROM settings WHERE id = 1").flatMap(PlaySpeed.init(rawValue:))
+            return try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT g.id, g.song_uri, g.song_source, g.song_title, g.song_artist, g.song_file_name,
-                      g.song_duration_ms, g.range_start_ms, g.range_end_ms, g.chart_rev, g.difficulty, g.tap_count,
-                      g.hold_count, g.line_count, g.max_simul, g.created_at, g.last_played_at,
-                      b.score AS best_score, b.rank AS best_rank, b.max_combo AS best_max_combo,
-                      b.score_chart_rev AS best_chart_rev
-                    FROM game g LEFT JOIN best_record b ON b.game_id = g.id
+                    SELECT id, song_uri, song_source, song_title, song_artist, song_file_name, song_duration_ms,
+                      range_start_ms, range_end_ms, chart_rev, difficulty, tap_count, hold_count, line_count, max_simul,
+                      created_at, last_played_at, speed
+                    FROM game
                     """
-            ).map(Self.item)
+            ).map { Self.item($0, bests[$0["id"]] ?? [:], speed ?? .normal) }
         }
     }
 
-    private static func item(_ row: Row) -> GameListItem {
+    private static func item(_ row: Row, _ bests: [PlaySpeed: BestRecord], _ defaultSpeed: PlaySpeed) -> GameListItem {
         let label = SongLabel(
             title: row["song_title"], artist: row["song_artist"], fileName: row["song_file_name"],
             durationMs: row["song_duration_ms"])
         let uri: String? = row["song_uri"]
-        let score: Int64? = row["best_score"]
         return GameListItem(
             id: row["id"],
             song: uri.map {
@@ -97,16 +111,20 @@ public final class GameRepository: Sendable {
             difficulty: row["difficulty"], tapCount: row["tap_count"], holdCount: row["hold_count"],
             lineCount: row["line_count"], maxSimul: row["max_simul"], createdAt: row["created_at"],
             lastPlayedAt: row["last_played_at"],
-            best: score.map {
-                BestRecord(
-                    score: $0, rank: (row["best_rank"] as String?).flatMap(Rank.init(rawValue:)),
-                    maxCombo: row["best_max_combo"] ?? 0, scoreChartRev: row["best_chart_rev"] ?? 1)
-            },
-            label: label)
+            bests: bests, ownSpeed: (row["speed"] as Int?).flatMap(PlaySpeed.init(rawValue:)),
+            defaultSpeed: defaultSpeed, label: label)
     }
 
     public func count() throws -> Int {
         try db.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM game") ?? 0 }
+    }
+
+    /// Whether there is more than the demo level as it was shipped.
+    func hasPlayersOwn() throws -> Bool {
+        try db.read {
+            try Bool.fetchOne($0, sql: "SELECT EXISTS (SELECT 1 FROM game WHERE song_uri IS NOT ? OR chart_rev > 1)", arguments: [DemoSongRef.uri])
+                ?? false
+        }
     }
 
     public func row(_ id: String) throws -> GameRow? {
@@ -126,7 +144,7 @@ public final class GameRepository: Sendable {
     @discardableResult
     public func create(
         _ song: SongRef?, rangeStartMs: Int64, rangeEndMs: Int64, chart: Chart, nowMs: Int64,
-        id: String = UUID().uuidString.lowercased(), label: SongLabel? = nil
+        id: String = UUID().uuidString.lowercased(), label: SongLabel? = nil, print: SongPrint? = nil
     ) throws -> String {
         let derived = GameDerived.of(chart, rangeStartMs: rangeStartMs, rangeEndMs: rangeEndMs)
         let names =
@@ -137,7 +155,8 @@ public final class GameRepository: Sendable {
             songFileName: names?.fileName, songDurationMs: names?.durationMs ?? rangeEndMs,
             rangeStartMs: rangeStartMs, rangeEndMs: rangeEndMs, chartJson: ChartJson.encode(chart), chartRev: 1,
             difficulty: derived.difficulty, tapCount: derived.tap, holdCount: derived.hold, lineCount: derived.line,
-            maxSimul: derived.maxSimul, derivedVersion: Difficulty.formulaVersion, createdAt: nowMs, lastPlayedAt: nil)
+            maxSimul: derived.maxSimul, derivedVersion: Difficulty.formulaVersion, createdAt: nowMs, lastPlayedAt: nil,
+            songPrint: print?.text)
         try insert(row)
         return id
     }
@@ -152,7 +171,13 @@ public final class GameRepository: Sendable {
         db.bump()
     }
 
-    /// Deletes the game with its best record and draft. Returns the song it used.
+    /// Nil goes back to the speed of the settings.
+    public func setSpeed(_ id: String, _ speed: PlaySpeed?) throws {
+        try db.write { try $0.execute(sql: "UPDATE game SET speed = ? WHERE id = ?", arguments: [speed?.rawValue, id]) }
+        db.bump()
+    }
+
+    /// Deletes the game with its records and draft. Returns the song it used.
     @discardableResult
     public func delete(_ id: String) throws -> String? {
         let uri = try db.write { db in
@@ -172,10 +197,26 @@ public final class GameRepository: Sendable {
         try db.read { try String.fetchSet($0, sql: "SELECT DISTINCT song_uri FROM game WHERE song_uri IS NOT NULL") }
     }
 
+    public func songPrint(_ id: String) throws -> SongPrint? {
+        try db.read { try String.fetchOne($0, sql: "SELECT song_print FROM game WHERE id = ?", arguments: [id]) }
+            .flatMap(SongPrint.init(text:))
+    }
+
+    /// Nothing on screen shows it, so the list is not read again.
+    public func setSongPrint(_ id: String, _ print: SongPrint) throws {
+        try db.write { try $0.execute(sql: "UPDATE game SET song_print = ? WHERE id = ?", arguments: [print.text, id]) }
+    }
+
     /// Points the game at `song`, together with every other game that used the same file.
-    public func reassignSong(_ id: String, _ song: SongRef) throws -> Reassigned {
+    /// `offsetMs` is how much later every moment comes in it: the levels and their drafts move along.
+    public func reassignSong(_ id: String, _ song: SongRef, offsetMs: Int64 = 0) throws -> Reassigned {
         let result = try db.write { db in
             let oldUri = try Self.songUri(db, id)
+            if offsetMs != 0 {
+                let ids = try String.fetchAll(
+                    db, sql: "SELECT id FROM game WHERE id = ? OR song_uri = ?", arguments: [id, oldUri])
+                for id in ids { try Self.shift(db, id, byMs: offsetMs) }
+            }
             let set = """
                 UPDATE game SET song_uri = ?, song_source = ?, song_title = ?, song_artist = ?, song_file_name = ?,
                   song_duration_ms = ?
@@ -193,6 +234,35 @@ public final class GameRepository: Sendable {
         }
         db.bump()
         return result
+    }
+
+    /// `chart_rev` stays: it is still the same level, so its records still count.
+    private static func shift(_ db: Database, _ id: String, byMs offset: Int64) throws {
+        guard let row = try GameRow.fetchOne(db, sql: "SELECT * FROM game WHERE id = ?", arguments: [id]) else { return }
+        guard let moved = try row.level().shifted(byMs: offset) else { return }
+        let derived = GameDerived.of(moved.chart, rangeStartMs: moved.rangeStartMs, rangeEndMs: moved.rangeEndMs)
+        try db.execute(
+            sql: """
+                UPDATE game SET chart_json = ?, range_start_ms = ?, range_end_ms = ?, song_print = ?, difficulty = ?,
+                  tap_count = ?, hold_count = ?, line_count = ?, max_simul = ?, derived_version = ?
+                WHERE id = ?
+                """,
+            arguments: [
+                ChartJson.encode(moved.chart), moved.rangeStartMs, moved.rangeEndMs,
+                row.songPrint.flatMap(SongPrint.init(text:))?.shifted(byMs: offset).text, derived.difficulty, derived.tap,
+                derived.hold, derived.line, derived.maxSimul, Difficulty.formulaVersion, id,
+            ])
+        guard let draft = try Row.fetchOne(db, sql: "SELECT * FROM edit_draft WHERE game_id = ?", arguments: [id]) else { return }
+        let state = (try? ChartJson.decode(draft["chart_json"])).flatMap {
+            EditState($0, draft["range_start_ms"], draft["range_end_ms"]).shifted(byMs: offset)
+        }
+        guard let state else {
+            try db.execute(sql: "DELETE FROM edit_draft WHERE game_id = ?", arguments: [id])
+            return
+        }
+        try db.execute(
+            sql: "UPDATE edit_draft SET chart_json = ?, range_start_ms = ?, range_end_ms = ? WHERE game_id = ?",
+            arguments: [ChartJson.encode(state.chart), state.rangeStartMs, state.rangeEndMs, id])
     }
 
     private static func songUri(_ db: Database, _ id: String) throws -> String? {

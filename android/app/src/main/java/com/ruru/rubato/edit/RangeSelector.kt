@@ -19,16 +19,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
+import com.ruru.rubato.create.RangePreview
+import com.ruru.rubato.create.SongPreview
 import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.TextButton
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -142,6 +147,31 @@ fun RangeSelector(
             )
         }
     }
+}
+
+/** 「從開始聽」「聽結束前 5 秒」；播放中是「停止」，寬度一樣，手指下的東西才不會跑 */
+@Composable
+fun ListenButton(which: RangePreview, preview: SongPreview, enabled: Boolean = true, onClick: () -> Unit) {
+    val playing = preview.previewing == which
+    OutlinedButton(onClick = onClick, enabled = enabled && preview.canPreview) {
+        Box(contentAlignment = Alignment.Center) {
+            for ((label, shown) in listOf(R.string.s31_preview_stop to playing, which.label to !playing)) {
+                Text(stringResource(label), if (shown) Modifier else Modifier.alpha(0f).clearAndSetSemantics { }, maxLines = 1)
+            }
+        }
+    }
+}
+
+private val RangePreview.label: Int
+    get() = when (this) {
+        RangePreview.START -> R.string.s31_preview_start
+        RangePreview.END -> R.string.s31_preview_end
+    }
+
+@Composable
+fun WaveformStatus(preview: SongPreview) {
+    val text = preview.progress?.let { stringResource(R.string.s31_reading_song, (it * 100).toInt()) } ?: if (preview.unreadable) stringResource(R.string.s31_no_wave) else return
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

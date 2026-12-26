@@ -20,7 +20,8 @@ struct ImportView: View {
         let uri: String
         let title: String?
         let durationMs: Int64
-        let matches: Bool
+        /// Nil while the song is being listened to.
+        let verdict: SongVerdict?
     }
 
     @Environment(\.appTheme) private var theme
@@ -121,11 +122,22 @@ struct ImportView: View {
     @ViewBuilder
     private func verdict(_ picked: Picked) -> some View {
         Text(clock(picked.durationMs)).monospacedDigit()
-        HStack(spacing: 4) {
-            Image(systemName: picked.matches ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").accessibilityHidden(true)
-            Text(tr(picked.matches ? .s12_match_ok : .s12_match_differs)).fixedSize(horizontal: false, vertical: true)
+        if let verdict = picked.verdict {
+            HStack(spacing: 4) {
+                Image(systemName: verdict.mismatch == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").accessibilityHidden(true)
+                Text(tr(words(verdict))).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(verdict.mismatch == nil ? theme.tint : theme.warning)
+        } else {
+            Text(tr(.s12_listening))
         }
-        .foregroundStyle(picked.matches ? theme.tint : theme.warning)
+    }
+
+    private func words(_ verdict: SongVerdict) -> StringKey {
+        switch verdict {
+        case .fits(let offset): offset == 0 ? .s12_match_ok : .s12_match_aligned
+        case .differs(let mismatch): mismatch.soundDiffers ? .s12_match_sound : .s12_match_differs
+        }
     }
 
     private var footer: some View {
@@ -144,7 +156,7 @@ struct ImportView: View {
                     .accessibilityIdentifier("s12.importLater")
                 Button(tr(.s12_import_button)) { onImport(true) }
                     .buttonStyle(.themed(.primary, expands: layout.stacked))
-                    .disabled(busy || picked == nil)
+                    .disabled(busy || picked?.verdict == nil)
                     .accessibilityIdentifier("s12.import")
             }
         }

@@ -124,10 +124,10 @@ fun MeasurementScreen(onBack: () -> Unit) {
         Section("這台手機")
         deviceLines(context).forEach { Line(it) }
 
-        Section("解碼（MP3 → PCM）")
+        Section("解碼（音樂檔 → PCM）")
         val decode = Measurements.decode
         if (decode == null) {
-            Line("還沒有。選一首 MP3 產生關卡後就有。")
+            Line("還沒有。選一首歌產生關卡後就有。")
         } else {
             Line("「${decode.song}」 ${decode.ms} ms，${fmt(decode.audioSeconds)} 秒的聲音（${fmt(decode.audioSeconds * 1000 / decode.ms.coerceAtLeast(1))} 倍速）")
             Line("取樣率 ${decode.sampleRate} Hz · 解碼器 ${decode.decoder ?: "-"}")

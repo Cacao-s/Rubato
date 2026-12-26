@@ -55,9 +55,10 @@ struct RootView: View {
         case .calibrate:
             CalibrationScreen(model: model, fromStart: model.play == nil, onDone: model.leaveCalibration, onSkip: model.play == nil ? { skipCalibration() } : nil)
         case .touchTest: TouchTestScreen(settings: model.settingsState, onDone: model.backToPrepare)
-        case .play: Held(model.play) { PlayScreen(controller: $0, onCalibrate: { model.go(.calibrate) }, onExit: model.exitPlay) }
+        case .play: Held(model.play) { PlayScreen(controller: $0, picture: model.background.picture, onCalibrate: { model.go(.calibrate) }, onExit: model.exitPlay) }
         case .result: ResultScreen(model: model)
         case .appSettings: SettingsHost(model: model, entry: settingsPage) { model.go(.games) }
+        case .records: RecordsScreen(model: model)
         case .edit: Held(model.editor) { EditorScreen(controller: $0) }
         }
     }
@@ -74,9 +75,8 @@ struct RootView: View {
         }
         if let prompt = model.mismatchPrompt {
             MismatchDialog(
-                titleDiffers: prompt.mismatch.titleDiffers, durationDiffers: prompt.mismatch.durationDiffers, levelTitle: prompt.old.title,
-                levelMs: prompt.old.durationMs, pickedTitle: prompt.info.tagTitle, pickedMs: prompt.info.durationMs, onUse: model.confirmMismatch,
-                onOther: model.cancelMismatch
+                mismatch: prompt.mismatch, levelTitle: prompt.old.title, levelMs: prompt.old.durationMs, pickedTitle: prompt.info.tagTitle,
+                pickedMs: prompt.info.durationMs, onUse: model.confirmMismatch, onOther: model.cancelMismatch
             )
             .dialogTransition(reduceMotion)
         }

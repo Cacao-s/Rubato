@@ -1,17 +1,21 @@
 import Foundation
 import RubatoCore
+import RubatoGenerator
 
 public struct LevelSong: Equatable, Sendable {
     public var title: String?
     public var artist: String?
     public var fileName: String?
     public var durationMs: Int64
+    /// What the song sounds like, to line the level up with another copy of it.
+    public var print: SongPrint?
 
-    public init(title: String?, artist: String?, fileName: String?, durationMs: Int64) {
+    public init(title: String?, artist: String?, fileName: String?, durationMs: Int64, print: SongPrint? = nil) {
         self.title = title
         self.artist = artist
         self.fileName = fileName
         self.durationMs = durationMs
+        self.print = print
     }
 }
 
@@ -63,21 +67,19 @@ public enum LevelFileCodec {
 
     public static func encode(_ file: LevelFile) throws -> String {
         let chart = try JSONValue.parse(ChartJson.encode(file.chart))
+        var song: [(String, JSONValue)] = [
+            ("title", .nullable(file.song.title)),
+            ("artist", .nullable(file.song.artist)),
+            ("fileName", .nullable(file.song.title == nil ? file.song.fileName : nil)),
+            ("durationMs", .long(file.song.durationMs)),
+        ]
+        if let print = file.song.print { song.append(("print", .string(print.text))) }
         let root = JSONObject([
             ("kind", .string(kind)),
             ("format", .int(format)),
             ("appVersion", .string(file.appVersion)),
             ("exportedAt", .long(file.exportedAt)),
-            (
-                "song",
-                .object(
-                    JSONObject([
-                        ("title", .nullable(file.song.title)),
-                        ("artist", .nullable(file.song.artist)),
-                        ("fileName", .nullable(file.song.title == nil ? file.song.fileName : nil)),
-                        ("durationMs", .long(file.song.durationMs)),
-                    ]))
-            ),
+            ("song", .object(JSONObject(song))),
             (
                 "range",
                 .object(JSONObject([("startMs", .long(file.rangeStartMs)), ("endMs", .long(file.rangeEndMs))]))
@@ -119,7 +121,8 @@ public enum LevelFileCodec {
             title: try nullableText(songObject, "title"),
             artist: try nullableText(songObject, "artist"),
             fileName: try nullableText(songObject, "fileName"),
-            durationMs: duration)
+            durationMs: duration,
+            print: string(songObject, "print").flatMap(SongPrint.init(text:)))
         guard let rangeObject = root["range"]?.objectValue else { throw notLevel("range is missing") }
         guard let start = long(rangeObject, "startMs") else { throw notLevel("range.startMs is missing") }
         guard let end = long(rangeObject, "endMs") else { throw notLevel("range.endMs is missing") }

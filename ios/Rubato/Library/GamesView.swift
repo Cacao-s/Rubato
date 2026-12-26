@@ -1,3 +1,4 @@
+import RubatoCore
 import RubatoKit
 import RubatoRender
 import SwiftUI
@@ -13,6 +14,8 @@ struct GamesActions {
     var start: (String) -> Void = { _ in }
     var edit: (String) -> Void = { _ in }
     var share: (String) -> Void = { _ in }
+    var records: (String) -> Void = { _ in }
+    var setSpeed: (String, PlaySpeed?) -> Void = { _, _ in }
     var delete: (String) -> Void = { _ in }
     var reassign: (String) -> Void = { _ in }
 }
@@ -29,6 +32,7 @@ struct GamesView: View {
     let loaded: Bool
     let failed: Bool
     let busy: Bool
+    var defaultSpeed = PlaySpeed.normal
     let actions: GamesActions
 
     private var selected: GameListItem? { games.first { $0.id == selectedId } ?? games.first }
@@ -163,6 +167,7 @@ struct GamesView: View {
         Button(tr(.common_start), systemImage: "play.fill") { actions.start(game.id) }
         Button(tr(.s1_edit), systemImage: "slider.horizontal.3") { actions.edit(game.id) }
         Button(tr(.s12_share), systemImage: "square.and.arrow.up") { actions.share(game.id) }
+        Button(tr(.s1_records), systemImage: "clock.arrow.circlepath") { actions.records(game.id) }
         if missing.contains(game.id) {
             Button(tr(.s1_reassign), systemImage: "music.note") { actions.reassign(game.id) }
         }
@@ -178,7 +183,7 @@ struct GamesView: View {
     @ViewBuilder
     private var detail: some View {
         if let selected {
-            GameDetailView(game: selected, missing: missing.contains(selected.id), actions: actions) { deleting = selected }
+            GameDetailView(game: selected, missing: missing.contains(selected.id), defaultSpeed: defaultSpeed, actions: actions) { deleting = selected }
                 .id(selected.id)
         }
     }
@@ -228,17 +233,21 @@ private struct GameRow: View {
 
     private var note: Text? {
         if missing { return Text(tr(.s1_note_missing)).foregroundColor(theme.warning) }
-        if game.best == nil { return Text(tr(.s1_note_unplayed)).foregroundColor(theme.secondaryText) }
+        if game.best == nil { return Text(unplayedText(game)).foregroundColor(theme.secondaryText) }
         if sharesSong { return Text(clockRange(game.rangeStartMs, game.rangeEndMs)).monospacedDigit().foregroundColor(theme.secondaryText) }
         return nil
     }
 }
+
+@MainActor
+private func unplayedText(_ game: GameListItem) -> String { tr(game.bests.isEmpty ? .s1_note_unplayed : .s1_note_unplayed_speed) }
 
 private struct GameDetailView: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.layout) private var layout
     let game: GameListItem
     let missing: Bool
+    let defaultSpeed: PlaySpeed
     let actions: GamesActions
     let onDelete: () -> Void
 
@@ -258,7 +267,12 @@ private struct GameDetailView: View {
                     }
                 }
             } else {
-                buttons
+                Fitting { buttons } narrow: {
+                    HStack(spacing: 8) {
+                        start
+                        others(expand: false, iconOnly: true)
+                    }
+                }
             }
         }
     }
@@ -277,13 +291,25 @@ private struct GameDetailView: View {
     }
 
     @ViewBuilder
-    private func others(expand: Bool) -> some View {
-        Button(tr(.s1_edit)) { actions.edit(game.id) }
-            .buttonStyle(.themed(.secondary, expands: expand))
-            .accessibilityIdentifier("s1.edit")
-        Button(tr(.s12_share)) { actions.share(game.id) }
-            .buttonStyle(.themed(.secondary, expands: expand))
-            .accessibilityIdentifier("s1.share")
+    private func others(expand: Bool, iconOnly: Bool = false) -> some View {
+        if iconOnly {
+            Button { actions.edit(game.id) } label: { Label(tr(.s1_edit), systemImage: "slider.horizontal.3") }
+                .buttonStyle(.icon)
+                .accessibilityIdentifier("s1.edit")
+            Button { actions.share(game.id) } label: { Label(tr(.s12_share), systemImage: "square.and.arrow.up") }
+                .buttonStyle(.icon)
+                .accessibilityIdentifier("s1.share")
+        } else {
+            Button(tr(.s1_edit)) { actions.edit(game.id) }
+                .buttonStyle(.themed(.secondary, expands: expand))
+                .accessibilityIdentifier("s1.edit")
+            Button(tr(.s12_share)) { actions.share(game.id) }
+                .buttonStyle(.themed(.secondary, expands: expand))
+                .accessibilityIdentifier("s1.share")
+        }
+        Button { actions.records(game.id) } label: { Label(tr(.s1_records), systemImage: "clock.arrow.circlepath") }
+            .buttonStyle(.icon)
+            .accessibilityIdentifier("s1.records")
         Button(role: .destructive, action: onDelete) { Label(tr(.s1_delete), systemImage: "trash") }
             .buttonStyle(.icon)
             .accessibilityIdentifier("s1.delete")
@@ -308,7 +334,7 @@ private struct GameDetailView: View {
             }
             StatRow(items: stats)
             if game.best == nil {
-                Text(tr(.s1_note_unplayed)).type(.body).foregroundStyle(theme.secondaryText)
+                Text(unplayedText(game)).type(.body).foregroundStyle(theme.secondaryText)
             } else if game.chartChanged {
                 Text(tr(.common_chart_changed)).type(.secondary, weight: .medium).foregroundStyle(theme.warning)
             }
@@ -316,7 +342,10 @@ private struct GameDetailView: View {
     }
 
     private var stats: [StatRow.Item] {
-        var items = [StatRow.Item(label: tr(.s1_sort_difficulty), value: String(game.difficulty))]
+        var items = [
+            StatRow.Item(label: tr(.s1_sort_difficulty), value: String(game.difficulty)),
+            StatRow.Item(label: tr(.s1_speed), value: speedText(game.speed), menu: AnyView(speeds), id: "s1.speed"),
+        ]
         if let best = game.best {
             items += [
                 StatRow.Item(label: tr(.stat_rank), value: rankText(best.rank), tinted: true),
@@ -325,6 +354,13 @@ private struct GameDetailView: View {
             ]
         }
         return items
+    }
+
+    private var speeds: some View {
+        Picker(tr(.s1_speed), selection: Binding { game.ownSpeed } set: { actions.setSpeed(game.id, $0) }) {
+            Text(tr(.s1_speed_default, speedText(defaultSpeed))).tag(PlaySpeed?.none)
+            ForEach(PlaySpeed.allCases, id: \.self) { Text(speedText($0)).tag(PlaySpeed?.some($0)) }
+        }
     }
 
     private var missingRow: some View {
@@ -354,6 +390,8 @@ struct StatRow: View {
         let label: String
         let value: String
         var tinted = false
+        var menu: AnyView?
+        var id = ""
     }
 
     @Environment(\.appTheme) private var theme
@@ -373,15 +411,30 @@ struct StatRow: View {
     private func row(_ items: [Item], spacing: CGFloat) -> some View {
         HStack(alignment: .top, spacing: spacing) {
             ForEach(items, id: \.label) { item in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.label).type(.secondary).foregroundStyle(theme.secondaryText)
-                    Text(item.value).themeType(.title).foregroundStyle(item.tinted ? theme.tint : theme.text)
+                if let menu = item.menu {
+                    Menu { menu } label: { stat(item).contentShape(Rectangle()) }
+                        .accessibilityLabel("\(item.label) \(item.value)")
+                        .accessibilityIdentifier(item.id)
+                } else {
+                    stat(item)
                 }
-                .lineLimit(1)
-                .fixedSize()
-                .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private func stat(_ item: Item) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.label).type(.secondary).foregroundStyle(theme.secondaryText)
+            HStack(spacing: 4) {
+                Text(item.value).themeType(.title).foregroundStyle(item.tinted ? theme.tint : theme.text)
+                if item.menu != nil {
+                    Image(systemName: "chevron.up.chevron.down").type(.caption, weight: .semibold).foregroundStyle(theme.secondaryText).accessibilityHidden(true)
+                }
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
     }
 }
 

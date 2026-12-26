@@ -19,14 +19,17 @@ struct DecoderTests {
         Encoded(file: "44100_alac.m4a"), Encoded(file: "44100_adts.aac"), Encoded(file: "44100_lame_cbr.mp3"),
         Encoded(file: "44100_lame_vbr.mp3"), Encoded(file: "48000_lame_vbr.mp3"), Encoded(file: "44100_lame_mono.mp3"),
         Encoded(file: "44100_ffmpeg.mp3"), Encoded(file: "44100_ffmpeg_mono.mp3"),
-        Encoded(file: "44100_untagged.mp3", offset: 576),
+        Encoded(file: "44100_untagged.mp3", offset: 576), Encoded(file: "44100.flac"), Encoded(file: "96000_24.flac"),
+        Encoded(file: "44100.ogg"), Encoded(file: "48000_mono.ogg"), Encoded(file: "48000.opus"), Encoded(file: "48000_60ms_mono.opus"),
+        Encoded(file: "48000_tagged.webm"), Encoded(file: "48000_video.webm"), Encoded(file: "48000_long_video.mp4"), Encoded(file: "48000_long_video.webm"), Encoded(file: "48000_live.webm"), Encoded(file: "44100_vorbis.webm"),
     ])
     func songTimeZeroIsTheFirstEncodedSample(_ encoded: Encoded) async throws {
-        let rate = encoded.file.hasPrefix("48000") ? 48_000 : 44_100
+        let fileRate = Int(encoded.file.prefix(5))!
+        let rate = min(fileRate, 48_000)
         let pcm = try await decoder.decode(source: Files.fixture(encoded.file), startUs: 0, endUs: 2_000_000)
         #expect(pcm.sampleRate == rate)
         #expect(pcm.startFrame == 0)
-        for (window, expected) in [(0..<rate, rate / 2), (rate..<(rate * 2 - 1_000), rate * 3 / 2 + 123)] {
+        for (window, expected) in [(0..<rate, rate / 2), (rate..<(rate * 2 - 1_000), rate * 3 / 2 + 123 * rate / fileRate)] {
             let found = window.max { abs(Int(pcm.samples[$0 * 2])) < abs(Int(pcm.samples[$1 * 2])) }!
             #expect(abs(Int64(found - expected) - encoded.offset) <= 1, "pulse at \(found), expected \(expected)")
         }
@@ -45,6 +48,16 @@ struct DecoderTests {
         #expect(pcm.samples.contains { abs(Int($0)) > 20_000 })
     }
 
+    @Test(arguments: ["48000_surround.flac", "48000_surround.m4a", "48000_surround.ogg", "48000_surround.opus", "48000_surround.webm"])
+    func surroundIsFoldedIntoStereo(_ file: String) async throws {
+        let pcm = try await decoder.decode(source: Files.fixture(file), startUs: 0, endUs: 2_000_000)
+        func level(_ frame: Int, _ channel: Int) -> Int { (-30...30).map { abs(Int(pcm.samples[(frame + $0) * 2 + channel])) }.max()! }
+        #expect(level(24_000, 1) > 10_000, "the right front channel stays on the right")
+        #expect(level(24_000, 0) < level(24_000, 1) / 8)
+        #expect(level(72_123, 0) > 5_000, "the center is on both sides")
+        #expect(abs(level(72_123, 0) - level(72_123, 1)) < level(72_123, 0) / 8)
+    }
+
     @Test func demoSongMatchesTheAndroidDecoderSampleForSample() async throws {
         let raw = try Data(contentsOf: Files.fixtures.appendingPathComponent("android_demo_excerpt.raw"))
         let android = raw.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
@@ -60,18 +73,47 @@ struct DecoderTests {
         #expect(error(-1) > 500)
     }
 
-    @Test(arguments: ["44100_aac.m4a", "44100_lame_vbr.mp3", "44100_ffmpeg_mono.mp3"])
+    @Test(arguments: ["44100_aac.m4a", "44100_lame_vbr.mp3", "44100_ffmpeg_mono.mp3", "44100.ogg", "48000.opus", "48000_video.webm", "96000_24.flac"])
     func aRangeIsTheSamePieceOfTheWholeSong(_ file: String) async throws {
         let whole = try await decoder.decode(source: Files.fixture(file), startUs: 0, endUs: 2_000_000)
         let part = try await decoder.decode(source: Files.fixture(file), startUs: 400_000, endUs: 1_600_000)
-        #expect(part.startFrame == usToFrames(400_000, 44_100))
-        #expect(part.endFrame == usToFrames(1_600_000, 44_100))
+        #expect(part.startFrame == usToFrames(400_000, whole.sampleRate))
+        #expect(part.endFrame == usToFrames(1_600_000, whole.sampleRate))
         #expect(part.samples == Array(whole.samples[(Int(part.startFrame) * 2)..<(Int(part.endFrame) * 2)]))
     }
 
-    @Test func rangePastTheEndStopsAtTheLastSample() async throws {
-        let pcm = try await decoder.decode(source: Files.fixture("44100_alac.m4a"), startUs: 1_000_000, endUs: 9_000_000)
-        #expect(pcm.endFrame == 88_200)
+    /// Every decoder is right again a moment after a jump, at the same place of the song.
+    @Test(arguments: [
+        "44100_aac.m4a", "44100_ffmpeg.m4a", "44100_alac.m4a", "44100_adts.aac", "44100_lame_cbr.mp3", "44100_lame_vbr.mp3", "44100_ffmpeg_mono.mp3",
+        "44100_untagged.mp3", "44100.flac", "96000_24.flac", "44100.ogg", "48000_mono.ogg", "48000.opus", "48000_60ms_mono.opus", "48000_long_video.webm",
+        "48000_live.webm", "44100_vorbis.webm", "48000_surround.opus", "48000_surround.ogg",
+    ])
+    func anExcerptIsTheSamePieceOfTheSong(_ file: String) async throws {
+        let whole = try await decoder.decode(source: Files.fixture(file), startUs: 0, endUs: 2_000_000)
+        let part = try await decoder.excerpt(source: Files.fixture(file), startUs: 1_300_000, endUs: 1_700_000)
+        #expect(part.startFrame == usToFrames(1_300_000, whole.sampleRate) && part.endFrame == usToFrames(1_700_000, whole.sampleRate))
+        let peak = part.samples.indices.max { abs(Int(part.samples[$0])) < abs(Int(part.samples[$1])) }!
+        #expect(abs(Int(part.samples[peak])) > 2_000)
+        let settled = Int(usToFrames(100_000, whole.sampleRate)) * 2
+        let start = Int(part.startFrame) * 2
+        let error = (settled..<part.samples.count).map { abs(Int(part.samples[$0]) - Int(whole.samples[start + $0])) }.max()!
+        #expect(error <= 40, "\(error)")
+    }
+
+    @Test(arguments: ["44100_aac.m4a", "44100_ffmpeg_mono.mp3", "44100.flac", "44100.ogg", "48000.opus"])
+    func theWaveformNeedsNoSamples(_ file: String) async throws {
+        let seen = Locked([[Float]]())
+        let request = WaveformRequest(fromMs: 0, toMs: 2_000, buckets: 40) { peaks in seen.withLock { $0.append(peaks) } }
+        try await decoder.waveform(source: Files.fixture(file), request)
+        let pcm = try await decoder.decode(source: Files.fixture(file), startUs: 0, endUs: 2_000_000)
+        #expect(seen.withLock { $0.last } == Waveform.peaks(pcm, fromMs: 0, toMs: 2_000, buckets: 40))
+        #expect(seen.withLock { $0.count } > 5, "it grows while the song is read")
+    }
+
+    @Test(arguments: ["44100_alac.m4a", "44100.flac", "44100.ogg", "48000.opus", "48000_video.webm"])
+    func rangePastTheEndStopsAtTheLastSample(_ file: String) async throws {
+        let pcm = try await decoder.decode(source: Files.fixture(file), startUs: 1_000_000, endUs: 9_000_000)
+        #expect(pcm.endFrame == Int64(pcm.sampleRate) * 2)
     }
 
     @Test func progressClimbsToOne() async throws {
@@ -99,6 +141,13 @@ struct DecoderTests {
             return try await group.reduce(into: []) { $0.append($1) }
         }
         #expect(frames == [Int](repeating: 88_200, count: 24))
+    }
+
+    @Test func waveformIsTheSameForPackets() async throws {
+        let seen = Locked([Float]())
+        let request = WaveformRequest(fromMs: 0, toMs: 2_000, buckets: 40) { peaks in seen.withLock { $0 = peaks } }
+        let pcm = try await decoder.decode(source: Files.fixture("48000.opus"), startUs: 0, endUs: 2_000_000, waveform: request)
+        #expect(seen.withLock { $0 } == Waveform.peaks(pcm, fromMs: 0, toMs: 2_000, buckets: 40))
     }
 
     @Test func missingFileIsUnavailable() async {
@@ -137,13 +186,27 @@ struct DecoderTests {
         #expect(seen.withLock { $0 } == Waveform.peaks(pcm, fromMs: 0, toMs: 2_000, buckets: 40))
     }
 
-    @Test(arguments: ["tagged.mp3", "tagged.m4a"])
+    @Test(arguments: ["tagged.mp3", "tagged.m4a", "tagged.flac", "tagged.ogg", "tagged.opus"])
     func tagsAreRead(_ file: String) async throws {
         let tags = try await SongTags.load(Files.fixture(file))
         #expect(tags.title == "星軌")
         #expect(tags.artist == "Haruta")
         #expect(abs(tags.durationMs - 2_000) < 60)
         #expect(tags.artwork?.prefix(4) == Data([0x89, 0x50, 0x4E, 0x47]))
+    }
+
+    @Test func webmTagsAreRead() async throws {
+        let tags = try await SongTags.load(Files.fixture("48000_tagged.webm"))
+        #expect(tags.title == "星軌")
+        #expect(tags.artist == "Haruta")
+        #expect(abs(tags.durationMs - 2_000) < 60)
+    }
+
+    @Test(arguments: ["48000_live.webm", "48000_video.webm", "48000_long_video.webm", "48000_long_video.mp4", "44100_vorbis.webm", "48000_60ms_mono.opus", "48000_mono.ogg", "48000_surround.opus"])
+    func lengthIsKnownBeforeDecoding(_ file: String) async throws {
+        let tags = try await SongTags.load(Files.fixture(file))
+        #expect(abs(tags.durationMs - 2_000) < 60)
+        #expect(tags.title == nil)
     }
 
     @Test func missingTagsAreNil() async throws {

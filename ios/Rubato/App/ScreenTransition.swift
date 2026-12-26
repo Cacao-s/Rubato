@@ -43,7 +43,7 @@ extension Screen {
     var depth: Int {
         switch self {
         case .games: 0
-        case .importLevel, .appSettings: 1
+        case .importLevel, .appSettings, .records: 1
         case .songPick: 2
         case .range: 3
         case .generate: 4

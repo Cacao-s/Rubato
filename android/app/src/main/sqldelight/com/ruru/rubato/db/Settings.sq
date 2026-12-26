@@ -4,5 +4,6 @@ SELECT * FROM settings WHERE id = 1;
 updateSettings:
 UPDATE settings SET
   language = :language, theme_id = :themeId, hit_sound = :hitSound,
-  hit_sound_bluetooth = :hitSoundBluetooth, ui_sound = :uiSound
+  hit_sound_bluetooth = :hitSoundBluetooth, ui_sound = :uiSound, speed = :speed, haptic = :haptic,
+  background_on = :backgroundOn, background_dim = :backgroundDim, background_blur = :backgroundBlur
 WHERE id = 1;

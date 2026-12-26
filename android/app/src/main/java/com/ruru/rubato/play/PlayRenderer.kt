@@ -21,11 +21,11 @@ import com.ruru.rubato.core.geometry.approachProgress
 import com.ruru.rubato.core.geometry.directionAt
 import com.ruru.rubato.core.geometry.headY
 import com.ruru.rubato.core.geometry.isInCurrentPass
-import com.ruru.rubato.core.geometry.y
 import com.ruru.rubato.core.geometry.yAt
 import com.ruru.rubato.core.judge.Grade
 import com.ruru.rubato.core.judge.NoteState
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** 這一格要畫的東西（D-19 的「場景」）；畫面執行緒自己留一份，每格更新 */
@@ -61,7 +61,7 @@ class PlayScene(val game: PlayGame, val silent: Boolean) {
  * 每格改 `fontVariationSettings` 會每次建一個新的 Typeface（連同系統的備用字型一起重開），
  * 一格要十幾毫秒，native 記憶體也一直往上加。
  */
-class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: Typeface? = null) {
+class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: Typeface? = null, private val picture: PlayPicture? = null) {
     private val theme = AppTheme
     private val snow: Boolean = AppTheme.colors.art == ThemeArt.FIRST_SNOW
     private val art = SnowArt()
@@ -70,6 +70,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
     private val scoreFace: Typeface? = scoreTypeface?.let { weighted(it) }
 
     private val bgPaint = Paint()
+    private val coverPaint = Paint().apply { alpha = ((picture?.dim ?: 0f) * 255).roundToInt() }
     private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val imageSrc = Rect()
     private val imageDst = RectF()
@@ -77,6 +78,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
 
     /** 分數、連擊、判定文字（主題字型） */
@@ -106,13 +108,19 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
     private val comboFade = ComboFade()
 
     private var configured: PlayLayout? = null
+    private var shapedFor: PlayGame? = null
+    private var lines: Array<LineShape?> = emptyArray()
     private var stars = FloatArray(0)
     private var digitCell = 0f
 
     fun draw(canvas: Canvas, layout: PlayLayout, scene: PlayScene) {
+        if (configured !== layout || shapedFor !== scene.game) shapeLines(scene.game, layout)
         configure(layout)
         val now = scene.displayMs
-        if (snow) {
+        if (picture != null) {
+            canvas.drawBitmap(picture.image, imageSrc, imageDst, imagePaint)
+            canvas.drawRect(imageDst, coverPaint)
+        } else if (snow) {
             art.drawBackground(canvas, layout, backgroundImage)
         } else if (backgroundImage != null) {
             canvas.drawBitmap(backgroundImage, imageSrc, imageDst, imagePaint)
@@ -126,7 +134,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
 
         val game = scene.game
         val windowStart = now - game.maxSpanMs - game.judgeConfig.goodMs - 300
-        val windowEnd = now + game.tPre.passes * game.sweep.periodMs + 50
+        val windowEnd = now + game.tPre.passes * game.sweep.passMs + 50
         val lo = lowerBound(game.sortedTimes, windowStart)
         val hi = upperBound(game.sortedTimes, windowEnd)
         for (k in lo until hi) drawBody(canvas, layout, scene, game.order[k], now)
@@ -138,6 +146,11 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
         drawStats(canvas, layout, scene)
     }
 
+    private fun shapeLines(game: PlayGame, layout: PlayLayout) {
+        shapedFor = game
+        lines = Array(game.notes.size) { n -> (game.notes[n] as? LineNote)?.let { LineShape(it, game.sweep, layout) } }
+    }
+
     private fun configure(layout: PlayLayout) {
         if (configured === layout) return
         configured = layout
@@ -146,7 +159,8 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
             0f, 0f, 0f, layout.surfaceHeight.toFloat(),
             theme.BG_TOP, theme.BG_BOTTOM, Shader.TileMode.CLAMP,
         )
-        backgroundImage?.let {
+        coverPaint.shader = bgPaint.shader
+        (picture?.image ?: backgroundImage)?.let {
             val crop = layout.backgroundCrop(it.width, it.height)
             imageSrc.set(crop[0], crop[1], crop[2], crop[3])
             imageDst.set(0f, 0f, layout.surfaceWidth.toFloat(), layout.surfaceHeight.toFloat())
@@ -254,7 +268,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
         val late = state == NoteState.PENDING && isLate(note, scene, now)
         when (note) {
             is HoldNote -> drawHoldBar(canvas, layout, scene, note, state, alpha, late, now)
-            is LineNote -> drawLineBody(canvas, layout, scene, note, alpha, late)
+            is LineNote -> lines[n]?.let { drawLineBody(canvas, layout, it, alpha, late) }
             is TapNote -> Unit
         }
     }
@@ -272,7 +286,7 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
     ) {
         val sweep = scene.game.sweep
         val sign = if (sweep.directionAt(note.t.toDouble()) == SweepDirection.DOWN) 1.0 else -1.0
-        val speed = (sweep.yBot - sweep.yTop) / sweep.periodMs
+        val speed = (sweep.yBot - sweep.yTop) / sweep.passMs
         val head = note.headY(sweep)
         val end = head + sign * note.durationMs * speed
         val start = if (state == NoteState.ACTIVE) head + sign * (now - note.t).coerceAtLeast(0.0) * speed else head
@@ -309,53 +323,33 @@ class PlayRenderer(private val backgroundImage: Bitmap? = null, scoreTypeface: T
     }
 
     /** 畫線：線頭和後面的點用線連起來；按下後整條留著（走過的不淡掉），走完才消失 */
-    private fun drawLineBody(canvas: Canvas, layout: PlayLayout, scene: PlayScene, note: LineNote, alpha: Float, late: Boolean) {
-        val sweep = scene.game.sweep
+    private fun drawLineBody(canvas: Canvas, layout: PlayLayout, shape: LineShape, alpha: Float, late: Boolean) {
         val color = if (late) theme.MISS else theme.LINE
-        var px = layout.screenX(note.x)
-        var py = layout.screenY(note.headY(sweep))
         if (snow) {
-            drawSparrowLine(canvas, layout, sweep, note, alpha, color)
+            drawSparrowLine(canvas, layout, shape, alpha, color)
             return
         }
-        val band = layout.size(Geometry.LINE_WIDTH)
-        val coreWidth = layout.size(0.006)
-        for (point in note.points) {
-            val x = layout.screenX(point.x)
-            val y = layout.screenY(point.y(sweep))
-            stroke.strokeWidth = band
+        for (segment in shape.segments) {
+            stroke.strokeWidth = layout.size(Geometry.LINE_WIDTH)
             stroke.color = withAlpha(color, 0.30f * alpha)
-            canvas.drawLine(px, py, x, y, stroke)
-            stroke.strokeWidth = coreWidth
+            canvas.drawPath(segment, stroke)
+            stroke.strokeWidth = layout.size(0.006)
             stroke.color = withAlpha(color, 0.95f * alpha)
-            canvas.drawLine(px, py, x, y, stroke)
-            px = x
-            py = y
+            canvas.drawPath(segment, stroke)
         }
         val dot = layout.size(Geometry.LINE_DOT_RADIUS)
         fill.color = withAlpha(color, 0.95f * alpha)
-        for (point in note.points) {
-            canvas.drawCircle(layout.screenX(point.x), layout.screenY(point.y(sweep)), dot, fill)
-        }
+        for (i in shape.pointsX.indices) canvas.drawCircle(shape.pointsX[i], shape.pointsY[i], dot, fill)
     }
 
     /** 初雪的畫線：細枝加帶子，枝上停著麻雀（頭大、後面的小），麻雀看向前進的方向 */
-    private fun drawSparrowLine(canvas: Canvas, layout: PlayLayout, sweep: Sweep, note: LineNote, alpha: Float, color: Int) {
-        var px = layout.screenX(note.x)
-        var py = layout.screenY(note.headY(sweep))
-        for (point in note.points) {
-            val x = layout.screenX(point.x)
-            val y = layout.screenY(point.y(sweep))
-            art.drawLineSegment(canvas, px, py, x, y, color, alpha)
-            px = x
-            py = y
-        }
+    private fun drawSparrowLine(canvas: Canvas, layout: PlayLayout, shape: LineShape, alpha: Float, color: Int) {
+        for (segment in shape.segments) art.drawLineSegment(canvas, segment, color, alpha)
         val unit = layout.size(Geometry.NOTE_RADIUS) / SnowArt.NOTE_UNITS
-        px = layout.screenX(note.x)
-        for (point in note.points) {
-            val x = layout.screenX(point.x)
-            val y = layout.screenY(point.y(sweep))
-            art.drawSparrow(canvas, x, y - 8f * unit, unit * 0.42f, x >= px, color, alpha)
+        var px = shape.headX
+        for (i in shape.pointsX.indices) {
+            val x = shape.pointsX[i]
+            art.drawSparrow(canvas, x, shape.pointsY[i] - 8f * unit, unit * 0.42f, x >= px, color, alpha)
             px = x
         }
     }

@@ -30,19 +30,22 @@ public final class SettingsState: ObservableObject {
     public let maxRefreshRate: Double
 
     var onThemeChanged: ((ThemeOption) -> Void)?
+    var onSpeedChanged: (() -> Void)?
 
     private let games: any GameSettingsStore
     private let device: DeviceStore
     private let audio: any AudioSystem
+    private let vibration: (any HitVibration)?
     private let localizer: Localizer
 
     init(
-        games: any GameSettingsStore, device: DeviceStore, audio: any AudioSystem, localizer: Localizer,
-        maxRefreshRate: Double
+        games: any GameSettingsStore, device: DeviceStore, audio: any AudioSystem, vibration: (any HitVibration)? = nil,
+        localizer: Localizer, maxRefreshRate: Double
     ) {
         self.games = games
         self.device = device
         self.audio = audio
+        self.vibration = vibration
         self.localizer = localizer
         self.maxRefreshRate = maxRefreshRate
         game = games.load()
@@ -53,6 +56,7 @@ public final class SettingsState: ObservableObject {
         localizer.setLanguage(game.language)
     }
 
+    public var canVibrate: Bool { vibration != nil }
     public var showsRefreshChoice: Bool { maxRefreshRate > 60.5 }
     public var theme: ThemeOption { AppThemes.byId(game.themeId) }
 
@@ -78,6 +82,20 @@ public final class SettingsState: ObservableObject {
     public func setHitSound(_ on: Bool) { update { $0.hitSound = on } }
     public func setHitSoundBluetooth(_ on: Bool) { update { $0.hitSoundBluetooth = on } }
     public func setUiSound(_ on: Bool) { update { $0.uiSound = on } }
+
+    /// Turning it on vibrates once, so the player feels what it is.
+    public func setHaptic(_ on: Bool) {
+        update { $0.haptic = on }
+        if on { vibration?.hit(soft: false) }
+    }
+
+    public func setBackground(_ change: (inout BackgroundSettings) -> Void) { update { change(&$0.background) } }
+
+    /// The line speed of every game without a speed of its own.
+    public func setSpeed(_ speed: PlaySpeed) {
+        update { $0.speed = speed }
+        onSpeedChanged?()
+    }
 
     public func chooseRefresh(_ choice: RefreshChoice) {
         device.refreshChoice = choice

@@ -1,6 +1,8 @@
 package com.ruru.rubato.db
 
 import com.ruru.rubato.core.Rank
+import com.ruru.rubato.core.chart.PlaySpeed
+import com.ruru.rubato.core.score.ScoreSummary
 import com.ruru.rubato.edit.ChartChanged
 
 /** 歌的來源代碼（data-model `song_source`）；App 內建的示範歌曲是 [ASSET]，位置見 [DemoSongRef] */
@@ -40,17 +42,34 @@ data class GameListItem(
     val maxSimul: Int,
     val createdAt: Long,
     val lastPlayedAt: Long?,
-    val best: BestRecord?,
+    val bests: Map<PlaySpeed, BestRecord> = emptyMap(),
+    val ownSpeed: PlaySpeed? = null,
+    val defaultSpeed: PlaySpeed = PlaySpeed.NORMAL,
     val label: SongLabel = SongLabel(song?.title, song?.artist, song?.fileName, song?.durationMs ?: rangeEndMs),
 ) {
     /** 歌名讀不到時用檔名（M-03） */
     val title: String? get() = label.title ?: label.fileName?.substringBeforeLast('.')
     val artist: String? get() = label.artist
+    val speed: PlaySpeed get() = ownSpeed ?: defaultSpeed
+    val best: BestRecord? get() = bests[speed]
 
     /** 有最佳紀錄、而且關卡在那之後改過（F4、M-09） */
-    val chartChanged: Boolean get() = best != null && ChartChanged.isChanged(best.scoreChartRev, chartRev)
+    val chartChanged: Boolean get() = best?.let { ChartChanged.isChanged(it.scoreChartRev, chartRev) } == true
     val isDemo: Boolean get() = song?.uri == DemoSongRef.URI
     val playedAt: Long get() = lastPlayedAt ?: createdAt
+}
+
+/** 一局玩完的紀錄（`play_record`） */
+data class PlayRecord(
+    val id: String,
+    val gameId: String,
+    val playedAt: Long,
+    val speed: PlaySpeed,
+    val summary: ScoreSummary,
+    val songUri: String?,
+    val label: SongLabel,
+) {
+    val title: String? get() = label.title ?: label.fileName?.substringBeforeLast('.')
 }
 
 /** 開始玩要用的：譜面和版本 */

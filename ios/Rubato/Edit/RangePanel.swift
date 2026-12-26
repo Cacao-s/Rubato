@@ -120,18 +120,7 @@ struct RangePanel: View {
             Button(tr(.s8_reassign), action: controller.requestReassign)
                 .buttonStyle(.themed(.secondary, expands: expands))
                 .accessibilityIdentifier("s31.reassign")
-        } else if let progress = song.progress {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tr(.s31_reading_song, Int(progress * 100)))
-                    .type(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                ProgressTrack(value: Double(progress), height: 4)
-            }
-            .frame(maxWidth: expands ? .infinity : 270 * layout.scale)
-            .accessibilityElement(children: .combine)
-        } else if song.tooLong {
+        } else if song.unreadable {
             Text(tr(.s31_no_wave))
                 .type(.caption)
                 .foregroundStyle(theme.secondaryText)
@@ -153,14 +142,7 @@ struct RangePanel: View {
     }
 
     private func listen(_ which: RangePreview, expands: Bool) -> some View {
-        let playing = song.previewing == which
-        return Button { controller.togglePreview(which) } label: {
-            Label {
-                Text(tr(playing ? .s31_preview_stop : which == .start ? .s31_preview_start : .s31_preview_end))
-            } icon: {
-                SwapSymbol(name: playing ? "stop.fill" : "play.fill")
-            }
-        }
+        Button { controller.togglePreview(which) } label: { ListenLabel(which: which, playing: song.previewing == which) }
         .buttonStyle(.themed(.secondary, expands: expands))
         .fixedSize(horizontal: !expands, vertical: false)
         .disabled(!song.canPreview || working)

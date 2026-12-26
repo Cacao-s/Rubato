@@ -3,13 +3,8 @@ import ImageIO
 import RubatoAudio
 import RubatoCore
 
-/// Songs through AVFoundation.
+/// Songs through RubatoAudio.
 public struct LiveSongDecoder: SongDecoding {
-    static let formats: Set<AudioFormatID> = [
-        kAudioFormatMPEGLayer3, kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2,
-        kAudioFormatMPEG4AAC_LD, kAudioFormatMPEG4AAC_ELD, kAudioFormatAppleLossless, kAudioFormatLinearPCM,
-    ]
-
     public init() {}
 
     public func decode(
@@ -21,8 +16,23 @@ public struct LiveSongDecoder: SongDecoding {
         }
     }
 
+    public func excerpt(_ url: URL, startUs: Int64, endUs: Int64) async throws -> DecodedPcm {
+        try await translating {
+            try await AudioFileDecoder().excerpt(source: .contentUri(url), startUs: startUs, endUs: endUs)
+        }
+    }
+
+    public func waveform(
+        _ url: URL, durationMs: Int64, buckets: Int, onPeaks: @escaping @Sendable (_ peaks: [Float], _ progress: Float) -> Void
+    ) async throws {
+        let progress = Locked(Float(0))
+        let request = WaveformRequest(fromMs: 0, toMs: durationMs, buckets: buckets) { onPeaks($0, progress.withLock { $0 }) }
+        try await translating {
+            try await AudioFileDecoder().waveform(source: .contentUri(url), request) { value in progress.withLock { $0 = value } }
+        }
+    }
+
     public func info(_ url: URL) async throws -> SongFileInfo {
-        try await checkFormat(url)
         let tags = try await translating { try await SongTags.load(.contentUri(url)) }
         return SongFileInfo(title: tags.title, artist: tags.artist, durationMs: tags.durationMs)
     }
@@ -39,15 +49,6 @@ public struct LiveSongDecoder: SongDecoding {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    private func checkFormat(_ url: URL) async throws {
-        guard let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .audio).first,
-            let descriptions = try? await track.load(.formatDescriptions)
-        else { return }
-        guard descriptions.allSatisfy({ Self.formats.contains($0.mediaSubType.rawValue) }) else {
-            throw UnsupportedSongException()
-        }
-    }
-
     private func translating<T>(_ work: () async throws -> T) async throws -> T {
         do {
             return try await work()
@@ -55,6 +56,10 @@ public struct LiveSongDecoder: SongDecoding {
             throw SongUnavailableException(error.description)
         } catch let error as RubatoAudio.AudioDecodeException {
             throw AudioDecodeException(error.description)
+        } catch is UnsupportedAudioException {
+            throw UnsupportedSongException()
+        } catch is ProtectedAudioException {
+            throw ProtectedSongException()
         }
     }
 }

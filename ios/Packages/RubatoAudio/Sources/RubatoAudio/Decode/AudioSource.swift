@@ -48,3 +48,17 @@ public struct AudioDecodeException: Error, CustomStringConvertible {
         self.underlying = underlying
     }
 }
+
+/// The file is fine, but it holds a codec the app does not play.
+public struct UnsupportedAudioException: Error, CustomStringConvertible {
+    public let description: String
+
+    public init(_ description: String) { self.description = description }
+}
+
+/// The song is copy-protected.
+public struct ProtectedAudioException: Error, CustomStringConvertible {
+    public let description: String
+
+    public init(_ description: String) { self.description = description }
+}

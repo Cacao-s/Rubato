@@ -95,7 +95,7 @@ class PlayGameTest {
 
         val active = game.pause()
         assertEquals(listOf(5_000L), active)
-        val from = ResumeRule.resumeFromMs(6_000.0, sweep.periodMs, TPre.ONE_PASS, active, game.leadStartMs)
+        val from = ResumeRule.resumeFromMs(6_000.0, sweep.passMs, TPre.ONE_PASS, active, game.leadStartMs)
         assertEquals(3_000.0, from, 0.0)
         game.resume(from, 6_000.0)
 

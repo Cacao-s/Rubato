@@ -25,10 +25,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.core.Rank
+import com.ruru.rubato.core.chart.PlaySpeed
 import com.ruru.rubato.db.BestOutcome
 import com.ruru.rubato.library.CoverImage
 import com.ruru.rubato.library.rankText
 import com.ruru.rubato.library.scoreText
+import com.ruru.rubato.library.speedText
 import androidx.compose.ui.res.stringResource
 import com.ruru.rubato.R
 import com.ruru.rubato.play.AppTheme
@@ -67,7 +69,13 @@ fun ResultScreen(vm: AppViewModel) {
                 CoverImage(result.songUri, 48.dp)
                 Spacer(Modifier.width(12.dp))
                 Text(song.displayTitle, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.common_difficulty, song.difficulty), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val facts = listOfNotNull(
+                    stringResource(R.string.common_difficulty, song.difficulty),
+                    stringResource(R.string.common_speed, speedText(song.speed)).takeIf { song.speed != PlaySpeed.NORMAL },
+                )
+                for (fact in facts) {
+                    Text(fact, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 16.dp))
+                }
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -10,10 +10,9 @@ struct BackupScreen: View {
 
     var body: some View {
         ZStack {
-            BackupView(
-                gameCount: backup.gameCount, lastExport: backup.lastExport.map(backupTime), busy: backup.busy, onExport: export, onPick: $picking.present,
-                onBack: onBack
-            )
+            Group {
+                if let auto = backup.auto { Watching(auto) { page(automatic($0)) } } else { page(nil) }
+            }
             .accessibilityHidden(backup.candidate != nil)
             .environment(\.swipesBack, backup.candidate == nil)
             .fileImporter(isPresented: $picking, allowedContentTypes: [.rubatoBackup]) { result in
@@ -38,16 +37,22 @@ struct BackupScreen: View {
             }
         }
         .task { await backup.load() }
+        .task { await backup.auto?.watch() }
+    }
+
+    private func page(_ auto: BackupView.Auto?) -> some View {
+        BackupView(
+            auto: auto, gameCount: backup.gameCount, lastExport: backup.lastExport.map(backupTime), busy: backup.busy, onExport: export,
+            onPick: $picking.present, onBack: onBack)
+    }
+
+    private func automatic(_ auto: AutoBackup) -> BackupView.Auto {
+        .init(
+            isOn: auto.isOn, status: auto.status, backups: auto.backups, onToggle: auto.setOn,
+            onRestore: { chosen in Task { await backup.pick(chosen.url) } })
     }
 
     private func export() {
         Task { if let url = await backup.exportFile() { saving = ExportedFile(name: url.lastPathComponent, source: .file(url)) } }
-    }
-
-    private func backupTime(_ ms: Int64) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
     }
 }

@@ -130,7 +130,7 @@ object AppTheme {
     fun loadBackground(context: Context, id: String = colors.id): Bitmap? =
         decodeBackground(context, id, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE })
 
-    /** 預設封面（MP3 沒有封面時用）：`assets/themes/<主題 id>/cover.webp`，約 256×256；沒有檔案回 null */
+    /** 預設封面（歌沒有封面時用）：`assets/themes/<主題 id>/cover.webp`，約 256×256；沒有檔案回 null */
     fun loadCover(context: Context, id: String = colors.id): Bitmap? = try {
         context.assets.open("themes/$id/cover.webp").use { BitmapFactory.decodeStream(it) }
     } catch (_: IOException) {

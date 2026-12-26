@@ -1,0 +1,4 @@
+module CVorbis {
+    header "CVorbis.h"
+    export *
+}

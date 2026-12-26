@@ -52,7 +52,7 @@ struct SongPickView: View {
                     pickFile
                 }
             case .noSongs:
-                message(.s2_no_mp3, symbol: "music.note") {
+                message(.s2_no_songs, symbol: "music.note") {
                     Button(tr(.s2_pick_file_short), action: onPickFile)
                         .buttonStyle(.themed(.primary))
                         .disabled(busy)
@@ -145,7 +145,7 @@ struct SongPickView: View {
                     ForEach(rows) { row in
                         SongRow(row: row) { onPick(row.song) }.disabled(busy)
                     }
-                    Text(tr(.s2_only_mp3))
+                    Text(tr(.s2_listed))
                         .type(.secondary)
                         .foregroundStyle(theme.secondaryText)
                         .padding(.horizontal, 8)

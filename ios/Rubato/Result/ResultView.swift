@@ -13,6 +13,7 @@ struct ResultView: View {
     let title: String
     let artist: String?
     let difficulty: Int
+    let speed: PlaySpeed
     let summary: ScoreSummary
     let best: BestUpdate?
     let onGames: () -> Void
@@ -65,7 +66,12 @@ struct ResultView: View {
     }
 
     private var level: some View {
-        Text(tr(.common_difficulty, difficulty)).themeType(.heading).foregroundStyle(theme.secondaryText)
+        HStack(spacing: 14) {
+            Text(tr(.common_difficulty, difficulty))
+            if speed != .normal { Text(tr(.common_speed, speedText(speed))) }
+        }
+        .themeType(.heading)
+        .foregroundStyle(theme.secondaryText)
     }
 
     @ViewBuilder

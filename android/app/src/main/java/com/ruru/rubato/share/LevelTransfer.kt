@@ -7,14 +7,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
+import com.ruru.rubato.core.analysis.SongPrint
 import com.ruru.rubato.core.chart.ChartJson
+import com.ruru.rubato.core.edit.EditState
 import com.ruru.rubato.core.share.LevelFile
 import com.ruru.rubato.core.share.LevelFileCodec
 import com.ruru.rubato.core.share.LevelFileException
 import com.ruru.rubato.core.share.LevelFileProblem
 import com.ruru.rubato.core.share.LevelSong
 import com.ruru.rubato.db.GameRepository
+import com.ruru.rubato.db.SongLabel
 import com.ruru.rubato.db.SongRef
+import com.ruru.rubato.library.SongVerdict
 import java.io.File
 
 /** 要送出去的關卡檔：預設檔名「歌名.rubato」和內容 */
@@ -28,6 +32,25 @@ class ImportDraft(val level: LevelFile) {
     var sameSongTitle: String? by mutableStateOf(null)
     var createdId: String? by mutableStateOf(null)
     var busy: Boolean by mutableStateOf(false)
+
+    /** 選的歌和關卡的歌比對的結果；還沒選歌、正在比對是 null */
+    var verdict: SongVerdict? by mutableStateOf(null)
+    var listening: Boolean by mutableStateOf(false)
+
+    val label: SongLabel = SongLabel(level.song.title, level.song.artist, level.song.fileName, level.song.durationMs)
+    val state: EditState get() = EditState(level.chart, level.rangeStartMs, level.rangeEndMs)
+
+    /** 給「每一刻都晚 [offsetMs]」的歌用的關卡 */
+    fun shifted(offsetMs: Long): LevelFile {
+        if (offsetMs == 0L) return level
+        val moved = state.shifted(offsetMs) ?: return level
+        return level.copy(
+            song = level.song.copy(print = level.song.print?.shifted(offsetMs)),
+            rangeStartMs = moved.rangeStartMs,
+            rangeEndMs = moved.rangeEndMs,
+            chart = moved.chart,
+        )
+    }
 }
 
 /** S12 的檔案進出：把一個遊戲做成關卡檔（分享或存檔），讀朋友的關卡檔（D-16）。會碰檔案，在背景執行緒呼叫 */
@@ -37,7 +60,7 @@ class LevelTransfer(private val context: Context, private val games: GameReposit
         val file = LevelFile(
             appVersion = appVersion(),
             exportedAt = nowMs,
-            song = LevelSong(row.song_title, row.song_artist, row.song_file_name, row.song_duration_ms),
+            song = LevelSong(row.song_title, row.song_artist, row.song_file_name, row.song_duration_ms, row.song_print?.let(SongPrint::parse)),
             rangeStartMs = row.range_start_ms,
             rangeEndMs = row.range_end_ms,
             chart = ChartJson.decode(row.chart_json),

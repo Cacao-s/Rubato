@@ -8,14 +8,10 @@ plugins {
 
 val sharedDir = rootProject.projectDir.resolve("../shared")
 
-// shared/db/001_*.sql 是初始 schema，之後的 NNN_*.sql 是 migration；轉成 SQLDelight 要的檔名（照 Dandori）
 val syncSharedSchema = tasks.register<Sync>("syncSharedSchema") {
     from(sharedDir.resolve("db")) {
         include("*.sql")
-        rename { name ->
-            val number = name.substringBefore("_").toInt()
-            if (number == 1) "Schema.sq" else "${number - 1}.sqm"
-        }
+        rename { name -> "${name.substringBefore("_").toInt() - 1}.sqm" }
     }
     into(layout.buildDirectory.dir("generated/sharedSchema/com/ruru/rubato/db"))
 }
@@ -81,6 +77,7 @@ android {
 
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/licenseAssets").get().asFile)
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/soundAssets").get().asFile)
+    sourceSets["androidTest"].assets.srcDir(rootProject.projectDir.resolve("../ios/Packages/RubatoAudio/Tests/RubatoAudioTests/Fixtures"))
 }
 
 // lint（release 的 lintVital 一系列）也會讀這些 assets 目錄，要等授權檔、音效同步完
@@ -94,6 +91,7 @@ sqldelight {
     databases {
         create("RubatoDatabase") {
             packageName.set("com.ruru.rubato.db")
+            deriveSchemaFromMigrations.set(true)
             srcDirs.setFrom(
                 "src/main/sqldelight",
                 layout.buildDirectory.dir("generated/sharedSchema"),

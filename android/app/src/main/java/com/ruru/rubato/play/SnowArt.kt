@@ -317,15 +317,25 @@ class SnowArt {
 
     /** 畫線的一段：半透明的帶子（寬 0.025 ＝ 22.5 單位）加中間一條細枝，枝上一層薄雪 */
     fun drawLineSegment(canvas: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, color: Int, alpha: Float) {
+        path.reset()
+        path.moveTo(x0, y0)
+        path.lineTo(x1, y1)
+        drawLineSegment(canvas, path, color, alpha)
+    }
+
+    fun drawLineSegment(canvas: Canvas, segment: Path, color: Int, alpha: Float) {
         stroke.color = alpha(color, 0.12f * alpha)
         stroke.strokeWidth = 22.5f * k
-        canvas.drawLine(x0, y0, x1, y1, stroke)
+        canvas.drawPath(segment, stroke)
         stroke.color = alpha(color, 0.95f * alpha)
         stroke.strokeWidth = 4f * k
-        canvas.drawLine(x0, y0, x1, y1, stroke)
+        canvas.drawPath(segment, stroke)
         stroke.color = alpha(0xFFFFFFFF.toInt(), 0.9f * alpha)
         stroke.strokeWidth = 2.5f * k
-        canvas.drawLine(x0, y0 - 4f * k, x1, y1 - 4f * k, stroke)
+        canvas.save()
+        canvas.translate(0f, -4f * k)
+        canvas.drawPath(segment, stroke)
+        canvas.restore()
     }
 
     /** 麻雀：[facingRight] 是往右看；[s] 是形狀縮放（頭 0.82、後面的點 0.42，乘上 [unit]） */

@@ -195,7 +195,7 @@ struct EditorControllerTests {
         let bench = try Bench()
         let editor = try await bench.ready()
         editor.openRange()
-        try await waitUntil("waveform") { editor.canPreview }
+        try await waitUntil("waveform") { editor.whole.waveform != nil && editor.whole.progress == nil }
         editor.draftEndMs = 60_000
         editor.applyRange()
         #expect(bench.background.open.count == 1)

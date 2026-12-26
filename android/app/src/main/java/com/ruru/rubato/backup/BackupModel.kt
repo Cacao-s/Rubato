@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import com.ruru.rubato.R
 import com.ruru.rubato.db.GameRepository
 import com.ruru.rubato.library.Notice
+import com.ruru.rubato.settings.DeviceStore
 import com.ruru.rubato.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ class BackupModel(
     private val scope: CoroutineScope,
     private val games: GameRepository,
     private val manager: BackupManager = BackupManager(context),
+    val auto: AutoBackup = AutoBackup(context, manager, DeviceStore(context)),
 ) {
     var gameCount: Int? by mutableStateOf(null)
         private set
@@ -42,6 +44,19 @@ class BackupModel(
 
     suspend fun load() {
         gameCount = withContext(Dispatchers.IO) { games.count() }
+        auto.load()
+    }
+
+    fun chooseAutoBackup(target: Uri?) {
+        if (target == null) return
+        notice = null
+        background(onError = { Notice(UiText(R.string.s13_auto_failed), problem = true, detail = it.message) }) {
+            when (auto.choose(target)) {
+                AutoBackup.Choice.STARTED -> Unit
+                AutoBackup.Choice.NO_LASTING_ACCESS -> notice = Notice(UiText(R.string.s13_auto_no_access), problem = true)
+                AutoBackup.Choice.HOLDS_A_BACKUP -> notice = Notice(UiText(R.string.s13_auto_taken), problem = true)
+            }
+        }
     }
 
     fun dismissNotice(shown: Notice) {

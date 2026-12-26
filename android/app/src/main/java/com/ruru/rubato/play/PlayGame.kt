@@ -51,7 +51,7 @@ class PlayGame(
     val unitCount: Int = notes.unitCount()
 
     /** 這一局的起點：範圍開始前「T_pre ＋ 1 秒」（design S5〈狀態〉前導） */
-    val leadStartMs: Double = rangeStartMs - tPre.passes * sweep.periodMs - LEAD_EXTRA_MS
+    val leadStartMs: Double = rangeStartMs - tPre.passes * sweep.passMs - LEAD_EXTRA_MS
 
     /** 範圍結束後音樂淡出 1 秒，接著結算 */
     val endMs: Double = rangeEndMs + FADE_OUT_MS

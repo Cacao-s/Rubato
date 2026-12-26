@@ -16,7 +16,7 @@ object ResumeRule {
     /** 繼續時倒數幾拍（design：3、2、1） */
     const val COUNTDOWN_BEATS = 3
 
-    fun rewindMs(sweepPeriodMs: Long, tPre: TPre): Double = maxOf(tPre.passes * sweepPeriodMs, MIN_REWIND_MS)
+    fun rewindMs(passMs: Double, tPre: TPre): Double = maxOf(tPre.passes * passMs, MIN_REWIND_MS)
 
     /**
      * @param pauseMs 暫停那一刻聽到的歌曲時間
@@ -25,12 +25,12 @@ object ResumeRule {
      */
     fun resumeFromMs(
         pauseMs: Double,
-        sweepPeriodMs: Long,
+        passMs: Double,
         tPre: TPre,
         activeStartsMs: Collection<Long>,
         sessionStartMs: Double,
     ): Double {
-        val rewind = rewindMs(sweepPeriodMs, tPre)
+        val rewind = rewindMs(passMs, tPre)
         var target = pauseMs - rewind
         for (start in activeStartsMs) target = minOf(target, start - rewind)
         return maxOf(target, sessionStartMs)

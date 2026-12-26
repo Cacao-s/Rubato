@@ -66,10 +66,9 @@ struct AppModelTests {
         app.model.openSongPicker(.newGame)
         try await app.pick("Song")
         let preview = try #require(app.model.songPreview)
-        try await waitUntil("preview") { preview.canPreview }
         app.audio.musicAllowed = false
         preview.toggle(.start, startMs: 0, endMs: 90_000)
-        #expect(preview.previewing == nil)
+        try await waitUntil("refused") { preview.previewing == nil }
         #expect(preview.notice == UiText(.s5_call_notice))
         #expect(app.audio.players.last?.released == true)
 
@@ -77,7 +76,50 @@ struct AppModelTests {
         preview.toggle(.start, startMs: 0, endMs: 90_000)
         #expect(preview.previewing == .start)
         #expect(preview.notice == nil)
-        #expect(app.audio.players.last?.playing == true)
+        try await waitUntil("heard") { app.audio.players.last?.playing == true }
+    }
+
+    /// A long song used to have neither: reading all of it into memory takes 10 MB a minute.
+    @Test func aSongOfAnHourHasAWaveformAndCanBeListenedTo() async throws {
+        let app = try await Harness()
+        app.model.openSongPicker(.newGame)
+        app.decoder.failures.withLock { $0.hold = true }
+        try await app.pick("Mix", 3_600_000)
+        let preview = try #require(app.model.songPreview)
+        try await waitUntil("half of the waveform") { preview.waveform != nil }
+        #expect(preview.progress == 0.5 && preview.waveform?.last == 0 && preview.canPreview)
+        app.decoder.failures.withLock { $0.hold = false }
+        try await waitUntil("all of it") { preview.progress == nil }
+        #expect(preview.waveform?.last == 0.5 && !preview.unreadable)
+
+        preview.toggle(.end, startMs: 3_000_000, endMs: 3_090_000)
+        #expect(preview.previewing == .end)
+        try await waitUntil("heard") { app.audio.players.last?.playing == true }
+        #expect(app.audio.players.last?.songUs == 3_085_000_000)
+        #expect(app.decoder.excerpts.withLock { $0 } == [3_085_000_000...3_090_000_000], "only the piece that is heard")
+        #expect(app.decoder.decoded.withLock { $0 }.count == 1)
+
+        app.audio.players.last?.songUs = 3_090_000_000
+        try await waitUntil("stopped at the end of the range") { preview.previewing == nil }
+        preview.toggle(.end, startMs: 3_000_000, endMs: 3_090_000)
+        try await waitUntil("heard again") { app.audio.players.last?.playing == true }
+        #expect(app.decoder.excerpts.withLock { $0 }.count == 1, "the same piece is not read twice")
+    }
+
+    @Test func aSongThatCannotBeListenedToSaysSo() async throws {
+        let app = try await Harness()
+        app.model.openSongPicker(.newGame)
+        try await app.pick("Song")
+        let preview = try #require(app.model.songPreview)
+        try await waitUntil("waveform") { preview.progress == nil }
+        app.decoder.failures.withLock { $0.decode = AudioDecodeException("damaged") }
+        preview.toggle(.start, startMs: 0, endMs: 90_000)
+        try await waitUntil("explained") { preview.notice != nil }
+        #expect(preview.previewing == nil && preview.notice == UiText(.s1_msg_unreadable))
+        app.model.openSongPicker(.newGame)
+        try await app.pick("Other")
+        try await waitUntil("no waveform") { app.model.songPreview?.unreadable == true }
+        #expect(app.model.songPreview?.waveform == nil && app.model.songPreview?.progress == nil)
     }
 
     @Test func createsAGameFromAPickedFile() async throws {
@@ -89,7 +131,7 @@ struct AppModelTests {
         #expect(app.model.songPick == nil)
         #expect(app.model.song?.title == "Song")
         #expect(app.model.rangeLengthMs == 90_000)
-        try await waitUntil("waveform") { app.model.songPreview?.canPreview == true }
+        try await waitUntil("waveform") { app.model.songPreview?.progress == nil }
         app.model.startGenerate()
         #expect(app.model.screen == .generate)
         #expect(app.model.songPreview == nil)
@@ -132,7 +174,12 @@ struct AppModelTests {
 
         app.model.onSongFilePicked(try app.songFile("Video", ext: "mov"))
         try await waitUntil("read") { !app.model.loadingSong }
-        #expect(app.model.message?.text == UiText(.s1_msg_mp3_only))
+        #expect(app.model.message?.text == UiText(.s1_msg_unsupported))
+
+        app.model.onSongFilePicked(try app.songFile("Bought long ago", ext: "m4p"))
+        try await waitUntil("read") { !app.model.loadingSong }
+        #expect(app.model.message?.text == UiText(.s1_msg_protected))
+        #expect(app.copies.isEmpty)
     }
 
     @Test func librarySongsUseTheNamesOfTheLibrary() async throws {
@@ -361,6 +408,29 @@ struct AppModelTests {
         #expect(app.model.result?.best?.outcome == .unchanged)
     }
 
+    @Test func theChosenSpeedIsPlayedRecordedAndListed() async throws {
+        let app = try await Harness()
+        let game = try await app.createGame("Song")
+        app.model.settingsState.setSpeed(.fast)
+        try await waitUntil("settings speed") { app.model.list[0].speed == .fast }
+        app.model.setSpeed(game.id, .double)
+        try await waitUntil("own speed") { app.model.list[0].speed == .double }
+        app.model.openPrepare(game.id)
+        try await waitUntil("play") { app.model.screen == .play }
+        #expect(app.model.play?.game.sweep.speed == .double)
+        #expect(app.model.play?.game.sweep.passMs == 1_000)
+        try await app.finishGame()
+        #expect(app.model.result?.song.speed == .double)
+        app.model.go(.games)
+        try await waitUntil("listed") { app.model.list[0].bests.keys.contains(.double) }
+        app.model.openRecords(game.id)
+        #expect(app.model.screen == .records)
+        try await waitUntil("records") { app.model.records?.shown?.count == 1 }
+        #expect(app.model.records?.shown?.first?.speed == .double)
+        app.model.go(.games)
+        #expect(app.model.records == nil)
+    }
+
     /// Decoded music takes about 10 MB a minute: only the running game may hold it.
     @Test func aStartedGameIsTheOnlyOneThatHoldsTheMusic() async throws {
         let app = try await Harness(tutorialSeen: false)
@@ -451,7 +521,8 @@ struct AppModelTests {
         let draft = try #require(app.model.importDraft)
         #expect(draft.song?.uri == game.song?.uri)
         #expect(draft.sameSongTitle == "Song")
-        #expect(draft.mismatch == nil)
+        try await waitUntil("compared") { draft.verdict != nil }
+        #expect(draft.verdict == .fits(offsetMs: 0))
         #expect(draft.derived.tap == game.tapCount)
         app.model.confirmImport(withSong: true)
         try await waitUntil("imported") { draft.createdId != nil && !draft.busy }
@@ -643,6 +714,23 @@ struct AppModelTests {
         #expect(app.audio.games[0].hitSoundFile?.lastPathComponent == "hit.wav")
         #expect(app.audio.games[0].options.hitOnBluetooth)
         #expect(app.model.play?.options.refresh == .saver)
+    }
+
+    @Test func aPressVibratesUnlessTheSettingIsOff() async throws {
+        let app = try await Harness()
+        let game = try await app.createGame("Song")
+        for on in [true, false] {
+            app.model.settingsState.setHaptic(on)
+            app.vibration.hits = []
+            app.model.openPrepare(game.id)
+            try await waitUntil("play") { app.model.screen == .play }
+            let play = try #require(app.model.play)
+            play.start()
+            let note = play.game.notes[play.game.order[0]]
+            play.onTouch([TouchEvent(timeMs: Double(note.t), pointerId: 0, action: .down, x: note.x, y: note.headY(play.game.sweep))])
+            #expect(app.vibration.hits == (on ? [false] : []))
+            app.model.exitPlay()
+        }
     }
 
     @Test func restoringReplacesTheListWithoutARestart() async throws {

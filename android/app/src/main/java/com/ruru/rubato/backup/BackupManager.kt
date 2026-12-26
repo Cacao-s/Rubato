@@ -8,16 +8,22 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.appcompat.app.AppCompatDelegate
-import com.ruru.rubato.db.RubatoDatabase
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.ruru.rubato.db.RubatoDb
+import com.ruru.rubato.db.RubatoSchema
 import com.ruru.rubato.settings.AppLanguage
 import com.ruru.rubato.settings.DeviceStore
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 
-/** 用 Android 的 SQLite 讀備份檔（唯讀，不碰 App 自己的資料庫） */
-class AndroidBackupSource(private val file: File) : BackupSource, AutoCloseable {
-    private val db: SQLiteDatabase by lazy { SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY) }
+/** 用 Android 的 SQLite 讀備份檔的副本，不碰 App 自己的資料庫 */
+class AndroidBackupSource(private val context: Context, private val file: File) : BackupSource, AutoCloseable {
+    private var opened: SQLiteDatabase? = null
+    private val db: SQLiteDatabase
+        get() = opened ?: SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).also { opened = it }
 
     override fun hasSqliteHeader(): Boolean = try {
         file.inputStream().use { input ->
@@ -44,12 +50,41 @@ class AndroidBackupSource(private val file: File) : BackupSource, AutoCloseable 
         if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
     }
 
-    override fun charts(): Sequence<String> = sequence {
-        db.rawQuery("SELECT chart_json FROM game", null).use { cursor ->
-            while (cursor.moveToNext()) yield(cursor.getString(0))
+    override fun upgrade() {
+        close()
+        AndroidSqliteDriver(RubatoSchema, context, file.absolutePath).use { it.strings("PRAGMA user_version") }
+    }
+
+    override fun valuesOk(): Boolean = AndroidSqliteDriver(RubatoSchema, context, name = null).use { schema ->
+        schema.strings("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('android_metadata', 'sqlite_sequence')").all { table ->
+            val columns = schema.strings("SELECT name || ' ' || type || ' ' || \"notnull\" FROM pragma_table_info('$table')")
+            columns.none { column ->
+                val (name, type, notNull) = column.split(' ')
+                val fits = when (type) {
+                    "INTEGER" -> "typeof($name) = 'integer' AND $name BETWEEN -$MAX_NUMBER AND $MAX_NUMBER"
+                    "BLOB" -> "typeof($name) = 'blob'"
+                    else -> "typeof($name) = 'text'"
+                }
+                val bad = "NOT ($fits)" + if (notNull == "1") "" else " AND $name IS NOT NULL"
+                count("SELECT EXISTS (SELECT 1 FROM $table WHERE $bad)") != 0
+            }
         }
-        db.rawQuery("SELECT chart_json FROM edit_draft", null).use { cursor ->
-            while (cursor.moveToNext()) yield(cursor.getString(0))
+    }
+
+    private fun SqlDriver.strings(sql: String): List<String> = executeQuery(
+        null,
+        sql,
+        { cursor -> QueryResult.Value(buildList { while (cursor.next().value) cursor.getString(0)?.let(::add) }) },
+        0,
+    ).value
+
+    override fun levels(): Sequence<BackupLevel> = sequence {
+        for ((table, duration) in listOf("game" to "song_duration_ms", "edit_draft" to "NULL")) {
+            db.rawQuery("SELECT chart_json, range_start_ms, range_end_ms, $duration FROM $table", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    yield(BackupLevel(cursor.getString(0), cursor.getLong(1), cursor.getLong(2), if (cursor.isNull(3)) null else cursor.getLong(3)))
+                }
+            }
         }
     }
 
@@ -61,16 +96,17 @@ class AndroidBackupSource(private val file: File) : BackupSource, AutoCloseable 
     /** 備份裡的語言（`settings.language`）：還原後套用 */
     fun language(): String? = db.rawQuery("SELECT language FROM settings WHERE id = 1", null).use { if (it.moveToFirst()) it.getString(0) else null }
 
+    fun hasPlayersOwn(): Boolean = count("SELECT EXISTS (SELECT 1 FROM game WHERE song_source IS NOT 'asset' OR chart_rev > 1)") != 0
+
     private fun count(sql: String): Int = db.rawQuery(sql, null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     override fun close() {
-        try {
-            db.close()
-        } catch (_: Exception) {
-        }
+        opened?.close()
+        opened = null
     }
 
     companion object {
+        private const val MAX_NUMBER = 1L shl 53
         private val HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
     }
 }
@@ -101,28 +137,59 @@ class BackupManager(context: Context, private val restart: () -> Unit = { restar
 
     /** 匯出：快照 → 寫入匯出時間和 App 版本 → 複製到玩家選的位置；成功才記上次匯出時間（M-22） */
     fun export(target: Uri, nowMs: Long) {
-        val snapshot = File(workDir, "export.db")
+        withSnapshot("export.db") { write(it, target, nowMs) }
+        device.lastExportAt = nowMs
+    }
+
+    /** Writes [target] unless the data is what [lastDigest] was made from. Returns the digest of what was written. */
+    fun exportIfChanged(target: Uri, lastDigest: String?, nowMs: Long): String? = withSnapshot("auto.db") { snapshot ->
+        val digest = digest(snapshot)
+        if (digest == lastDigest || lastDigest != null && !hasPlayersOwn(snapshot)) return@withSnapshot null
+        write(snapshot, target, nowMs)
+        digest
+    }
+
+    private fun <T> withSnapshot(name: String, use: (File) -> T): T {
+        val snapshot = File(workDir, name)
         snapshot.delete()
         try {
-            RubatoDb.snapshot(context, snapshot)
-            SQLiteDatabase.openDatabase(snapshot.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-                db.execSQL(
-                    "UPDATE backup_meta SET exported_at = ?, exported_app_version = ? WHERE id = 1",
-                    arrayOf<Any>(nowMs, appVersion()),
-                )
-            }
-            val stream = context.contentResolver.openOutputStream(target, "wt") ?: throw IOException("cannot open $target")
-            stream.use { out -> snapshot.inputStream().use { it.copyTo(out) } }
-            device.lastExportAt = nowMs
+            synchronized(replacing) { RubatoDb.snapshot(context, snapshot) }
+            return use(snapshot)
         } finally {
-            snapshot.delete()
+            SQLiteDatabase.deleteDatabase(snapshot)
         }
     }
+
+    private fun write(snapshot: File, target: Uri, nowMs: Long) {
+        SQLiteDatabase.openDatabase(snapshot.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL(
+                "UPDATE backup_meta SET exported_at = ?, exported_app_version = ? WHERE id = 1",
+                arrayOf<Any>(nowMs, appVersion()),
+            )
+        }
+        val stream = context.contentResolver.openOutputStream(target, "wt") ?: throw IOException("cannot open $target")
+        stream.use { out -> snapshot.inputStream().use { it.copyTo(out) } }
+    }
+
+    private fun digest(file: File): String {
+        val sha = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                sha.update(buffer, 0, count)
+            }
+        }
+        return sha.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun hasPlayersOwn(snapshot: File): Boolean = AndroidBackupSource(context, snapshot).use { it.hasPlayersOwn() }
 
     /** 選好備份檔：複製到候選檔再檢查。不是備份、壞了、太新都丟 [BackupException]，資料不動 */
     fun inspect(source: Uri): RestoreCandidate {
         val candidate = File(workDir, "candidate.db")
-        candidate.delete()
+        SQLiteDatabase.deleteDatabase(candidate)
         try {
             val input = context.contentResolver.openInputStream(source) ?: throw IOException("cannot open $source")
             input.use { stream -> candidate.outputStream().use { stream.copyTo(it) } }
@@ -130,8 +197,8 @@ class BackupManager(context: Context, private val restart: () -> Unit = { restar
             candidate.delete()
             throw BackupException(BackupProblem.CORRUPT)
         }
-        AndroidBackupSource(candidate).use { reader ->
-            return when (val verdict = BackupCheck.check(reader, RubatoDatabase.Schema.version.toInt())) {
+        AndroidBackupSource(context, candidate).use { reader ->
+            return when (val verdict = BackupCheck.check(reader, RubatoSchema.version.toInt())) {
                 is BackupVerdict.Ok -> RestoreCandidate(candidate, verdict.gameCount, verdict.exportedAt, reader.songUris(), reader.language())
                 BackupVerdict.NotBackup -> discard(candidate, BackupProblem.NOT_BACKUP)
                 BackupVerdict.Corrupt -> discard(candidate, BackupProblem.CORRUPT)
@@ -141,33 +208,35 @@ class BackupManager(context: Context, private val restart: () -> Unit = { restar
     }
 
     private fun discard(candidate: File, problem: BackupProblem): Nothing {
-        candidate.delete()
+        SQLiteDatabase.deleteDatabase(candidate)
         throw BackupException(problem)
     }
 
     fun discard(candidate: RestoreCandidate) {
-        candidate.file.delete()
+        SQLiteDatabase.deleteDatabase(candidate.file)
     }
 
     /**
      * 還原：關資料庫、刪 `-wal`、`-shm`，候選檔換上，釋放沒人用的長期權限，記下還原完成的提示，然後在同一個程序內重開 Activity
-     * （舊版 schema 在重開時照 migration 升級；語言在重開後套用，見 [RestoreNotice]）。
+     * （舊版 schema 在 [inspect] 就升級好了；語言在重開後套用，見 [RestoreNotice]）。
      */
     fun restore(candidate: RestoreCandidate) {
         val db = RubatoDb.file(context)
         val staged = File(db.path + ".restoring")
         candidate.file.copyTo(staged, overwrite = true)
-        RubatoDb.close()
-        for (suffix in listOf("-wal", "-shm", "-journal")) File(db.path + suffix).delete()
-        java.nio.file.Files.move(
-            staged.toPath(),
-            db.toPath(),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-        )
-        candidate.file.delete()
+        synchronized(replacing) {
+            RubatoDb.close()
+            for (suffix in listOf("-wal", "-shm", "-journal")) File(db.path + suffix).delete()
+            java.nio.file.Files.move(
+                staged.toPath(),
+                db.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+        }
+        discard(candidate)
         val resolver = context.contentResolver
-        val keep = candidate.songUris
+        val keep = candidate.songUris + setOfNotNull(device.autoBackup?.uri?.toString())
         for (permission in resolver.persistedUriPermissions) {
             if (permission.uri.toString() !in keep) {
                 try {
@@ -180,11 +249,14 @@ class BackupManager(context: Context, private val restart: () -> Unit = { restar
         restart()
     }
 
-
     private fun appVersion(): String = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     } catch (_: Exception) {
         ""
+    }
+
+    private companion object {
+        val replacing = Any()
     }
 }
 

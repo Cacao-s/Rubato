@@ -16,8 +16,11 @@ fun framesToUs(frames: Long, sampleRate: Int): Long = Math.floorDiv(frames * 1_0
 fun allocateDirectShorts(count: Int): ShortBuffer =
     ByteBuffer.allocateDirect(count * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
 
+/** A header that gives any other rate is damaged. */
+val SAMPLE_RATES = 4_000..768_000
+
 /**
- * 解碼好的一段歌（D-31）：原取樣率、立體聲、16-bit，左右交錯。分析和播放用同一份（D-38）。
+ * 解碼好的一段歌（D-31）：最高 48 kHz、立體聲、16-bit，左右交錯。分析和播放用同一份（D-38）。
  * 第 0 個 frame 是歌的第 [startFrame] 個 frame（相對 0 點，D-30）。
  */
 class DecodedPcm(
@@ -38,11 +41,30 @@ class DecodedPcm(
     }
 }
 
+/** What a decoder writes into, in the order of the song. */
+interface PcmTarget {
+    val isComplete: Boolean
+
+    /** 0～1 */
+    val progress: Float
+
+    /** How many of the coming frames are not needed. */
+    val framesToSkip: Long
+
+    /** The decoder starts, or goes on, this many frames later. */
+    fun skip(frames: Long)
+
+    /** Takes interleaved samples from position to limit. Returns true once nothing more is needed. */
+    fun acceptPcm16(src: ShortBuffer, channelCount: Int): Boolean
+
+    fun acceptFloat(src: FloatBuffer, channelCount: Int): Boolean
+}
+
 /**
  * 從檔頭依序收解碼器的輸出，只留 [startUs, endUs) 這段（D-29）：自己數 frame，不用解碼器給的時間。
  * - [offsetFrames]：解碼器修正值（D-30 自我檢查量到的）。解碼器輸出的第 offsetFrames 個 frame 才是歌的 0 點；
  *   負數代表解碼器多扣了，前面補靜音。
- * - 單聲道複製成左右；超過兩聲道只取前兩個。浮點輸出轉成 16-bit。
+ * - 單聲道複製成左右；超過兩聲道由 [PcmIntake] 先混成立體聲。浮點輸出轉成 16-bit。
  */
 class PcmRangeCollector(
     val sampleRate: Int,
@@ -50,7 +72,7 @@ class PcmRangeCollector(
     endUs: Long,
     private val offsetFrames: Long = 0,
     allocate: (Int) -> ShortBuffer = ::allocateDirectShorts,
-) {
+) : PcmTarget {
     val startFrame: Long = usToFrames(startUs, sampleRate)
     val endFrame: Long = usToFrames(endUs, sampleRate)
 
@@ -74,22 +96,28 @@ class PcmRangeCollector(
         }
     }
 
-    val isComplete: Boolean get() = written >= capacityFrames
+    override val isComplete: Boolean get() = written >= capacityFrames
 
     /** 讀取進度 0～1：解碼器輸出到範圍結束的哪裡（S14 的讀取進度）。 */
-    val progress: Float
+    override val progress: Float
         get() {
             val target = endFrame + offsetFrames
             if (target <= 0 || isComplete) return 1f
             return (decoderFrame.toFloat() / target).coerceIn(0f, 1f)
         }
 
+    override val framesToSkip: Long get() = (startFrame + offsetFrames + written - decoderFrame).coerceAtLeast(0)
+
+    override fun skip(frames: Long) {
+        decoderFrame += frames
+    }
+
     /** 收一批 16-bit 輸出（position～limit，[channelCount] 聲道交錯）；收滿回 true。 */
-    fun acceptPcm16(src: ShortBuffer, channelCount: Int): Boolean =
+    override fun acceptPcm16(src: ShortBuffer, channelCount: Int): Boolean =
         accept(src.remaining(), channelCount) { i -> src.get(src.position() + i) }
 
     /** 收一批浮點輸出（-1～1）；收滿回 true。 */
-    fun acceptFloat(src: FloatBuffer, channelCount: Int): Boolean =
+    override fun acceptFloat(src: FloatBuffer, channelCount: Int): Boolean =
         accept(src.remaining(), channelCount) { i -> floatToPcm16(src.get(src.position() + i)) }
 
     private inline fun accept(samples: Int, channelCount: Int, read: (Int) -> Short): Boolean {

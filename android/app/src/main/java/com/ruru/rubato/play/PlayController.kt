@@ -20,6 +20,7 @@ import com.ruru.rubato.core.audio.DecodedPcm
 import com.ruru.rubato.core.audio.GainEnvelope
 import com.ruru.rubato.core.audio.OutputDevice
 import com.ruru.rubato.core.chart.Chart
+import com.ruru.rubato.core.chart.PlaySpeed
 import com.ruru.rubato.core.judge.TouchAction
 import com.ruru.rubato.core.judge.TouchEvent
 import com.ruru.rubato.core.score.ScoreSummary
@@ -39,10 +40,11 @@ class PlayableSong(
     val rangeStartMs: Long,
     val rangeEndMs: Long,
     val difficulty: Int,
+    val speed: PlaySpeed = PlaySpeed.NORMAL,
 ) {
     val displayTitle: String get() = if (artist.isNullOrBlank()) title else "$title - $artist"
 
-    fun withoutMusic() = PlayableSong(title, artist, null, chart, rangeStartMs, rangeEndMs, difficulty)
+    fun withoutMusic() = PlayableSong(title, artist, null, chart, rangeStartMs, rangeEndMs, difficulty, speed)
 }
 
 /** S5、S6 的狀態 */
@@ -71,6 +73,8 @@ class PlayController(
     val settings: PrototypeSettings,
     val options: PlayOptions,
     val isTrial: Boolean = false,
+    private val vibration: HitVibration? = null,
+    picture: PlayPicture? = null,
     latencyOf: (OutputDevice?) -> OutputLatency,
     private val onFinished: (ScoreSummary) -> Unit,
 ) {
@@ -125,7 +129,7 @@ class PlayController(
 
     private var resumeFromMs = game.leadStartMs
     private val scene = PlayScene(game, silent = song.pcm == null)
-    private val renderer = PlayRenderer(AppTheme.loadBackground(context), AppTheme.typeface(context))
+    private val renderer = PlayRenderer(if (picture == null) AppTheme.loadBackground(context) else null, AppTheme.typeface(context), picture)
     private val renderCues = PlayGame.HitCount()
     private val touchCues = PlayGame.HitCount()
     private val judgeNow: () -> Double = { audio.songTimeAt(System.nanoTime()) / 1000.0 - game.compensationMs - JUDGE_LAG_MS }
@@ -205,7 +209,7 @@ class PlayController(
         audio.pause()
         val now = audio.songTimeAt(System.nanoTime()) / 1000.0
         pausedAtMs = now
-        resumeFromMs = ResumeRule.resumeFromMs(now, game.sweep.periodMs, game.tPre, active, game.leadStartMs)
+        resumeFromMs = ResumeRule.resumeFromMs(now, game.sweep.passMs, game.tPre, active, game.leadStartMs)
         phase = PlayPhase.Paused(reason)
         recordPlay("暫停")
     }
@@ -367,6 +371,7 @@ class PlayController(
     private fun playCues(cues: PlayGame.HitCount) {
         repeat(minOf(cues.normal, 2)) { audio.hit(1f) }
         if (cues.soft > 0) audio.hit(SOFT_HIT_GAIN)
+        cues.vibrate(vibration)
     }
 
     // ---- 畫面執行緒 ----

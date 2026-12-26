@@ -37,7 +37,7 @@ class AppDriver(val scenario: ActivityScenario<MainActivity>, val vm: AppViewMod
     fun find(@StringRes id: Int): AccessibilityNodeInfo? {
         val text = string(id)
         fun search(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-            if (node.text?.toString() == text) return node
+            if (node.text?.toString() == text || node.contentDescription?.toString() == text) return node
             for (i in 0 until node.childCount) node.getChild(i)?.let(::search)?.let { return it }
             return null
         }

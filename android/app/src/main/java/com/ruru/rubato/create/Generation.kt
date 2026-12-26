@@ -1,21 +1,22 @@
 package com.ruru.rubato.create
 
 import android.content.Context
-import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.annotation.StringRes
 import com.ruru.rubato.R
 import com.ruru.rubato.audio.AudioFileDecoder
 import com.ruru.rubato.audio.AudioSource
-import com.ruru.rubato.audio.SongUnavailableException
+import com.ruru.rubato.audio.ProtectedAudioException
+import com.ruru.rubato.audio.SongTags
+import com.ruru.rubato.audio.SongTypes
+import com.ruru.rubato.audio.UnsupportedAudioException
 import com.ruru.rubato.core.analysis.AnalysisAudio
 import com.ruru.rubato.core.analysis.BeatTracker
 import com.ruru.rubato.analysis.ml.ModelAnalyzer
 import com.ruru.rubato.core.analysis.OnsetBand
 import com.ruru.rubato.core.analysis.SignalAnalysis
+import com.ruru.rubato.core.analysis.SongPrint
 import com.ruru.rubato.core.analysis.SuperFlux
 import com.ruru.rubato.core.audio.DecodedPcm
 import com.ruru.rubato.core.audio.framesToUs
@@ -26,6 +27,7 @@ import com.ruru.rubato.core.generator.AnalysisInput
 import com.ruru.rubato.core.generator.ChartGenerator
 import com.ruru.rubato.core.geometry.JudgeLine
 import com.ruru.rubato.db.SongKind
+import com.ruru.rubato.library.SongListener
 import com.ruru.rubato.play.PlayableSong
 import com.ruru.rubato.prototype.Measurements
 import kotlinx.coroutines.Dispatchers
@@ -36,24 +38,19 @@ import kotlinx.coroutines.withContext
 /** S2 選到的歌（[source] 也可以是 App 內建的示範歌曲，F7） */
 data class SongInfo(
     val source: AudioSource,
-    /** 歌名：MP3 標籤，沒有就用檔名（不含副檔名），都沒有是 null，畫面顯示時再換成翻譯過的 `common_untitled`（data-model `game`） */
+    /** 歌名：歌裡的標籤，沒有就用檔名（不含副檔名），都沒有是 null，畫面顯示時再換成翻譯過的 `common_untitled`（data-model `game`） */
     val title: String?,
     val artist: String?,
     val durationMs: Long,
     /** 沒有路徑的檔名（`song_file_name`，歌名讀不到時顯示） */
     val fileName: String? = null,
-    /** MP3 標籤裡的歌名；沒有標籤是 null（比對歌對不上時只比有標籤的，D-70） */
+    /** 標籤裡的歌名；沒有標籤是 null（比對歌對不上時只比有標籤的，D-70） */
     val tagTitle: String? = null,
     /** `song_source`：`media_store`（音樂清單）或 `document`（檔案挑選器）（data-model `game`） */
     val sourceKind: String = SongKind.DOCUMENT,
 )
 
-/** 選到的檔案不是 MP3（F1：Phase 1 只支援 MP3） */
-class NotMp3Exception : Exception("not an MP3")
-
 object SongInfoLoader {
-    private val MP3_TYPES = setOf("audio/mpeg", "audio/mp3", "audio/mpeg3", "audio/x-mpeg-3")
-
     /** 讀歌名、歌手、長度。會碰檔案，在背景執行緒呼叫 */
     fun load(context: Context, uri: Uri, sourceKind: String = SongKind.DOCUMENT): SongInfo {
         val resolver = context.contentResolver
@@ -65,51 +62,20 @@ object SongInfoLoader {
             null
         }
         val type = resolver.getType(uri)
-        if (type !in MP3_TYPES && name?.endsWith(".mp3", ignoreCase = true) != true) throw NotMp3Exception()
+        if (SongTypes.isProtected(name)) throw ProtectedAudioException("$name")
+        if (!SongTypes.isPlayable(type, name)) throw UnsupportedAudioException("$type, $name")
 
-        var title: String? = null
-        var artist: String? = null
-        var duration: Long? = null
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, uri)
-            title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-            duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-        } catch (e: RuntimeException) {
-            throw SongUnavailableException("cannot read $uri", e)
-        } finally {
-            try {
-                retriever.release()
-            } catch (_: Exception) {
-            }
-        }
-        if (duration == null || duration <= 0) duration = durationFromExtractor(context, uri)
-        if (duration == null || duration <= 0) throw SongUnavailableException("no duration: $uri")
+        val source = AudioSource.ContentUri(uri)
+        val tags = SongTags.load(context, source)
         return SongInfo(
-            source = AudioSource.ContentUri(uri),
-            title = title?.takeIf { it.isNotBlank() } ?: name?.substringBeforeLast('.'),
-            artist = artist?.takeIf { it.isNotBlank() },
-            durationMs = duration,
+            source = source,
+            title = tags.title ?: name?.substringBeforeLast('.'),
+            artist = tags.artist,
+            durationMs = tags.durationMs,
             fileName = name,
-            tagTitle = title?.takeIf { it.isNotBlank() },
+            tagTitle = tags.title,
             sourceKind = sourceKind,
         )
-    }
-
-    private fun durationFromExtractor(context: Context, uri: Uri): Long? {
-        val extractor = MediaExtractor()
-        return try {
-            extractor.setDataSource(context, uri, null)
-            (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
-                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
-                ?.takeIf { it.containsKey(MediaFormat.KEY_DURATION) }
-                ?.getLong(MediaFormat.KEY_DURATION)?.div(1000)
-        } catch (_: Exception) {
-            null
-        } finally {
-            extractor.release()
-        }
     }
 }
 
@@ -130,6 +96,8 @@ class Generated(
     val modelMs: Long,
     val generateMs: Long,
     val modelProblems: List<String>,
+    /** 這段歌的指紋；太安靜、太短是 null */
+    val print: SongPrint?,
 )
 
 /**
@@ -240,6 +208,7 @@ class GenerationPipeline(private val context: Context) {
             modelMs = (t5 - t4) / 1_000_000,
             generateMs = (t6 - t5) / 1_000_000,
             modelProblems = model.problems,
+            print = SongListener.print(pcm, startMs, endMs),
         )
     }
 

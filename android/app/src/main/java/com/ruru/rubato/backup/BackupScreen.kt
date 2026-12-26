@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,10 +21,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.library.BottomNotice
+import com.ruru.rubato.play.AppTheme
+import com.ruru.rubato.settings.ScrollHintColumn
 import com.ruru.rubato.ui.Button
 import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.PageHeader
@@ -41,6 +45,7 @@ private fun formatTime(ms: Long): String = clockFormat.format(Date(ms))
 fun BackupScreen(model: BackupModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) { model.load() }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri -> model.export(uri) }
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME), model::chooseAutoBackup)
     val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> model.pick(uri) }
 
     // 結果提示浮在右下角，幾秒後自己消失（design〈共通版面〉），不佔版面、不蓋住左邊的「匯出」
@@ -48,7 +53,9 @@ fun BackupScreen(model: BackupModel, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
             PageHeader(stringResource(R.string.s13_title), onBack)
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                ScrollHintColumn(Modifier.weight(1f).fillMaxHeight()) {
+                    AutoBackupSection(model.auto, enabled = !model.busy, onChoose = { chooser.launch(AutoBackup.suggestedName()) })
+                    Spacer(Modifier.height(24.dp))
                     Text(stringResource(R.string.s13_export_title), style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(8.dp))
                     val count = model.gameCount
@@ -111,6 +118,32 @@ fun BackupScreen(model: BackupModel, onBack: () -> Unit) {
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun AutoBackupSection(auto: AutoBackup, enabled: Boolean, onChoose: () -> Unit) {
+    Text(stringResource(R.string.s13_auto_title), style = MaterialTheme.typography.titleLarge)
+    Spacer(Modifier.height(8.dp))
+    if (auto.status == AutoBackup.Status.OFF) {
+        Text(stringResource(R.string.s13_auto_pick))
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onChoose, enabled = enabled) { Text(stringResource(R.string.s13_auto_choose)) }
+        return
+    }
+    auto.fileName?.let { Text(stringResource(R.string.s13_auto_on, it)) }
+    Spacer(Modifier.height(8.dp))
+    val savedAt = auto.savedAt
+    val (status, problem) = when (auto.status) {
+        AutoBackup.Status.LOST -> stringResource(R.string.s13_auto_lost) to true
+        AutoBackup.Status.FAILED -> stringResource(R.string.s13_auto_failed) to true
+        else -> savedAt?.let { stringResource(R.string.s13_auto_saved, formatTime(it)) }.orEmpty() to false
+    }
+    Text(status, color = if (problem) Color(AppTheme.GOOD) else MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onChoose, enabled = enabled) { Text(stringResource(R.string.s13_auto_change)) }
+        TextButton(onClick = auto::stop, enabled = enabled) { Text(stringResource(R.string.s13_auto_stop)) }
     }
 }
 

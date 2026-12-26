@@ -21,7 +21,7 @@ let package = Package(
                 "RubatoCore", "RubatoGenerator", "RubatoEditing", "RubatoModels", "RubatoAudio", "RubatoRender",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
-            resources: [.copy("Resources/strings.json"), .copy("Resources/001_init.sql")]
+            resources: [.copy("Resources/strings.json"), .copy("Resources/001_init.sql"), .copy("Resources/002_phase2.sql")]
         ),
         .testTarget(name: "RubatoKitTests", dependencies: ["RubatoKit"]),
     ]

@@ -1,11 +1,10 @@
 package com.ruru.rubato.share
 
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.ruru.rubato.db.GameRepository
-import com.ruru.rubato.db.RubatoDatabase
 import com.ruru.rubato.db.SongKind
 import com.ruru.rubato.db.SongLabel
 import com.ruru.rubato.db.SongRef
+import com.ruru.rubato.db.newDatabase
 import com.ruru.rubato.prototype.DemoChart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -14,12 +13,7 @@ import org.junit.Test
 
 /** 匯入的遊戲（S12）：沒選歌也要留得住歌名、歌手、長度（UQ-05、M-25） */
 class ShareRepositoryTest {
-    private val db: RubatoDatabase = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).let {
-        it.execute(null, "PRAGMA foreign_keys = ON", 0)
-        RubatoDatabase.Schema.create(it)
-        RubatoDatabase(it)
-    }
-    private val games = GameRepository(db)
+    private val games = GameRepository(newDatabase())
     private val chart = DemoChart.build()
     private val start = DemoChart.RANGE_START_MS
     private val end = DemoChart.RANGE_END_MS

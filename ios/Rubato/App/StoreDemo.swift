@@ -52,7 +52,7 @@
             GameListItem(
                 id: id, song: SongRef(uri: "store-\(id)", source: SongKind.document, title: title, artist: artist, fileName: nil, durationMs: 252_000),
                 rangeStartMs: 45_000, rangeEndMs: 135_000, chartRev: 1, difficulty: difficulty, tapCount: 240, holdCount: 40, lineCount: 32,
-                maxSimul: 2, createdAt: 0, lastPlayedAt: nil, best: best)
+                maxSimul: 2, createdAt: 0, lastPlayedAt: nil, bests: best.map { [.normal: $0] } ?? [:])
         }
 
         private var range: some View {
@@ -81,7 +81,7 @@
             let previous = BestRecord(score: 931_200, rank: .aPlus, maxCombo: 198, scoreChartRev: 1)
             let summary = ScoreSummary(score: 962_340, rank: .s, maxCombo: 287, perfect: 281, great: 24, good: 4, miss: 3)
             return ResultView(
-                songUri: "a", title: title, artist: artist, difficulty: 42, summary: summary, best: BestRecordRule.apply(previous, summary, chartRev: 1),
+                songUri: "a", title: title, artist: artist, difficulty: 42, speed: .normal, summary: summary, best: BestRecordRule.apply(previous, summary, chartRev: 1),
                 onGames: {}, onEdit: {}, onReplay: {})
         }
 

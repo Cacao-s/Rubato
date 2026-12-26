@@ -5,15 +5,13 @@ func openAsset(_ source: AudioSource) async throws -> (asset: AVURLAsset, track:
     let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     do {
         if try await asset.load(.hasProtectedContent) {
-            throw AudioDecodeException("protected content: \(url.lastPathComponent)")
+            throw ProtectedAudioException(url.lastPathComponent)
         }
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
             throw AudioDecodeException("no audio track: \(url.lastPathComponent)")
         }
         return (asset, track)
-    } catch let error as AudioDecodeException {
-        throw error
-    } catch let error as CancellationError {
+    } catch let error where error is AudioDecodeException || error is ProtectedAudioException || error is CancellationError {
         throw error
     } catch {
         if url.isFileURL || (error as? AVError)?.code == .fileFormatNotRecognized {

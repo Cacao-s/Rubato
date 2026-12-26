@@ -27,9 +27,60 @@ struct DatabaseTests {
         let db = try RubatoDb(url: url)
         try GameRepository(db).insert(game)
         let tables = try db.read { try String.fetchSet($0, sql: "SELECT name FROM sqlite_master WHERE type = 'table'") }
-        #expect(tables == BackupCheck.requiredTables)
-        #expect(try db.read { try Int.fetchOne($0, sql: "PRAGMA user_version") } == 1)
+        #expect(tables == BackupCheck.requiredTables.union(["play_record", "background_image"]))
+        #expect(try db.read { try Int.fetchOne($0, sql: "PRAGMA user_version") } == 2)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path) == ["rubato.db"])
+    }
+
+    /// Version 1 is what 1.0 of both platforms wrote.
+    private func firstVersion(_ url: URL) throws {
+        try DatabaseQueue(path: url.path).write { db in
+            try RubatoDb.migrate(db, to: 1)
+            try db.execute(
+                sql: """
+                    INSERT INTO game (id, song_duration_ms, range_start_ms, range_end_ms, chart_json, difficulty, tap_count,
+                      hold_count, line_count, max_simul, derived_version, created_at)
+                      VALUES ('g', 200000, 0, 90000, '{}', 42, 1, 0, 0, 1, 1, 5);
+                    INSERT INTO best_record VALUES ('g', 912345, 'a', 77, 3);
+                    UPDATE settings SET hit_sound = 0, theme_id = 'theme_2';
+                    """)
+        }
+    }
+
+    @Test func aDatabaseOfTheFirstVersionKeepsItsRecordsAsNormalSpeed() throws {
+        let folder = try TemporaryFolder()
+        let url = folder.url.appendingPathComponent("rubato.db")
+        try firstVersion(url)
+        let db = try RubatoDb(url: url)
+        let game = try #require(try GameRepository(db).list().first)
+        #expect(game.bests == [.normal: BestRecord(score: 912_345, rank: .a, maxCombo: 77, scoreChartRev: 3)])
+        #expect(game.speed == .normal && game.ownSpeed == nil)
+        #expect(DbGameSettingsStore(db).load() == GameSettings(themeId: "theme_2", hitSound: false))
+        #expect(try PlayRecordRepository(db).list().isEmpty)
+    }
+
+    @Test func anUpgradedDatabaseHasTheTablesOfANewOne() throws {
+        let folder = try TemporaryFolder()
+        let url = folder.url.appendingPathComponent("rubato.db")
+        try firstVersion(url)
+        let (old, new) = (try RubatoDb(url: url), try RubatoDb(url: nil))
+        for table in try new.tableNames() {
+            let columns = { (db: Database) in try db.columns(in: table).map { "\($0)" } }
+            #expect(try old.read(columns) == new.read(columns), "\(table)")
+        }
+        let indexes = { (db: Database) in try String.fetchSet(db, sql: "SELECT name FROM sqlite_master WHERE type = 'index'") }
+        #expect(try old.read(indexes) == new.read(indexes))
+        #expect(try old.read { try String.fetchOne($0, sql: "PRAGMA integrity_check") } == "ok")
+        #expect(try old.read { try Row.fetchAll($0, sql: "PRAGMA foreign_key_check") }.isEmpty)
+    }
+
+    /// iOS 15: GRDB on SQLite 3.37.0 answers "SQL logic error", and the app no longer opens its data. Newer systems accept it.
+    @Test func noMigrationAddsAColumnWithACheck() throws {
+        for name in RubatoDb.migrations {
+            let sql = try String(contentsOf: #require(RubatoDb.script(name)), encoding: .utf8)
+            let added = sql.components(separatedBy: ";").filter { $0.contains("ADD COLUMN") }
+            #expect(added.allSatisfy { !$0.contains("CHECK") }, "\(name)")
+        }
     }
 
     @Test func reopeningKeepsTheData() throws {
@@ -114,11 +165,11 @@ struct RepositoryTests {
 
     @Test func deleteCascadesBestAndDraft() throws {
         let id = try create(song("content://a"))
-        try best.record(id, summary(900_000))
+        try best.record(id, .normal, summary(900_000), nowMs: 1)
         try DbEditDraftStore(db).save(draft(id, end: end, savedAt: 7))
         #expect(try games.delete(id) == "content://a")
         #expect(try games.list().isEmpty)
-        #expect(try best.get(id) == nil)
+        #expect(try best.get(id, .normal) == nil)
         #expect(try db.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM edit_draft") } == 0)
     }
 
@@ -191,36 +242,88 @@ struct RepositoryTests {
 
     @Test func bestRecordFollowsRules() throws {
         let id = try create(song("content://a"))
-        #expect(try best.record(id, summary(900_000, 50))?.outcome == .first)
-        #expect(try best.record(id, summary(800_000, 80))?.outcome == .unchanged)
-        #expect(try best.get(id)?.score == 900_000)
-        #expect(try best.get(id)?.maxCombo == 80)
-        let higher = try #require(try best.record(id, summary(950_000, 10)))
+        #expect(try best.record(id, .normal, summary(900_000, 50), nowMs: 1)?.outcome == .first)
+        #expect(try best.record(id, .normal, summary(800_000, 80), nowMs: 1)?.outcome == .unchanged)
+        #expect(try best.get(id, .normal)?.score == 900_000)
+        #expect(try best.get(id, .normal)?.maxCombo == 80)
+        let higher = try #require(try best.record(id, .normal, summary(950_000, 10), nowMs: 1))
         #expect(higher.outcome == .newRecord)
         #expect(higher.previous?.score == 900_000)
-        #expect(try best.get(id)?.rank == .s)
-        #expect(try best.get(id)?.maxCombo == 80)
+        #expect(try best.get(id, .normal)?.rank == .s)
+        #expect(try best.get(id, .normal)?.maxCombo == 80)
         #expect(try games.list().first?.chartChanged == false)
     }
 
     @Test func chartChangedAfterSaveThenClearedByEqualScore() throws {
         let id = try create(song("content://a"))
-        try best.record(id, summary(1_000_000))
+        try best.record(id, .normal, summary(1_000_000), nowMs: 1)
         let notes = chart.playableNotes(rangeStartMs: start, rangeEndMs: end)
         _ = try DbChartStore(db, games).save(
             ChartSave(
                 gameId: id, chart: chart, rangeStartMs: start, rangeEndMs: end, difficulty: 20,
                 counts: ChartStats.counts(notes), maxSimultaneous: 1))
         #expect(try games.list().first?.chartChanged == true)
-        #expect(try best.record(id, summary(1_000_000))?.outcome == .refreshed)
+        #expect(try best.record(id, .normal, summary(1_000_000), nowMs: 1)?.outcome == .refreshed)
         #expect(try games.list().first?.chartChanged == false)
+    }
+
+    @Test func everySpeedHasItsOwnBestRecord() throws {
+        let id = try create(song("content://a"))
+        try best.record(id, .normal, summary(900_000), nowMs: 1)
+        #expect(try best.record(id, .double, summary(700_000), nowMs: 2)?.outcome == .first)
+        #expect(try best.get(id, .normal)?.score == 900_000)
+        #expect(try games.list()[0].best?.score == 900_000)
+        try games.setSpeed(id, .double)
+        #expect(try games.list()[0].best?.score == 700_000)
+        try games.setSpeed(id, .fast)
+        #expect(try games.list()[0].best == nil)
+        #expect(try games.list()[0].bests.count == 2)
+        #expect(try best.exists(id))
+    }
+
+    @Test func aGameWithoutASpeedOfItsOwnFollowsTheSettings() throws {
+        let id = try create(song("content://a"))
+        try DbGameSettingsStore(db).save(GameSettings(speed: .fast))
+        #expect(try games.list()[0].speed == .fast)
+        #expect(try games.list()[0].ownSpeed == nil)
+        try games.setSpeed(id, .normal)
+        #expect(try games.list()[0].speed == .normal)
+        try games.setSpeed(id, nil)
+        #expect(try games.list()[0].speed == .fast)
+    }
+
+    @Test func everyFinishedGameIsKeptNewestFirst() throws {
+        let a = try create(song("content://a", "A"))
+        let b = try create(song("content://b", "B"))
+        let records = PlayRecordRepository(db)
+        let worse = ScoreSummary(score: 500_000, rank: .c, maxCombo: 9, perfect: 4, great: 3, good: 2, miss: 1)
+        try best.record(a, .normal, summary(900_000), nowMs: 10)
+        try best.record(b, .double, worse, nowMs: 30)
+        try best.record(a, .normal, worse, nowMs: 20)
+        #expect(try records.list().map(\.playedAt) == [30, 20, 10])
+        #expect(try records.list(a).map(\.playedAt) == [20, 10])
+        let latest = try #require(try records.list().first)
+        #expect(latest.summary == worse && latest.speed == .double && latest.label.title == "B")
+        try games.delete(a)
+        #expect(try records.list().map(\.gameId) == [b])
+    }
+
+    @Test func theBackgroundPictureIsReplacedAndDeleted() throws {
+        let store = BackgroundStore(db)
+        #expect(try store.load() == nil)
+        try store.save(Data([1, 2]))
+        try store.save(Data([3]))
+        #expect(try store.load() == Data([3]))
+        try store.delete()
+        #expect(try store.load() == nil)
     }
 
     @Test func settingsDefaultsAndRoundTrip() throws {
         let store = DbGameSettingsStore(db)
         #expect(store.load() == GameSettings())
         let changed = GameSettings(
-            language: .en, themeId: "night", hitSound: false, hitSoundBluetooth: true, uiSound: false)
+            language: .en, themeId: "night", hitSound: false, hitSoundBluetooth: true, uiSound: false, speed: .fast,
+            haptic: false, background: BackgroundSettings(on: true, dim: 10, blur: 90))
         try store.save(changed)
         #expect(store.load() == changed)
     }

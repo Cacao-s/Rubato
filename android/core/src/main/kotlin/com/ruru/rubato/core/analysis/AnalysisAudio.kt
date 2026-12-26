@@ -90,6 +90,9 @@ class Resampler(
         table = if (up <= MAX_TABLE_PHASES) Array(up) { phaseTaps(it) } else null
     }
 
+    /** The weights around an output frame that falls on an input frame: symmetric, an odd number of them. */
+    fun filter(): FloatArray = phaseTaps(0)
+
     /** 輸出長度＝⌈輸入長度 × to ÷ from⌉。 */
     fun outputLength(inputLength: Int): Int = ((inputLength.toLong() * up + down - 1) / down).toInt()
 

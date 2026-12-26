@@ -23,6 +23,8 @@ public protocol BackupSource {
     func tableNames() throws -> Set<String>
     func settingsRowCount() throws -> Int
     func userVersion() throws -> Int
+    /// Brings the file up to the version of this app.
+    func upgrade() throws
     func gameCount() throws -> Int
     func exportedAt() throws -> Int64?
     /// Every column holds the type and a number of the size the app reads back.
@@ -38,6 +40,7 @@ public enum BackupVerdict: Equatable, Sendable {
 }
 
 public enum BackupCheck {
+    /// The tables of the first version; later ones appear with `upgrade()`.
     public static let requiredTables: Set<String> = ["game", "best_record", "edit_draft", "settings", "backup_meta"]
 
     public static func check(_ source: some BackupSource, appUserVersion: Int) -> BackupVerdict {
@@ -50,6 +53,7 @@ public enum BackupCheck {
             let version = try source.userVersion()
             if version < 1 { return .notBackup }
             if version > appUserVersion { return .tooNew }
+            try source.upgrade()
             guard try source.valuesOk() else { return .corrupt }
             try source.forEachLevel(verify)
             return .ok(gameCount: try source.gameCount(), exportedAt: try source.exportedAt())

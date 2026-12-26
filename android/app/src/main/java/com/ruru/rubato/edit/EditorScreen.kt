@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.core.edit.RangePlan
 import com.ruru.rubato.R
+import com.ruru.rubato.create.RangePreview
 import com.ruru.rubato.core.edit.SnapDivision
 import com.ruru.rubato.play.PlayLayout
 import com.ruru.rubato.play.AppTheme
@@ -362,9 +363,10 @@ private fun RangePanel(c: EditorController, onPick: () -> Unit) {
                 maxMs = maxEnd,
                 startMs = c.draftStartMs,
                 endMs = c.draftEndMs,
-                waveform = c.wholeWaveform,
+                waveform = c.whole.waveform,
                 enabled = !busy,
                 onChange = { start, end ->
+                    c.whole.stop()
                     c.draftStartMs = start
                     c.draftEndMs = end
                 },
@@ -372,22 +374,15 @@ private fun RangePanel(c: EditorController, onPick: () -> Unit) {
             Text(stringResource(R.string.s31_original, minuteSecond(s.rangeStartMs), minuteSecond(s.rangeEndMs)))
             Text(describeRange(resources, plan), color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val enabled = !busy && !noMusic && c.canPreview
-                OutlinedButton(onClick = { c.togglePreview(RangePreview.START) }, enabled = enabled) {
-                    Text(stringResource(if (c.previewing == RangePreview.START) R.string.s31_preview_stop else R.string.s31_preview_start))
-                }
-                OutlinedButton(onClick = { c.togglePreview(RangePreview.END) }, enabled = enabled) {
-                    Text(stringResource(if (c.previewing == RangePreview.END) R.string.s31_preview_stop else R.string.s31_preview_end))
-                }
                 if (noMusic) TextButton(onClick = onPick) { Text(stringResource(R.string.s8_reassign)) }
+                else if (!c.whole.unreadable) for (which in RangePreview.entries) ListenButton(which, c.whole, !busy) { c.togglePreview(which) }
+                WaveformStatus(c.whole)
             }
-            c.wholeProgress?.let { Text(stringResource(R.string.s31_reading_song, (it * 100).toInt()), style = MaterialTheme.typography.bodySmall) }
-            if (c.wholeTooLong) Text(stringResource(R.string.s31_no_wave), style = MaterialTheme.typography.bodySmall)
             c.extendProgress?.let {
                 Text("${stringResource(R.string.s31_progress, it.segment + 1, it.total)} · ${stringResource(it.stage.labelRes)}")
                 LinearProgressIndicator(progress = { it.fraction }, modifier = Modifier.fillMaxWidth())
             }
-            c.rangeMessage?.let { Text(it.resolve(resources), color = Color(AppTheme.GOOD)) }
+            (c.whole.notice ?: c.rangeMessage)?.let { Text(it.resolve(resources), color = Color(AppTheme.GOOD)) }
         }
     }
 }

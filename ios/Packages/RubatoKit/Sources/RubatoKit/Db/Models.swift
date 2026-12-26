@@ -75,13 +75,19 @@ public struct GameListItem: Equatable, Identifiable, Sendable {
     public var maxSimul: Int
     public var createdAt: Int64
     public var lastPlayedAt: Int64?
-    public var best: BestRecord?
+    /// The best record of every speed the game was finished at.
+    public var bests: [PlaySpeed: BestRecord]
+    /// The speed chosen for this game alone; nil follows the settings.
+    public var ownSpeed: PlaySpeed?
+    /// The speed the game is played at.
+    public var speed: PlaySpeed
     public var label: SongLabel
 
     public init(
         id: String, song: SongRef?, rangeStartMs: Int64, rangeEndMs: Int64, chartRev: Int, difficulty: Int,
         tapCount: Int, holdCount: Int, lineCount: Int, maxSimul: Int, createdAt: Int64, lastPlayedAt: Int64?,
-        best: BestRecord?, label: SongLabel? = nil
+        bests: [PlaySpeed: BestRecord] = [:], ownSpeed: PlaySpeed? = nil, defaultSpeed: PlaySpeed = .normal,
+        label: SongLabel? = nil
     ) {
         self.id = id
         self.song = song
@@ -95,7 +101,9 @@ public struct GameListItem: Equatable, Identifiable, Sendable {
         self.maxSimul = maxSimul
         self.createdAt = createdAt
         self.lastPlayedAt = lastPlayedAt
-        self.best = best
+        self.bests = bests
+        self.ownSpeed = ownSpeed
+        speed = ownSpeed ?? defaultSpeed
         self.label =
             label
             ?? SongLabel(
@@ -105,6 +113,8 @@ public struct GameListItem: Equatable, Identifiable, Sendable {
 
     public var title: String? { label.title ?? label.fileName?.droppingExtension() }
     public var artist: String? { label.artist }
+    /// The best record at the speed the game is played at.
+    public var best: BestRecord? { bests[speed] }
     public var chartChanged: Bool {
         best.map { ChartChanged.isChanged(scoreChartRev: $0.scoreChartRev, gameChartRev: chartRev) } ?? false
     }
@@ -112,6 +122,29 @@ public struct GameListItem: Equatable, Identifiable, Sendable {
     public var playedAt: Int64 { lastPlayedAt ?? createdAt }
 
     @MainActor public func displayTitle() -> String { title ?? StringKey.common_untitled.text() }
+}
+
+public struct PlayRecord: Equatable, Identifiable, Sendable {
+    public let id: String
+    public let gameId: String
+    public let playedAt: Int64
+    public let speed: PlaySpeed
+    public let summary: ScoreSummary
+    public let songUri: String?
+    public let label: SongLabel
+
+    public init(
+        id: String, gameId: String, playedAt: Int64, speed: PlaySpeed, summary: ScoreSummary, songUri: String?,
+        label: SongLabel
+    ) {
+        self.id = id
+        self.gameId = gameId
+        self.playedAt = playedAt
+        self.speed = speed
+        self.summary = summary
+        self.songUri = songUri
+        self.label = label
+    }
 }
 
 public struct StoredChart: Equatable, Sendable {

@@ -50,7 +50,8 @@ public struct AppResources: Sendable {
 /// The songs copied into the app, and the way from a `song_uri` to a readable URL.
 public final class SongFiles: Sendable {
     public static let directoryName = "Songs"
-    static let extensions: Set<String> = ["mp3", "m4a", "aac", "mp4", "m4b", "wav", "wave"]
+    static let extensions: Set<String> = ["mp3", "m4a", "aac", "mp4", "m4b", "wav", "wave", "flac", "ogg", "oga", "opus", "webm"]
+    private static let protectedExtension = "m4p"
 
     private let directory: URL
     private let resources: AppResources
@@ -66,6 +67,7 @@ public final class SongFiles: Sendable {
     /// Copies a picked file into the app. Returns its `song_uri`; the same content gets the same one again.
     public func importFile(_ source: URL) throws -> String {
         let ext = source.pathExtension.lowercased()
+        if ext == Self.protectedExtension { throw ProtectedSongException() }
         guard Self.extensions.contains(ext) else { throw UnsupportedSongException() }
         let name: String
         do {

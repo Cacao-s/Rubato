@@ -11,34 +11,120 @@ public final class BestRecordRepository: Sendable {
         self.games = games
     }
 
-    public func get(_ gameId: String) throws -> BestRecord? { try db.read { try Self.get($0, gameId) } }
+    public func get(_ gameId: String, _ speed: PlaySpeed) throws -> BestRecord? {
+        try db.read { try Self.get($0, gameId, speed) }
+    }
 
-    private static func get(_ db: Database, _ gameId: String) throws -> BestRecord? {
-        try Row.fetchOne(db, sql: "SELECT * FROM best_record WHERE game_id = ?", arguments: [gameId]).map {
-            BestRecord(
-                score: $0["score"], rank: Rank(rawValue: $0["rank"]), maxCombo: $0["max_combo"],
-                scoreChartRev: $0["score_chart_rev"])
+    /// Whether the game has a record at any speed.
+    public func exists(_ gameId: String) throws -> Bool {
+        try db.read {
+            try Bool.fetchOne($0, sql: "SELECT EXISTS (SELECT 1 FROM best_record WHERE game_id = ?)", arguments: [gameId])
+                ?? false
         }
     }
 
+    private static func get(_ db: Database, _ gameId: String, _ speed: PlaySpeed) throws -> BestRecord? {
+        try Row.fetchOne(
+            db, sql: "SELECT * FROM best_record WHERE game_id = ? AND speed = ?", arguments: [gameId, speed.rawValue]
+        ).map(BestRecord.init)
+    }
+
+    /// Keeps a finished game and what it changes about the best record of its speed.
     /// Called only when a real game reaches the result screen.
     @discardableResult
-    public func record(_ gameId: String, _ summary: ScoreSummary) throws -> BestUpdate? {
+    public func record(
+        _ gameId: String, _ speed: PlaySpeed, _ summary: ScoreSummary, nowMs: Int64
+    ) throws -> BestUpdate? {
         let update: BestUpdate? = try db.write { db in
             guard let chart = try GameRepository.chart(db, gameId) else { return nil }
-            let result = BestRecordRule.apply(try Self.get(db, gameId), summary, chartRev: chart.chartRev)
+            let result = BestRecordRule.apply(try Self.get(db, gameId, speed), summary, chartRev: chart.chartRev)
             let best = result.current
             try db.execute(
                 sql: """
-                    INSERT OR REPLACE INTO best_record(game_id, score, rank, max_combo, score_chart_rev)
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT OR REPLACE INTO best_record(game_id, speed, score, rank, max_combo, score_chart_rev)
+                    VALUES (?, ?, ?, ?, ?, ?)
                     """,
-                arguments: [gameId, best.score, (best.rank ?? summary.rank).code, best.maxCombo, best.scoreChartRev])
+                arguments: [
+                    gameId, speed.rawValue, best.score, (best.rank ?? summary.rank).code, best.maxCombo,
+                    best.scoreChartRev,
+                ])
+            try db.execute(
+                sql: """
+                    INSERT INTO play_record
+                      (id, game_id, played_at, chart_rev, speed, score, rank, max_combo, perfect, great, good, miss)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                arguments: [
+                    UUID().uuidString.lowercased(), gameId, nowMs, chart.chartRev, speed.rawValue, summary.score,
+                    summary.rank.code, summary.maxCombo, summary.perfect, summary.great, summary.good, summary.miss,
+                ])
             return result
         }
         if update != nil { games.bumpExternal() }
         return update
     }
+}
+
+extension BestRecord {
+    init(_ row: Row) {
+        self.init(
+            score: row["score"], rank: Rank(rawValue: row["rank"]), maxCombo: row["max_combo"],
+            scoreChartRev: row["score_chart_rev"])
+    }
+}
+
+/// Every finished game, newest first.
+public final class PlayRecordRepository: Sendable {
+    private let db: RubatoDb
+
+    public init(_ db: RubatoDb) { self.db = db }
+
+    /// The records of one game, or of all games.
+    public func list(_ gameId: String? = nil) throws -> [PlayRecord] {
+        try db.read {
+            try Row.fetchAll(
+                $0,
+                sql: """
+                    SELECT r.*, g.song_uri, g.song_title, g.song_artist, g.song_file_name, g.song_duration_ms, g.difficulty
+                    FROM play_record r JOIN game g ON g.id = r.game_id
+                    WHERE ? IS NULL OR r.game_id = ?
+                    ORDER BY r.played_at DESC, r.rowid DESC
+                    """, arguments: [gameId, gameId]
+            ).map(Self.record)
+        }
+    }
+
+    private static func record(_ row: Row) -> PlayRecord {
+        PlayRecord(
+            id: row["id"], gameId: row["game_id"], playedAt: row["played_at"],
+            speed: PlaySpeed(rawValue: row["speed"]) ?? .normal,
+            summary: ScoreSummary(
+                score: row["score"], rank: Rank(rawValue: row["rank"]) ?? Rank.of(row["score"]), maxCombo: row["max_combo"],
+                perfect: row["perfect"], great: row["great"], good: row["good"], miss: row["miss"]),
+            songUri: row["song_uri"],
+            label: SongLabel(
+                title: row["song_title"], artist: row["song_artist"], fileName: row["song_file_name"],
+                durationMs: row["song_duration_ms"]))
+    }
+}
+
+/// The player's own background picture, a JPEG.
+public final class BackgroundStore: Sendable {
+    private let db: RubatoDb
+
+    public init(_ db: RubatoDb) { self.db = db }
+
+    public func load() throws -> Data? {
+        try db.read { try Data.fetchOne($0, sql: "SELECT jpeg FROM background_image WHERE id = 1") }
+    }
+
+    public func save(_ jpeg: Data) throws {
+        try db.write {
+            try $0.execute(sql: "INSERT OR REPLACE INTO background_image (id, jpeg) VALUES (1, ?)", arguments: [jpeg])
+        }
+    }
+
+    public func delete() throws { try db.write { try $0.execute(sql: "DELETE FROM background_image") } }
 }
 
 public final class DbChartStore: ChartStore {
@@ -135,19 +221,24 @@ public final class DbGameSettingsStore: GameSettingsStore {
         guard let row else { return GameSettings() }
         return GameSettings(
             language: AppLanguage.fromCode(row["language"]), themeId: row["theme_id"], hitSound: row["hit_sound"],
-            hitSoundBluetooth: row["hit_sound_bluetooth"], uiSound: row["ui_sound"])
+            hitSoundBluetooth: row["hit_sound_bluetooth"], uiSound: row["ui_sound"],
+            speed: PlaySpeed(rawValue: row["speed"]) ?? .normal, haptic: row["haptic"],
+            background: BackgroundSettings(
+                on: row["background_on"], dim: row["background_dim"], blur: row["background_blur"]))
     }
 
     public func save(_ settings: GameSettings) throws {
         try db.write {
             try $0.execute(
                 sql: """
-                    UPDATE settings SET language = ?, theme_id = ?, hit_sound = ?, hit_sound_bluetooth = ?, ui_sound = ?
+                    UPDATE settings SET language = ?, theme_id = ?, hit_sound = ?, hit_sound_bluetooth = ?, ui_sound = ?,
+                      speed = ?, haptic = ?, background_on = ?, background_dim = ?, background_blur = ?
                     WHERE id = 1
                     """,
                 arguments: [
                     settings.language.code, settings.themeId, settings.hitSound, settings.hitSoundBluetooth,
-                    settings.uiSound,
+                    settings.uiSound, settings.speed.rawValue, settings.haptic, settings.background.on,
+                    settings.background.dim, settings.background.blur,
                 ])
         }
     }

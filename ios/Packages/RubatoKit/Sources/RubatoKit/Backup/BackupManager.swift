@@ -34,6 +34,12 @@ final class SqliteBackupSource: BackupSource {
     func userVersion() throws -> Int { try int("PRAGMA user_version") }
     func gameCount() throws -> Int { try int("SELECT COUNT(*) FROM game") }
 
+    func upgrade() throws {
+        let queue = try opened ?? DatabaseQueue(path: url.path)
+        opened = queue
+        try queue.write { try RubatoDb.migrate($0) }
+    }
+
     func exportedAt() throws -> Int64? {
         try read { try Int64.fetchOne($0, sql: "SELECT exported_at FROM backup_meta WHERE id = 1") }
     }
@@ -42,13 +48,15 @@ final class SqliteBackupSource: BackupSource {
     func valuesOk() throws -> Bool {
         let schema = try RubatoDb(url: nil)
         return try read { db in
-            for table in BackupCheck.requiredTables {
+            for table in try schema.tableNames() {
                 for column in try schema.read({ try $0.columns(in: table) }) {
                     let name = column.name.quotedDatabaseIdentifier
                     let fits =
-                        column.type == "INTEGER"
-                        ? "typeof(\(name)) = 'integer' AND \(name) BETWEEN \(-Self.maxNumber) AND \(Self.maxNumber)"
-                        : "typeof(\(name)) = 'text'"
+                        switch column.type {
+                        case "INTEGER": "typeof(\(name)) = 'integer' AND \(name) BETWEEN \(-Self.maxNumber) AND \(Self.maxNumber)"
+                        case "BLOB": "typeof(\(name)) = 'blob'"
+                        default: "typeof(\(name)) = 'text'"
+                        }
                     let bad = "NOT (\(fits))" + (column.isNotNull ? "" : " AND \(name) IS NOT NULL")
                     if try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM \(table) WHERE \(bad))") != false {
                         return false

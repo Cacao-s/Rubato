@@ -89,6 +89,7 @@ struct PrepareView: View {
     @ViewBuilder
     private var factItems: some View {
         Text(tr(.common_difficulty, game.difficulty)).foregroundStyle(theme.tint)
+        if game.speed != .normal { Text(tr(.common_speed, speedText(game.speed))).foregroundStyle(theme.text) }
         if let best {
             Text(tr(.s14_best, rankText(best.rank), scoreText(best.score))).foregroundStyle(theme.text)
             if chartChanged { Text(tr(.common_chart_changed)).type(.secondary, weight: .medium).foregroundStyle(theme.warning) }

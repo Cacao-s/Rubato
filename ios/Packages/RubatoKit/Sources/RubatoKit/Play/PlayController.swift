@@ -43,6 +43,7 @@ public final class PlayController: ObservableObject {
     private let now: () -> Int64
     private var resumeFromMs: Double
     private let latencyOf: @MainActor (OutputDevice?) -> OutputLatency
+    private let vibration: (any HitVibration)?
     private var output: OutputDevice?
     private var playedOutput: OutputDevice?
     private let renderCues = PlayGame.HitCount()
@@ -51,7 +52,8 @@ public final class PlayController: ObservableObject {
 
     init(
         song: PlayableSong, options: PlayOptions, audio system: any AudioSystem, hitSoundFile: URL?,
-        isTrial: Bool = false, latencyOf: @escaping @MainActor (OutputDevice?) -> OutputLatency,
+        isTrial: Bool = false, vibration: (any HitVibration)? = nil,
+        latencyOf: @escaping @MainActor (OutputDevice?) -> OutputLatency,
         now: @escaping () -> Int64 = HostClock.now, onFinished: @escaping @MainActor (ScoreSummary) -> Void
     ) {
         self.song = song
@@ -60,6 +62,7 @@ public final class PlayController: ObservableObject {
         self.now = now
         self.onFinished = onFinished
         self.latencyOf = latencyOf
+        self.vibration = vibration
         output = system.currentOutput
         game = PlayGame(
             chart: song.chart, rangeStartMs: song.rangeStartMs, rangeEndMs: song.rangeEndMs, judgeConfig: JudgeConfig(),
@@ -100,6 +103,7 @@ public final class PlayController: ObservableObject {
             }
             return
         }
+        vibration?.prepare()
         playedOutput = audio.outputDevice
         use(playedOutput)
         game.resume(fromJudgeMs: resumeFromMs - game.compensationMs - Self.judgeLagMs, countdownEndMs: pausedAtMs)
@@ -113,7 +117,7 @@ public final class PlayController: ObservableObject {
         let now = Double(audio.songTimeAt(now())) / 1000
         pausedAtMs = now
         resumeFromMs = ResumeRule.resumeFromMs(
-            pauseMs: now, sweepPeriodMs: game.sweep.periodMs, tPre: game.tPre, activeStartsMs: active,
+            pauseMs: now, passMs: game.sweep.passMs, tPre: game.tPre, activeStartsMs: active,
             sessionStartMs: game.leadStartMs)
         phase = .paused(reason: reason)
     }
@@ -210,6 +214,7 @@ public final class PlayController: ObservableObject {
     private func playCues(_ cues: PlayGame.HitCount) {
         for _ in 0..<min(cues.normal, 2) { audio.hit(1) }
         if cues.soft > 0 { audio.hit(Self.softHitGain) }
+        if cues.normal + cues.soft > 0 { vibration?.hit(soft: cues.normal == 0) }
     }
 
     // MARK: Frames

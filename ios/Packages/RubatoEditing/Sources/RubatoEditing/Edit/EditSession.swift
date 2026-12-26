@@ -24,6 +24,16 @@ public final class EditState {
     public func copy(chart: Chart? = nil, rangeStartMs: Int64? = nil, rangeEndMs: Int64? = nil) -> EditState {
         EditState(chart ?? self.chart, rangeStartMs ?? self.rangeStartMs, rangeEndMs ?? self.rangeEndMs)
     }
+
+    /// The same level for a copy of the song in which every moment comes `offset` later.
+    /// Nil when too little of it would be left.
+    public func shifted(byMs offset: Int64) -> EditState? {
+        let start = max(rangeStartMs + offset, 0)
+        let end = rangeEndMs + offset
+        guard RangeRules.validate(start, end) == nil else { return nil }
+        let next = EditState(chart.shifted(byMs: offset), start, end)
+        return next.playable.isEmpty ? nil : next
+    }
 }
 
 public final class EditSession {
@@ -85,6 +95,14 @@ public final class EditSession {
         undoStack.append(current)
         current = next
         return true
+    }
+
+    /// Moves every step of the history along with the song. A step that cannot move stays where it is.
+    public func shift(byMs offset: Int64) {
+        func moved(_ step: Step) -> Step { Step(state: step.state.shifted(byMs: offset) ?? step.state, id: step.id) }
+        undoStack = undoStack.map(moved)
+        redoStack = redoStack.map(moved)
+        current = moved(current)
     }
 
     public func markSaved() {

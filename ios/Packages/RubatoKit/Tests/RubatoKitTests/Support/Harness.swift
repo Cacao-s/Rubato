@@ -7,6 +7,7 @@ import RubatoCore
 final class Harness {
     let folder: TemporaryFolder
     let audio = FakeAudio()
+    let vibration = FakeVibration()
     let decoder = FakeDecoder()
     let generator = FakeGenerator()
     let library = FakeLibrary()
@@ -31,7 +32,7 @@ final class Harness {
                 directory: folder.url.appendingPathComponent("app"),
                 temporaryDirectory: folder.url.appendingPathComponent("tmp"), defaults: defaults,
                 resources: Repo.assets, localizer: localizer, library: library, decoder: decoder, audio: audio,
-                generator: generator, background: background, appVersion: "1.0.0", guaranteedFingers: 5,
+                vibration: vibration, generator: generator, background: background, appVersion: "1.0.0", guaranteedFingers: 5,
                 maxRefreshRate: 120))
         try await waitUntil("list") { self.model.listLoaded }
     }

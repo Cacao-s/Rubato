@@ -52,6 +52,23 @@ final class FakeDecoder: SongDecoding {
 
     let failures = Locked(Failures())
     let decoded = Locked<[ClosedRange<Int64>]>([])
+    let excerpts = Locked<[ClosedRange<Int64>]>([])
+    /// What a title sounds like; every other song is silent.
+    let sounds = Locked<[String: Sound]>([:])
+
+    struct Sound {
+        var seed: UInt64
+        /// How much later every moment comes than in another copy of the same seed.
+        var laterMs: Int64 = 0
+
+        func sample(_ ms: Int64) -> Int16 {
+            let t = ms - laterMs
+            guard t >= 0 else { return 0 }
+            var cell = (UInt64(t / 70) &+ seed &* 7_919) &* 0x9E37_79B9_7F4A_7C15
+            cell ^= cell >> 29
+            return Int16(cell % 9_000) * (t % 2 == 0 ? 1 : -1)
+        }
+    }
 
     func decode(
         _ url: URL, startUs: Int64, endUs: Int64, onProgress: @escaping @Sendable (Float) -> Void
@@ -64,7 +81,29 @@ final class FakeDecoder: SongDecoding {
         let rate = 1_000
         let start = usToFrames(startUs, rate)
         let frames = Int(usToFrames(endUs, rate) - start)
-        return DecodedPcm(sampleRate: rate, startFrame: start, samples: [Int16](repeating: 0, count: frames * 2))
+        let title = (try? String(contentsOf: url, encoding: .utf8))?.split(separator: "|").first.map(String.init)
+        guard let sound = title.flatMap({ title in sounds.withLock { $0[title] } }) else {
+            return DecodedPcm(sampleRate: rate, startFrame: start, samples: [Int16](repeating: 0, count: frames * 2))
+        }
+        let samples = (0..<Int64(frames)).flatMap { frame -> [Int16] in
+            let sample = sound.sample(start + frame)
+            return [sample, sample]
+        }
+        return DecodedPcm(sampleRate: rate, startFrame: start, samples: samples)
+    }
+
+    func excerpt(_ url: URL, startUs: Int64, endUs: Int64) async throws -> DecodedPcm {
+        excerpts.withLock { $0.append(startUs...endUs) }
+        return try await decode(url, startUs: startUs, endUs: endUs) { _ in }
+    }
+
+    func waveform(
+        _ url: URL, durationMs: Int64, buckets: Int, onPeaks: @escaping @Sendable (_ peaks: [Float], _ progress: Float) -> Void
+    ) async throws {
+        if let error = failures.withLock({ $0.decode }) { throw error }
+        onPeaks([Float](repeating: 0.5, count: buckets / 2) + [Float](repeating: 0, count: buckets - buckets / 2), 0.5)
+        while failures.withLock({ $0.hold }) { try await Task.sleep(for: .milliseconds(2)) }
+        onPeaks([Float](repeating: 0.5, count: buckets), 1)
     }
 
     func info(_ url: URL) async throws -> SongFileInfo {
@@ -211,6 +250,13 @@ final class FakeAudio: AudioSystem {
     }
 
     func watchInterruptions(_ handler: @escaping InterruptionHandler) { watcher = handler }
+}
+
+@MainActor
+final class FakeVibration: HitVibration {
+    var hits: [Bool] = []
+    func prepare() {}
+    func hit(soft: Bool) { hits.append(soft) }
 }
 
 final class FakeGenerator: ChartGenerating {

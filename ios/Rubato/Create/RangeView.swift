@@ -61,17 +61,17 @@ struct RangeView: View {
 
     private var status: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let problem {
-                Label(tr(problem), systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(theme.warning)
-                    .accessibilityIdentifier("s3.problem")
-            } else {
-                Text(tr(.s3_range_summary, clock(startMs), clock(endMs))).monospacedDigit()
-            }
-            if let readProgress {
-                Text(tr(.s31_reading_song, Int(readProgress * 100))).monospacedDigit()
-            } else if noWaveform {
-                Text(tr(.s31_no_wave))
+            Fitting {
+                HStack(spacing: 16) {
+                    range
+                    Spacer(minLength: 0)
+                    reading
+                }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 4) {
+                    range
+                    reading
+                }
             }
             if let previewNotice { WarningLine(previewNotice).accessibilityIdentifier("s3.previewNotice") }
         }
@@ -79,6 +79,26 @@ struct RangeView: View {
         .foregroundStyle(theme.secondaryText)
         .fixedSize(horizontal: false, vertical: true)
         .onChange(of: previewNotice) { if let notice = $0 { announce(notice) } }
+    }
+
+    @ViewBuilder
+    private var range: some View {
+        if let problem {
+            Label(tr(problem), systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(theme.warning)
+                .accessibilityIdentifier("s3.problem")
+        } else {
+            Text(tr(.s3_range_summary, clock(startMs), clock(endMs))).monospacedDigit()
+        }
+    }
+
+    @ViewBuilder
+    private var reading: some View {
+        if let readProgress {
+            Text(tr(.s31_reading_song, Int(readProgress * 100))).monospacedDigit()
+        } else if noWaveform {
+            Text(tr(.s31_no_wave))
+        }
     }
 
     private var footer: some View {
@@ -115,17 +135,26 @@ struct RangeView: View {
     }
 
     private func previewButton(_ which: RangePreview, expands: Bool) -> some View {
-        let playing = previewing == which
-        let title: StringKey = playing ? .s31_preview_stop : which == .start ? .s31_preview_start : .s31_preview_end
-        return Button { onPreview(which) } label: {
-            Label {
-                Text(tr(title))
-            } icon: {
-                SwapSymbol(name: playing ? "stop.fill" : "play.fill")
-            }
-        }
+        Button { onPreview(which) } label: { ListenLabel(which: which, playing: previewing == which) }
         .buttonStyle(.themed(.secondary, expands: expands))
         .disabled(!canPreview)
         .accessibilityIdentifier(which == .start ? "s3.previewStart" : "s3.previewEnd")
+    }
+}
+
+/// As wide playing as not, so that nothing moves under the finger.
+struct ListenLabel: View {
+    let which: RangePreview
+    let playing: Bool
+
+    var body: some View {
+        Label {
+            ZStack(alignment: .leading) {
+                Text(tr(.s31_preview_stop)).opacity(playing ? 1 : 0).accessibilityHidden(!playing)
+                Text(tr(which == .start ? .s31_preview_start : .s31_preview_end)).opacity(playing ? 0 : 1).accessibilityHidden(playing)
+            }
+        } icon: {
+            SwapSymbol(name: playing ? "stop.fill" : "play.fill")
+        }
     }
 }

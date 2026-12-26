@@ -49,6 +49,7 @@ import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.prototype.MeasurementScreen
 import com.ruru.rubato.prototype.PrototypeSettingsScreen
 import com.ruru.rubato.library.GamesScreen
+import com.ruru.rubato.library.RecordsScreen
 import com.ruru.rubato.library.SongMismatchDialog
 import com.ruru.rubato.library.SongPickScreen
 import com.ruru.rubato.share.ImportScreen
@@ -143,12 +144,17 @@ fun RubatoApp(vm: AppViewModel) {
                     Screen.SETTINGS -> PrototypeSettingsScreen(vm.settings, vm::updateSettings) { vm.go(Screen.GAMES) }
                     Screen.MEASURE -> MeasurementScreen { vm.go(Screen.GAMES) }
                     Screen.APP_SETTINGS -> SettingsHost(
+                        state = vm.settingsState,
                         start = vm.settingsStart,
+                        background = vm.background,
                         backup = vm.backup,
                         notice = vm.message,
                         onDismissNotice = vm::dismissMessage,
                         onRestoreDemo = if (vm.canRestoreDemo) vm::restoreDemoSong else null,
                     ) { vm.go(Screen.GAMES) }
+                    Screen.RECORDS -> vm.records?.let { records ->
+                        RecordsScreen(records, onStart = { vm.openPrepare(records.game.id) }, onRetry = vm::reloadRecords, onBack = { vm.go(Screen.GAMES) })
+                    }
                     Screen.EDIT -> vm.editor?.let { EditorScreen(it) }
                     Screen.PLAY -> Unit
                 }

@@ -13,13 +13,19 @@ public final class BackupModel: ObservableObject {
     /// Set when a picked backup passed its checks: ask before `restore()`.
     @Published public private(set) var candidate: RestoreCandidate?
 
+    /// Nil without a cloud to write to.
+    public let auto: AutoBackup?
+
     private let manager: BackupManager
     private let games: GameRepository
     private let device: DeviceStore
     private let nowMs: () -> Int64
     var onRestored: @MainActor (_ gameCount: Int) async -> Void = { _ in }
 
-    init(manager: BackupManager, games: GameRepository, device: DeviceStore, nowMs: @escaping () -> Int64) {
+    init(
+        manager: BackupManager, games: GameRepository, device: DeviceStore, auto: AutoBackup? = nil, nowMs: @escaping () -> Int64
+    ) {
+        self.auto = auto
         self.manager = manager
         self.games = games
         self.device = device
@@ -104,6 +110,7 @@ public final class BackupModel: ObservableObject {
         do {
             try await offMain { [manager] in try manager.restore(candidate) }
             self.candidate = nil
+            auto?.dataReplaced()
             await onRestored(candidate.gameCount)
         } catch {
             manager.discard(candidate)

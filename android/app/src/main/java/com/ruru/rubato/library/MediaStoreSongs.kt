@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import com.ruru.rubato.audio.SongTypes
 
 /** 音樂清單裡的一首（S2，D-09）：[uri] 是 MediaStore 的 content URI，存進 `song_uri`，`song_source` 是 `media_store` */
 data class DeviceSong(
@@ -31,7 +32,7 @@ object AudioPermission {
         ContextCompat.checkSelfPermission(context, name) == PackageManager.PERMISSION_GRANTED
 }
 
-/** 用 MediaStore 列出手機裡的 MP3（只列 MP3，F1）。會碰資料庫，在背景執行緒呼叫 */
+/** 用 MediaStore 列出手機裡 App 播得出來的歌（[SongTypes]，F1）。會碰資料庫，在背景執行緒呼叫 */
 object MediaStoreSongs {
     private val projection = arrayOf(
         MediaStore.Audio.Media._ID,
@@ -39,11 +40,11 @@ object MediaStoreSongs {
         MediaStore.Audio.Media.ARTIST,
         MediaStore.Audio.Media.DURATION,
         MediaStore.Audio.Media.DISPLAY_NAME,
+        MediaStore.Audio.Media.MIME_TYPE,
     )
 
     private const val SELECTION =
-        "${MediaStore.Audio.Media.MIME_TYPE} IN ('audio/mpeg', 'audio/mp3') AND " +
-            "${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND " +
+        "${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 AND " +
             "${MediaStore.Audio.Media.IS_ALARM} = 0 AND ${MediaStore.Audio.Media.DURATION} > 0"
 
     fun query(context: Context): List<DeviceSong> {
@@ -61,7 +62,9 @@ object MediaStoreSongs {
             val artist = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val duration = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val name = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val type = it.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             while (it.moveToNext()) {
+                if (!SongTypes.isPlayable(it.getString(type), it.getString(name))) continue
                 songs += DeviceSong(
                     uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.getLong(id)).toString(),
                     title = it.getString(title),

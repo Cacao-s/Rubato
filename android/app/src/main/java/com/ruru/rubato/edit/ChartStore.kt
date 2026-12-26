@@ -21,7 +21,7 @@ data class StoredGame(
     val rangeEndMs: Long,
     /** `chart_rev`：建立和匯入是 1，每次在 S8 存檔加 1（M-09） */
     val chartRev: Int,
-    /** `song_title`：MP3 標籤裡的歌名，沒有標籤是 null；S33 比對歌對不對得上時只比有標籤的（D-70） */
+    /** `song_title`：標籤裡的歌名，沒有標籤是 null；S33 比對歌對不對得上時只比有標籤的（D-70） */
     val songTagTitle: String? = null,
 )
 

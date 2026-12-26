@@ -655,12 +655,6 @@ public final class EditorController: ObservableObject {
     @Published public private(set) var extendProgress: ExtendProgress?
     @Published public private(set) var rangeMessage: UiText?
 
-    public var wholeWaveform: [Float]? { whole.waveform }
-    public var wholeProgress: Float? { whole.progress }
-    public var wholeTooLong: Bool { whole.tooLong }
-    public var previewing: RangePreview? { whole.previewing }
-    public var canPreview: Bool { whole.canPreview }
-
     public func togglePreview(_ which: RangePreview) {
         whole.toggle(which, startMs: draftStartMs, endMs: draftEndMs)
     }
@@ -747,7 +741,21 @@ public final class EditorController: ObservableObject {
         onReassign()
     }
 
-    func onSongReassigned(_ uri: String, tagTitle: String?, durationMs: Int64) {
+    /// `offsetMs` is how much later every moment comes in the new file; the saved level has moved already.
+    func onSongReassigned(_ uri: String, tagTitle: String?, durationMs: Int64, offsetMs: Int64 = 0) {
+        if offsetMs != 0 {
+            session.shift(byMs: offsetMs)
+            if let draft = pendingDraft {
+                pendingDraft = EditState(draft.chart, draft.rangeStartMs, draft.rangeEndMs).shifted(byMs: offsetMs).map {
+                    EditDraft(
+                        gameId: draft.gameId, baseChartRev: draft.baseChartRev, rangeStartMs: $0.rangeStartMs,
+                        rangeEndMs: $0.rangeEndMs, chart: $0.chart, savedAtMs: draft.savedAtMs)
+                }
+            }
+            preview = nil
+            version += 1
+            timeMs = clampToVisible(clampToRange(timeMs + offsetMs))
+        }
         songUri = uri
         songDurationMs = durationMs
         recordedTagTitle = tagTitle

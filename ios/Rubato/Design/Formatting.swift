@@ -28,6 +28,14 @@ func rankLabel(_ rank: Rank) -> String {
 
 func rankText(_ rank: Rank?) -> String { rank.map(rankLabel) ?? "–" }
 
+func speedText(_ speed: PlaySpeed) -> String {
+    switch speed {
+    case .normal: "1×"
+    case .fast: "1.5×"
+    case .double: "2×"
+    }
+}
+
 func formatOffset(_ ms: Int) -> String { String(format: "%+ld", ms) }
 
 @MainActor

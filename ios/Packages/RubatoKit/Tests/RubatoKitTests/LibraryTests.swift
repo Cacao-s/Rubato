@@ -124,6 +124,11 @@ struct SongFilesTests {
         #expect(stored.count == 2)
     }
 
+    @Test(arguments: ["mp3", "m4a", "aac", "mp4", "wav", "flac", "ogg", "opus", "webm"])
+    func everySupportedKindIsCopied(_ ext: String) throws {
+        #expect(try files.importFile(folder.file("song.\(ext)", ext)).hasSuffix(".\(ext)"))
+    }
+
     @Test func otherKindsOfFilesAreRefused() throws {
         let picked = try folder.file("notes.txt", "x")
         #expect(throws: UnsupportedSongException.self) { try files.importFile(picked) }

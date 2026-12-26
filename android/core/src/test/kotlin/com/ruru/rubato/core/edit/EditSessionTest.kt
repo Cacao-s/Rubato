@@ -1,9 +1,16 @@
 package com.ruru.rubato.core.edit
 
+import com.ruru.rubato.core.chart.ChartValidator
+import com.ruru.rubato.core.chart.HoldNote
+import com.ruru.rubato.core.chart.LineNote
+import com.ruru.rubato.core.chart.LinePoint
+import com.ruru.rubato.core.chart.NoteSource
 import com.ruru.rubato.core.edit.EditFixtures.auto
 import com.ruru.rubato.core.edit.EditFixtures.state
+import com.ruru.rubato.core.geometry.yAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,5 +127,46 @@ class EditSessionTest {
         assertEquals(saved.difficulty, session.openedDifficulty)
         assertEquals(draft.difficulty - saved.difficulty, session.difficultyDelta)
         assertTrue(session.difficultyDelta < 0)
+    }
+
+    @Test
+    fun `the level moves with the song including every step back`() {
+        val session = EditSession(state(listOf(auto(2_000, 0.5), auto(9_000, 0.5))))
+        session.commit(added(session.state, 4_000))
+        session.commit(added(session.state, 6_000))
+        session.undo()
+        session.shift(700)
+        assertEquals(listOf(2_700L, 4_700L, 9_700L), session.state.playable.map { it.t })
+        assertEquals(700L, session.state.rangeStartMs)
+        assertEquals(EditFixtures.RANGE_END + 700, session.state.rangeEndMs)
+        assertTrue(session.isDirty)
+        session.redo()
+        assertEquals(listOf(2_700L, 4_700L, 6_700L, 9_700L), session.state.playable.map { it.t })
+        session.undo()
+        session.undo()
+        assertFalse(session.isDirty)
+        assertEquals(listOf(2_700L, 9_700L), session.state.playable.map { it.t })
+        ChartValidator.requireValid(session.state.chart)
+    }
+
+    @Test
+    fun `what falls before the song is left out`() {
+        val line = LineNote(3_000, 0.3, listOf(LinePoint(3_800, 0.5)), source = NoteSource.MANUAL)
+        val before = state(listOf(auto(1_000, 0.5), line, HoldNote(5_000, 0.5, 900, source = NoteSource.MANUAL)))
+        val moved = before.shifted(-2_500)!!
+        assertEquals(0L, moved.rangeStartMs)
+        assertEquals(EditFixtures.RANGE_END - 2_500, moved.rangeEndMs)
+        assertEquals(listOf(500L, 2_500L), moved.playable.map { it.t })
+        assertEquals(listOf(1_300L, 3_400L), moved.playable.map { it.endMs })
+        assertEquals(listOf(0L), moved.chart.analyzed.map { it.startMs })
+        assertEquals(before.chart.sweep.yAt(3_000L), moved.chart.sweep.yAt(500L), 0.0)
+        ChartValidator.requireValid(moved.chart)
+        assertEquals(emptyList<String>(), ChartValidator.rangeProblems(moved.chart, 0, moved.rangeEndMs))
+    }
+
+    @Test
+    fun `a level that would become too short does not move`() {
+        assertNull(state(listOf(auto(25_000, 0.5))).shifted(-21_000))
+        assertNull("no note left", state(listOf(auto(2_000, 0.5))).shifted(-5_000))
     }
 }

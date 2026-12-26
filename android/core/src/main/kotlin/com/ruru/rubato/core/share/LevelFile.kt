@@ -1,5 +1,6 @@
 package com.ruru.rubato.core.share
 
+import com.ruru.rubato.core.analysis.SongPrint
 import com.ruru.rubato.core.chart.Chart
 import com.ruru.rubato.core.chart.ChartFormatException
 import com.ruru.rubato.core.chart.ChartJson
@@ -18,7 +19,14 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** 關卡檔裡的歌（D-70 比對用）：標籤原文，沒有就是 null；[fileName] 只在歌名是 null 時才有（M-25） */
-data class LevelSong(val title: String?, val artist: String?, val fileName: String?, val durationMs: Long)
+data class LevelSong(
+    val title: String?,
+    val artist: String?,
+    val fileName: String?,
+    val durationMs: Long,
+    /** What the song sounds like, to line the level up with another copy of it. */
+    val print: SongPrint? = null,
+)
 
 /** 分享關卡檔（`.rubato`，data-model〈分享關卡檔〉）：歌的資訊、範圍、整份譜面；不含音樂、最佳紀錄、難度 */
 data class LevelFile(
@@ -62,6 +70,7 @@ object LevelFileCodec {
                     put("artist", file.song.artist)
                     put("fileName", if (file.song.title == null) file.song.fileName else null)
                     put("durationMs", file.song.durationMs)
+                    file.song.print?.let { put("print", it.text) }
                 },
             )
             put(
@@ -102,11 +111,13 @@ object LevelFileCodec {
         val songObject = root["song"] as? JsonObject ?: throw notLevel("song is missing")
         val duration = songObject.long("durationMs") ?: throw notLevel("song.durationMs is missing")
         if (duration <= 0) throw notLevel("song.durationMs must be > 0")
+        if (duration > ChartValidator.MAX_TIME_MS) throw notLevel("song.durationMs is out of range")
         val song = LevelSong(
             title = songObject.nullableText("title"),
             artist = songObject.nullableText("artist"),
             fileName = songObject.nullableText("fileName"),
             durationMs = duration,
+            print = songObject.string("print")?.let(SongPrint::parse),
         )
         val rangeObject = root["range"] as? JsonObject ?: throw notLevel("range is missing")
         val start = rangeObject.long("startMs") ?: throw notLevel("range.startMs is missing")

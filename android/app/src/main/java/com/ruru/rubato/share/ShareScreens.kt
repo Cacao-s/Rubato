@@ -28,7 +28,6 @@ import com.ruru.rubato.library.displayTitle
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.db.GameDerived
 import com.ruru.rubato.library.BottomNotice
-import com.ruru.rubato.library.SongMatch
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.Button
 import com.ruru.rubato.ui.OutlinedButton
@@ -120,18 +119,24 @@ fun ImportScreen(vm: AppViewModel) {
                     if (picked == null) {
                         Text(stringResource(R.string.s12_not_picked), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
-                        val matches = SongMatch.check(song.title, song.durationMs, picked.title, picked.durationMs) == null
+                        val verdict = when {
+                            draft.listening -> R.string.s12_listening
+                            draft.verdict?.mismatch?.soundDiffers == true -> R.string.s12_match_sound
+                            draft.verdict?.mismatch != null -> R.string.s12_match_differs
+                            (draft.verdict?.offsetMs ?: 0L) != 0L -> R.string.s12_match_aligned
+                            else -> R.string.s12_match_ok
+                        }
                         Text(
                             stringResource(
                                 R.string.s12_picked,
                                 picked.title ?: picked.fileName?.substringBeforeLast('.') ?: none,
                                 clock(picked.durationMs),
-                                stringResource(if (matches) R.string.s12_match_ok else R.string.s12_match_differs),
+                                stringResource(verdict),
                             ),
                         )
                     }
                     if (created == null) {
-                        OutlinedButton(onClick = vm::openImportSongPicker) {
+                        OutlinedButton(onClick = vm::openImportSongPicker, enabled = !draft.busy) {
                             Text(stringResource(if (picked == null) R.string.s12_pick_song else R.string.common_other_song))
                         }
                     }
@@ -150,7 +155,7 @@ fun ImportScreen(vm: AppViewModel) {
                             Text(stringResource(R.string.s12_import_later))
                         }
                         Spacer(Modifier.padding(horizontal = 6.dp))
-                        Button(onClick = { vm.confirmImport(withSong = true) }, enabled = picked != null && !draft.busy) {
+                        Button(onClick = { vm.confirmImport(withSong = true) }, enabled = picked != null && !draft.busy && !draft.listening) {
                             Text(stringResource(R.string.s12_import_button))
                         }
                     }

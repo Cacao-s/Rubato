@@ -18,12 +18,7 @@ struct StarTrailArt: NoteArt {
                 from: .zero, to: CGPoint(x: 0, y: size.height))
             return
         }
-        let imageSize = CGSize(width: image.width, height: image.height)
-        let scale = max(size.width / imageSize.width, size.height / imageSize.height)
-        let drawn = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
-        cg.drawUpright(
-            image,
-            in: CGRect(x: (size.width - drawn.width) / 2, y: (size.height - drawn.height) / 2, width: drawn.width, height: drawn.height))
+        cg.drawFilling(image, size)
     }
 
     func paintHead(_ cg: CGContext, _ kind: NoteKind, radius: CGFloat, facingRight: Bool, color: ThemeColor, alpha: Double, tinted: Bool) {

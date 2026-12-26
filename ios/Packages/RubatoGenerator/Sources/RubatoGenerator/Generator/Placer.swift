@@ -80,7 +80,7 @@ struct Placer {
         self.rules = rules
         self.config = config
         self.limit = limit
-        leadMs = rules.tPre.passes * Double(rules.sweep.periodMs)
+        leadMs = rules.tPre.passes * rules.sweep.passMs
         xs = Self.candidateXs(config.xStep)
     }
 
@@ -140,6 +140,24 @@ struct Placer {
             }
         }
         return best
+    }
+
+    /// Adds a finished note where it is, or as little to the side as its neighbours allow.
+    mutating func settle(_ note: Note) -> Note {
+        let shape = rules.shapeOf(note)
+        let near = nearby(shape.from, shape.to).map(\.shape)
+        var best: (note: Note, clashes: Int)?
+        for x in [note.x] + xs.stableSorted(by: { abs($0 - note.x) }) {
+            let moved = note.movedTo(x)
+            if !rules.inBounds(moved) { continue }
+            let shape = rules.shapeOf(moved)
+            let clashes = near.filter { rules.conflict(shape, $0) != nil }.count
+            if clashes < best?.clashes ?? Int.max { best = (moved, clashes) }
+            if clashes == 0 { break }
+        }
+        let settled = best?.note ?? rules.clearOfPause(note)
+        add(settled)
+        return settled
     }
 
     mutating func bestPair(_ a: NoteSpec, _ b: NoteSpec) -> (Note, Note)? {
@@ -270,6 +288,23 @@ func round3(_ value: Double) -> Double { Double((value * 1000.0).roundToLong()) 
 func round1(_ value: Double) -> Double { Double((value * 10.0).roundToLong()) / 10.0 }
 
 extension Note {
+    func movedTo(_ x: Double) -> Note {
+        if x == self.x { return self }
+        switch self {
+        case .tap(var n):
+            n.x = x
+            return .tap(n)
+        case .hold(var n):
+            n.x = x
+            return .hold(n)
+        case .line(var n):
+            let shift = x - n.x
+            n.x = x
+            n.points = n.points.map { LinePoint(t: $0.t, x: round3($0.x + shift)) }
+            return .line(n)
+        }
+    }
+
     func withEnabled(_ enabled: Bool) -> Note {
         switch self {
         case .tap(var n):

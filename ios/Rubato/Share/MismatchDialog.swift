@@ -6,8 +6,7 @@ struct MismatchDialog: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.layout) private var layout
     @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 52
-    let titleDiffers: Bool
-    let durationDiffers: Bool
+    let mismatch: SongMismatch
     let levelTitle: String?
     let levelMs: Int64
     let pickedTitle: String?
@@ -16,7 +15,7 @@ struct MismatchDialog: View {
     let onOther: () -> Void
 
     var body: some View {
-        ThemedDialog(title: tr(titleDiffers ? .s16_title_song : .s16_title_length), id: "s16", onDismiss: onOther) {
+        ThemedDialog(title: tr(title), id: "s16", onDismiss: onOther) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 16) {
@@ -25,8 +24,8 @@ struct MismatchDialog: View {
                         column(tr(.s16_col_picked))
                     }
                     .type(.secondary)
-                    row(tr(.s1_sort_title), levelTitle ?? tr(.s16_no_title), pickedTitle ?? tr(.s16_no_title), differs: titleDiffers)
-                    row(tr(.s3_length), clock(levelMs), clock(pickedMs), differs: durationDiffers)
+                    row(tr(.s1_sort_title), levelTitle ?? tr(.s16_no_title), pickedTitle ?? tr(.s16_no_title), differs: mismatch.titleDiffers)
+                    row(tr(.s3_length), clock(levelMs), clock(pickedMs), differs: mismatch.durationDiffers)
                 }
                 Text(tr(.s16_warning)).fixedSize(horizontal: false, vertical: true)
             }
@@ -38,6 +37,11 @@ struct MismatchDialog: View {
                 .buttonStyle(.themed(.secondary))
                 .accessibilityIdentifier("s16.use")
         }
+    }
+
+    private var title: StringKey {
+        if mismatch.soundDiffers { return .s16_title_sound }
+        return mismatch.titleDiffers ? .s16_title_song : .s16_title_length
     }
 
     private func row(_ label: String, _ level: String, _ picked: String, differs: Bool) -> some View {

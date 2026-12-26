@@ -97,10 +97,11 @@ extension ButtonStyle where Self == ThemedButtonStyle {
 
 struct IconButtonStyle: ButtonStyle {
     var filled = true
+    var height: CGFloat?
     var onPress: (Bool) -> Void = { _ in }
 
     func makeBody(configuration: Configuration) -> some View {
-        IconButtonBody(configuration: configuration, filled: filled).onChange(of: configuration.isPressed, perform: onPress)
+        IconButtonBody(configuration: configuration, filled: filled, height: height).onChange(of: configuration.isPressed, perform: onPress)
     }
 }
 
@@ -110,15 +111,16 @@ private struct IconButtonBody: View {
     @Environment(\.layout) private var layout
     let configuration: ButtonStyleConfiguration
     let filled: Bool
+    let height: CGFloat?
 
     var body: some View {
         configuration.label
             .labelStyle(.iconOnly)
             .type(.body, weight: .semibold)
-            .frame(width: layout.scaled(44), height: layout.scaled(44))
+            .frame(width: layout.scaled(44), height: height ?? layout.scaled(44))
             .foregroundStyle(theme.text)
-            .background(filled || configuration.isPressed ? theme.control : .clear, in: Circle())
-            .contentShape(Circle())
+            .background(filled || configuration.isPressed ? theme.control : .clear, in: Capsule())
+            .contentShape(Capsule())
             .hoverEffect(.highlight)
             .opacity(isEnabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
@@ -130,6 +132,7 @@ private struct IconButtonBody: View {
 extension ButtonStyle where Self == IconButtonStyle {
     static var icon: IconButtonStyle { IconButtonStyle() }
     static var bareIcon: IconButtonStyle { IconButtonStyle(filled: false) }
+    static func bareIcon(height: CGFloat) -> IconButtonStyle { IconButtonStyle(filled: false, height: height) }
 }
 
 struct PressableRowStyle: ButtonStyle {

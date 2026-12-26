@@ -10,6 +10,8 @@ public enum StringKey: String, CaseIterable, Sendable {
     case about_version
     case app_name
     case app_tagline
+    case background_own
+    case background_theme
     case calibration_current
     case calibration_error_device_changed
     case calibration_error_interrupted
@@ -40,6 +42,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case common_more_below
     case common_other_song
     case common_retry
+    case common_speed
     case common_start
     case common_try_again
     case common_untitled
@@ -77,8 +80,11 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s12_import_later
     case s12_import_title
     case s12_imported
+    case s12_listening
+    case s12_match_aligned
     case s12_match_differs
     case s12_match_ok
+    case s12_match_sound
     case s12_not_picked
     case s12_original_length
     case s12_pick_song
@@ -93,6 +99,26 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s12_share_body
     case s12_share_title
     case s12_your_song
+    case s13_auto_body
+    case s13_auto_change
+    case s13_auto_choose
+    case s13_auto_failed
+    case s13_auto_full
+    case s13_auto_lost
+    case s13_auto_never
+    case s13_auto_no_access
+    case s13_auto_no_cloud
+    case s13_auto_on
+    case s13_auto_pick
+    case s13_auto_saved
+    case s13_auto_stop
+    case s13_auto_taken
+    case s13_auto_title
+    case s13_auto_toggle
+    case s13_auto_waiting
+    case s13_cloud_mine
+    case s13_cloud_other
+    case s13_cloud_title
     case s13_confirm_backup
     case s13_confirm_backup_unknown
     case s13_confirm_current
@@ -143,11 +169,27 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s16_old
     case s16_title_length
     case s16_title_song
+    case s16_title_sound
     case s16_use_anyway
     case s16_warning
+    case s18_count
+    case s18_empty_hint
+    case s18_empty_title
+    case s18_load_failed
+    case s18_scope_all
+    case s18_scope_game
+    case s18_title
+    case s19_blur
+    case s19_change
+    case s19_darken
+    case s19_failed
+    case s19_intro
+    case s19_lighten
+    case s19_pick
+    case s19_preview
+    case s19_remove
+    case s19_use
     case s1_add
-    case s1_best
-    case s1_best_none
     case s1_delete
     case s1_delete_body
     case s1_delete_title
@@ -162,30 +204,37 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s1_menu_play_settings
     case s1_missing_detail
     case s1_msg_game_unreadable
-    case s1_msg_mp3_only
     case s1_msg_permission
+    case s1_msg_protected
     case s1_msg_reassigned
+    case s1_msg_reassigned_aligned
     case s1_msg_reassigned_others
+    case s1_msg_reassigned_others_aligned
     case s1_msg_too_short
     case s1_msg_unreadable
+    case s1_msg_unsupported
     case s1_near_limit
     case s1_note_missing
     case s1_note_unplayed
+    case s1_note_unplayed_speed
     case s1_pick_song
     case s1_range
     case s1_reassign
+    case s1_records
     case s1_sort_created
     case s1_sort_difficulty
     case s1_sort_label
     case s1_sort_recent
     case s1_sort_title
+    case s1_speed
+    case s1_speed_default
     case s2_back
     case s2_created
+    case s2_listed
     case s2_maybe
     case s2_near_limit
-    case s2_no_mp3
     case s2_no_result
-    case s2_only_mp3
+    case s2_no_songs
     case s2_open_settings
     case s2_permission_continue
     case s2_permission_denied
@@ -257,7 +306,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s3_range_summary
     case s3_start
     case s3_title
-    case s3_unreadable
     case s4_cancel_body
     case s4_cancel_confirm
     case s4_cancel_keep
@@ -380,17 +428,20 @@ public enum StringKey: String, CaseIterable, Sendable {
     case s9_demo_failed
     case s9_demo_restored
     case settings_about
+    case settings_background
     case settings_backup
     case settings_calibrate_button
     case settings_calibration
     case settings_device_title
     case settings_game_title
+    case settings_haptic
     case settings_hit_sound
     case settings_hit_sound_bluetooth
     case settings_how_to_play
     case settings_language
     case settings_refresh
     case settings_restore_demo
+    case settings_speed
     case settings_theme
     case settings_title
     case settings_touch

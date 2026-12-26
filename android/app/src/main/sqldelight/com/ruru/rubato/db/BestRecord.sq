@@ -1,5 +1,11 @@
 bestByGame:
-SELECT * FROM best_record WHERE game_id = ?;
+SELECT * FROM best_record WHERE game_id = ? AND speed = ?;
+
+bestExists:
+SELECT EXISTS (SELECT 1 FROM best_record WHERE game_id = ?);
+
+allBests:
+SELECT * FROM best_record;
 
 upsertBest:
-INSERT OR REPLACE INTO best_record(game_id, score, rank, max_combo, score_chart_rev) VALUES (?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO best_record(game_id, speed, score, rank, max_combo, score_chart_rev) VALUES (?, ?, ?, ?, ?, ?);

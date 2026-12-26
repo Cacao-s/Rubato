@@ -32,6 +32,7 @@ struct SettingsHost: View {
         case nil:
             SettingsView(
                 settings: model.settingsState, onOpen: { page = $0 }, onRestoreDemo: model.canRestoreDemo ? { model.restoreDemoSong() } : nil, onBack: onExit)
+        case .background: BackgroundScreen(background: model.background, settings: model.settingsState, onBack: back)
         case .calibrate: CalibrationScreen(model: model, fromStart: false, onDone: back, onSkip: nil)
         case .touchTest: TouchTestScreen(settings: model.settingsState, onDone: back)
         case .backup: BackupScreen(backup: model.backup, onBack: back)

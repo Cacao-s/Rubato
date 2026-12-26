@@ -19,7 +19,7 @@ struct ImportScreen: View {
                 startMs: level.rangeStartMs, endMs: level.rangeEndMs, difficulty: derived.difficulty, maxSimul: derived.maxSimul, tap: derived.tap,
                 hold: derived.hold, line: derived.line),
             picked: draft.song.map {
-                .init(uri: $0.uri, title: name($0.title, $0.fileName), durationMs: $0.durationMs, matches: draft.mismatch == nil)
+                .init(uri: $0.uri, title: name($0.title, $0.fileName), durationMs: $0.durationMs, verdict: draft.verdict)
             }, sameSongTitle: draft.sameSongTitle, imported: draft.createdId != nil, busy: draft.busy, onPickSong: model.openImportSongPicker,
             onImport: { model.confirmImport(withSong: $0) }, onPlay: { if let id = draft.createdId { model.importedPlay(id) } }, onBack: model.closeImport)
     }

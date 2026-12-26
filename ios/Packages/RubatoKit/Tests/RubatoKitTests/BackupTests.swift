@@ -32,6 +32,7 @@ struct BackupCheckTests {
         func gameCount() -> Int { games }
         func exportedAt() -> Int64? { exported }
         func valuesOk() -> Bool { values }
+        func upgrade() {}
         func forEachLevel(_ body: (BackupLevel) throws -> Void) throws { try levels.forEach(body) }
     }
 
@@ -232,6 +233,9 @@ struct BackupManagerTests {
         "UPDATE game SET song_title = x'ff'",
         "UPDATE settings SET hit_sound = 'yes'",
         "UPDATE backup_meta SET exported_at = 'today'",
+        "UPDATE settings SET speed = 'fast'",
+        "INSERT INTO background_image VALUES (1, 'not a picture')",
+        "DROP TABLE play_record",
         "ALTER TABLE game DROP COLUMN difficulty",
     ])
     func aBackupWithImpossibleValuesIsRefused(_ change: String) throws {
@@ -259,14 +263,36 @@ struct BackupManagerTests {
         #expect(try problem(export("demo")) == nil)
     }
 
+    @Test func aBackupOfTheFirstVersionIsUpgradedBeforeItIsRestored() throws {
+        let file = folder.url.appendingPathComponent("first.rubatobackup")
+        try DatabaseQueue(path: file.path).write { db in
+            try RubatoDb.migrate(db, to: 1)
+            try db.execute(
+                sql: """
+                    INSERT INTO game (id, song_duration_ms, range_start_ms, range_end_ms, chart_json, difficulty, tap_count,
+                      hold_count, line_count, max_simul, derived_version, created_at)
+                      VALUES ('g', 200000, ?, ?, ?, 42, 1, 0, 0, 1, 1, 5)
+                    """,
+                arguments: [DemoChart.rangeStartMs, DemoChart.rangeEndMs, ChartJson.encode(DemoChart.build())])
+            try db.execute(sql: "INSERT INTO best_record VALUES ('g', 912345, 'a', 77, 3)")
+        }
+        try manager.restore(manager.inspect(file))
+        #expect(try games.list().map(\.best?.score) == [912_345])
+        #expect(try query(file, "PRAGMA user_version") == 1, "the picked file stays as it was")
+        try DatabaseQueue(path: file.path).writeWithoutTransaction {
+            try $0.execute(sql: "PRAGMA ignore_check_constraints = ON; UPDATE best_record SET score = 'high'")
+        }
+        #expect(try problem(file) == .corrupt)
+    }
+
     /// What Android checks before it accepts a backup, plus a file that stands on its own.
     @Test func exportIsAFileAndroidCanRead() throws {
         try addGames(1)
         let file = try export("v")
-        #expect(try query(file, "PRAGMA user_version") == 1)
+        #expect(try query(file, "PRAGMA user_version") == 2)
         #expect(try query(file, "PRAGMA integrity_check") == "ok")
         #expect(try query(file, "PRAGMA journal_mode") == "delete")
-        #expect(try query(file, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'") == BackupCheck.requiredTables.count)
+        #expect(try query(file, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'") == BackupCheck.requiredTables.count + 2)
         #expect(try query(file, "SELECT exported_app_version FROM backup_meta") == "1.0.0")
         #expect(try Data(contentsOf: file)[18...19] == Data([1, 1]), "a WAL header would ask for a -wal file")
         #expect(try problem(file) == nil)

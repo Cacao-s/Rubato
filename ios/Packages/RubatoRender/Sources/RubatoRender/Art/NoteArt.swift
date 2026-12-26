@@ -9,7 +9,9 @@ struct LineShape {
     init(_ note: LineNote, sweep: Sweep, layout: PlayLayout) {
         head = layout.point(note.x, sweep.yAt(note.t))
         points = note.points.map { layout.point($0.x, sweep.yAt($0.t)) }
-        segments = zip([head] + points, points).map { Path.segment($0, $1) }
+        segments = note.legs(sweep).map { leg in
+            Path { path in path.addLines(leg.map { layout.point($0.x, $0.y) }) }
+        }
     }
 
     var headFacesRight: Bool { (points.first?.x ?? head.x) >= head.x }
@@ -49,7 +51,7 @@ struct HoldBar {
 
     init?(_ note: HoldNote, sweep: Sweep, consumedMs: Double = 0) {
         sign = sweep.directionAt(Double(note.t)) == .down ? 1 : -1
-        let speed = (sweep.yBot - sweep.yTop) / Double(sweep.periodMs)
+        let speed = (sweep.yBot - sweep.yTop) / sweep.passMs
         let head = sweep.yAt(note.t)
         let tail = head + sign * Double(note.durationMs) * speed
         start = (head + sign * max(consumedMs, 0) * speed).clamped(0, 1)

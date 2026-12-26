@@ -5,29 +5,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.ruru.rubato.audio.AudioDecodeException
-import com.ruru.rubato.audio.AudioFileDecoder
 import com.ruru.rubato.audio.AudioInterruptionMonitor
 import com.ruru.rubato.prototype.DevTools
-import com.ruru.rubato.audio.MusicPlayer
 import com.ruru.rubato.audio.OutputDeviceTracker
-import com.ruru.rubato.audio.SongUnavailableException
-import com.ruru.rubato.core.audio.DecodedPcm
-import com.ruru.rubato.core.audio.Waveform
-import com.ruru.rubato.edit.EditorController
-import com.ruru.rubato.edit.RangePreview
+import com.ruru.rubato.edit.ListenButton
 import com.ruru.rubato.edit.RangeSelector
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
+import com.ruru.rubato.edit.WaveformStatus
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,108 +54,40 @@ import java.util.Locale
 /**
  * S3 選範圍（design S3）：整首波形加兩個可拖的把手（[RangeSelector]，和 S31 共用），開始、結束各一組「－」「＋」，
  * 「從開始聽」「聽結束前 5 秒」，「建立」。預設從 0:00 開始的前 1:30（歌不到 1:30 就整首），最短 10 秒、最長 5 分鐘（F1、DQ-02）。
- * 進來就讀整首（讀完才有波形和試聽，沒讀完也能拖、能建立）；歌超過 10 分鐘不讀。
  */
 @Composable
 fun RangeScreen(vm: AppViewModel) {
     val song = vm.song ?: return
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val duration = song.durationMs
     val start = vm.rangeStartMs
     val end = start + vm.rangeLengthMs
     val length = vm.rangeLengthMs
-    var pcm by remember(song) { mutableStateOf<DecodedPcm?>(null) }
-    var waveform by remember(song) { mutableStateOf<FloatArray?>(null) }
-    var progress by remember(song) { mutableStateOf<Float?>(null) }
-    var tooLong by remember(song) { mutableStateOf(duration > EditorController.WHOLE_READ_MAX_MS) }
-    var previewing by remember(song) { mutableStateOf<RangePreview?>(null) }
-    var player by remember(song) { mutableStateOf<MusicPlayer?>(null) }
-    var previewStopMs by remember(song) { mutableStateOf(0L) }
-
-    var unreadable by remember(song) { mutableStateOf(false) }
-    var callNotice by remember(song) { mutableStateOf(false) }
-
-    fun stopPreview() {
-        player?.release()
-        player = null
-        previewing = null
-    }
+    lateinit var preview: SongPreview
     val sound = remember(song) {
         AudioInterruptionMonitor(context, OutputDeviceTracker(context)) {
-            if (it.reason != AudioInterruptionMonitor.Reason.OUTPUT_CHANGED) stopPreview()
+            if (it.reason != AudioInterruptionMonitor.Reason.OUTPUT_CHANGED) preview.stop()
         }
     }
-    LaunchedEffect(song) {
-        if (duration > EditorController.WHOLE_READ_MAX_MS) return@LaunchedEffect
-        progress = 0f
-        try {
-            val decoded = withContext(Dispatchers.Default) {
-                AudioFileDecoder(context).decode(
-                    source = song.source,
-                    startUs = 0,
-                    endUs = duration * 1000,
-                    onProgress = { progress = it },
-                    isCancelled = { !isActive },
-                )
-            }
-            pcm = decoded
-            waveform = withContext(Dispatchers.Default) { Waveform.peaks(decoded, 0, duration, EditorController.WHOLE_WAVEFORM_BUCKETS) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: SongUnavailableException) {
-            unreadable = true
-        } catch (_: AudioDecodeException) {
-            if ((progress ?: 0f) == 0f) unreadable = true else tooLong = true
-        } catch (_: Exception) {
-            tooLong = true
-        } catch (_: OutOfMemoryError) {
-            tooLong = true
-        } finally {
-            progress = null
+    preview = remember(song) {
+        SongPreview(context, scope) {
+            sound.start()
+            sound.requestFocus()
         }
     }
     DisposableEffect(song) {
+        preview.read(song.source, duration)
         val owner = context as? LifecycleOwner
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) stopPreview() }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) preview.stop() }
         owner?.lifecycle?.addObserver(observer)
         onDispose {
             owner?.lifecycle?.removeObserver(observer)
-            stopPreview()
+            preview.release()
             sound.stop()
         }
     }
-    LaunchedEffect(previewing) {
-        while (previewing != null) {
-            val current = player
-            if (current != null && current.songTimeAt(System.nanoTime()) / 1000 >= previewStopMs) stopPreview()
-            delay(100)
-        }
-    }
-    fun togglePreview(which: RangePreview) {
-        if (previewing == which) {
-            stopPreview()
-            return
-        }
-        val decoded = pcm ?: return
-        sound.start()
-        callNotice = !sound.requestFocus()
-        if (callNotice) return
-        stopPreview()
-        val from = if (which == RangePreview.START) start else maxOf(start, end - EditorController.PREVIEW_END_MS)
-        previewStopMs = end
-        val next = MusicPlayer(decoded)
-        player = next
-        previewing = which
-        next.playFrom(from * 1000)
-    }
-    fun change(newStart: Long, newEnd: Long) {
-        stopPreview()
-        vm.rangeStartMs = newStart
-        vm.rangeLengthMs = newEnd - newStart
-    }
-
     val problem = when {
-        unreadable -> R.string.s3_unreadable
         length < AppViewModel.MIN_LENGTH_MS -> R.string.s31_problem_too_short
         length > AppViewModel.MAX_LENGTH_MS -> R.string.s31_problem_too_long
         else -> null
@@ -174,7 +95,7 @@ fun RangeScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { PageHeader(stringResource(R.string.s3_title), vm::backToSongs) }
-            if (!unreadable) OutlinedButton(onClick = vm::backToSongs) { Text(stringResource(R.string.common_other_song)) }
+            OutlinedButton(onClick = vm::backToSongs) { Text(stringResource(R.string.common_other_song)) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text(
@@ -187,33 +108,29 @@ fun RangeScreen(vm: AppViewModel) {
                 maxMs = duration,
                 startMs = start,
                 endMs = end,
-                waveform = waveform,
-                enabled = !unreadable,
-                onChange = ::change,
+                waveform = preview.waveform,
+                enabled = true,
+                onChange = { newStart, newEnd ->
+                    preview.stop()
+                    vm.rangeStartMs = newStart
+                    vm.rangeLengthMs = newEnd - newStart
+                },
             )
-            progress?.let { Text(stringResource(R.string.s31_reading_song, (it * 100).toInt()), style = MaterialTheme.typography.bodySmall) }
-            if (tooLong) Text(stringResource(R.string.s31_no_wave), style = MaterialTheme.typography.bodySmall)
-            Text(
-                if (problem != null) stringResource(problem) else stringResource(R.string.s3_range_summary, clock(start), clock(end)),
-                color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = if (unreadable) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall,
-            )
-            if (callNotice) Text(stringResource(R.string.s5_call_notice), color = Color(AppTheme.GOOD))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    if (problem != null) stringResource(problem) else stringResource(R.string.s3_range_summary, clock(start), clock(end)),
+                    Modifier.weight(1f),
+                    color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                WaveformStatus(preview)
+            }
+            preview.notice?.let { Text(it.text(), color = Color(AppTheme.GOOD)) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val canPreview = pcm != null
-            OutlinedButton(onClick = { togglePreview(RangePreview.START) }, enabled = canPreview) {
-                Text(stringResource(if (previewing == RangePreview.START) R.string.s31_preview_stop else R.string.s31_preview_start), maxLines = 1)
-            }
-            OutlinedButton(onClick = { togglePreview(RangePreview.END) }, enabled = canPreview) {
-                Text(stringResource(if (previewing == RangePreview.END) R.string.s31_preview_stop else R.string.s31_preview_end), maxLines = 1)
-            }
+            for (which in RangePreview.entries) ListenButton(which, preview) { preview.toggle(which, start, end) }
             Spacer(Modifier.weight(1f))
-            if (unreadable) {
-                Button(onClick = vm::backToSongs) { Text(stringResource(R.string.common_other_song)) }
-            } else {
-                Button(onClick = { stopPreview(); vm.startGenerate() }, enabled = problem == null) { Text(stringResource(R.string.s3_create)) }
-            }
+            Button(onClick = vm::startGenerate, enabled = problem == null) { Text(stringResource(R.string.s3_create)) }
         }
     }
 }

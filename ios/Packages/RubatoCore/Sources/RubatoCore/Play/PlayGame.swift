@@ -94,7 +94,7 @@ public final class PlayGame {
         self.notes = notes
         sweep = chart.sweep
         unitCount = notes.unitCount()
-        leadStartMs = Double(rangeStartMs) - tPre.passes * Double(chart.sweep.periodMs) - Self.leadExtraMs
+        leadStartMs = Double(rangeStartMs) - tPre.passes * chart.sweep.passMs - Self.leadExtraMs
         endMs = Double(rangeEndMs) + Self.fadeOutMs
         beatMs = chart.timing.bpm > 0 ? 60_000.0 / chart.timing.bpm : 500.0
         order = notes.indices.stableSorted { notes[$0].t }

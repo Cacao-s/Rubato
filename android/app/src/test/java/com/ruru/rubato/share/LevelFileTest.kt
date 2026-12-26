@@ -1,5 +1,6 @@
 package com.ruru.rubato.share
 
+import com.ruru.rubato.core.analysis.SongPrint
 import com.ruru.rubato.core.chart.ChartJson
 import com.ruru.rubato.core.share.LevelFile
 import com.ruru.rubato.core.share.LevelFileCodec
@@ -8,6 +9,7 @@ import com.ruru.rubato.core.share.LevelFileProblem
 import com.ruru.rubato.core.share.LevelSong
 import com.ruru.rubato.prototype.DemoChart
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -121,5 +123,29 @@ class LevelFileTest {
         assertEquals("Song A.rubato", LevelFileCodec.defaultFileName("Song A"))
         assertEquals("a_b_c_d_e.rubato", LevelFileCodec.defaultFileName("a/b:c*d?e"))
         assertTrue(LevelFileCodec.defaultFileName("").endsWith(".rubato"))
+    }
+
+    @Test
+    fun theSoundOfTheSongTravelsAlong() {
+        val print = SongPrint(4_000, ByteArray(6_000) { (it % 251).toByte() })
+        val song = LevelSong("T", null, null, 100_000, print)
+        assertEquals(print, LevelFileCodec.decode(LevelFileCodec.encode(level(song))).song.print)
+        assertTrue("older apps still read it", LevelFileCodec.encode(level(song)).contains("\"format\":1"))
+    }
+
+    @Test
+    fun aPrintThatCannotBeReadIsIgnored() {
+        for (value in listOf(JsonPrimitive("v9;0;AAAA"), JsonPrimitive(""), JsonPrimitive(3), JsonNull)) {
+            val text = edited { root -> root["song"] = JsonObject((root.getValue("song") as JsonObject) + ("print" to value)) }
+            val decoded = LevelFileCodec.decode(text)
+            assertNull("$value", decoded.song.print)
+            assertEquals("Song A", decoded.song.title)
+        }
+    }
+
+    @Test
+    fun aSongOfImpossibleLengthIsNotALevel() {
+        val text = LevelFileCodec.encode(level()).replace("252000", "9223372036854775807")
+        assertEquals(LevelFileProblem.NOT_LEVEL, problemOf(text))
     }
 }

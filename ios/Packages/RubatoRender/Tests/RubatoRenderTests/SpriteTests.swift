@@ -29,7 +29,7 @@ struct SpriteTests {
     func screensThatShowTheSameBackdropShareOnePainting(theme: ThemeColors) throws {
         let sweep = PlayFixtures.chart([]).sweep
         func paint(_ layout: PlayLayout, scale: CGFloat = 1) throws -> CGImage {
-            try #require(BackdropCache.shared.image(theme, layout: layout, sweep: sweep, picture: nil, scale: scale))
+            try #require(BackdropCache.shared.image(theme, layout: layout, sweep: sweep, art: nil, picture: nil, scale: scale))
         }
         let first = try paint(layout)
         #expect(try paint(layout) === first)
@@ -37,6 +37,26 @@ struct SpriteTests {
         #expect(try paint(Device.phone.layout) !== first)
         #expect(try paint(layout) === first)
         #expect(first.alphaInfo == .noneSkipFirst)
+    }
+
+    @Test(arguments: AppTheme.all)
+    func ownPictureReplacesTheBackgroundOfTheTheme(theme: ThemeColors) throws {
+        let red = try #require(Bitmap.make(CGRect(x: 0, y: 0, width: 4, height: 4), scale: 1, opaque: true) { $0.fill(.rect(0, 0, 4, 4), ThemeColor(0xFFFF_0000)) })
+        let sweep = PlayFixtures.chart([]).sweep
+        var picture = PlayPicture(image: red, dim: 0)
+        func middle() throws -> SIMD3<Double> {
+            let painted = try #require(BackdropCache.shared.image(theme, layout: layout, sweep: sweep, art: nil, picture: picture, scale: 1))
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = CGContext(
+                data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: Bitmap.colorSpace,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            context?.draw(painted, in: CGRect(x: -painted.width / 2, y: -painted.height / 2, width: painted.width, height: painted.height))
+            return SIMD3(Double(pixel[0]), Double(pixel[1]), Double(pixel[2]))
+        }
+        #expect(try middle() == SIMD3(255, 0, 0))
+        picture.dim = 0.5
+        let mixed = try middle()
+        #expect(mixed.x < 255 && mixed.x > 100 && mixed.z > 5)
     }
 
     @Test func tryingALevelShowsALabelWhereTheScoreWas() throws {

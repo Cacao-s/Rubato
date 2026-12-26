@@ -6,7 +6,8 @@ import GRDB
 /// `replace(with:)` swaps the whole file, so repositories keep a `RubatoDb`, never a connection.
 public final class RubatoDb: Sendable {
     public static let fileName = "rubato.db"
-    public static let userVersion = 1
+    static let migrations = ["001_init", "002_phase2"]
+    public static let userVersion = migrations.count
 
     public let url: URL?
     private let queue: Locked<DatabaseQueue>
@@ -46,6 +47,18 @@ public final class RubatoDb: Sendable {
 
     func write<T>(_ body: (Database) throws -> T) throws -> T {
         try queue.withLock { $0 }.write(body)
+    }
+
+    func tableNames() throws -> Set<String> {
+        try read { try String.fetchSet($0, sql: "SELECT name FROM sqlite_master WHERE type = 'table'") }
+    }
+
+    /// SQLite adds one to it for every transaction that wrote something, also across launches.
+    func changeCounter() -> UInt32? {
+        guard let url, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard (try? handle.seek(toOffset: 24)) != nil, let bytes = try? handle.read(upToCount: 4), bytes.count == 4 else { return nil }
+        return bytes.reduce(0) { $0 << 8 | UInt32($1) }
     }
 
     /// Writes a compacted copy of the database to `target`, which must not exist.
@@ -94,19 +107,20 @@ public final class RubatoDb: Sendable {
         try opened.writeWithoutTransaction { db in
             _ = try String.fetchOne(db, sql: "PRAGMA journal_mode = DELETE")
         }
-        try opened.write { db in
-            if try Int.fetchOne(db, sql: "PRAGMA user_version") == 0 {
-                try db.execute(sql: schema())
-                try db.execute(sql: "PRAGMA user_version = \(userVersion)")
-            }
-        }
+        try opened.write { try migrate($0) }
         return opened
     }
 
-    private static func schema() throws -> String {
-        guard let url = Bundle.module.url(forResource: "001_init", withExtension: "sql") else {
-            throw CocoaError(.fileNoSuchFile)
+    static func script(_ name: String) -> URL? { Bundle.module.url(forResource: name, withExtension: "sql") }
+
+    /// Brings a database of an older version of the app up to `version`.
+    static func migrate(_ db: Database, to version: Int = userVersion) throws {
+        let current = try Int.fetchOne(db, sql: "PRAGMA user_version") ?? 0
+        if current >= version { return }
+        for name in migrations[current..<version] {
+            guard let url = script(name) else { throw CocoaError(.fileNoSuchFile) }
+            try db.execute(sql: String(contentsOf: url, encoding: .utf8))
         }
-        return try String(contentsOf: url, encoding: .utf8)
+        try db.execute(sql: "PRAGMA user_version = \(version)")
     }
 }

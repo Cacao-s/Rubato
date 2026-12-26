@@ -11,6 +11,10 @@ public final class DeviceStore: @unchecked Sendable {
         static let refresh = "refresh_mode"
         static let tutorial = "tutorial_seen"
         static let model = "device_model"
+        static let installation = "installation_id"
+        static let autoBackup = "auto_backup"
+        static let autoBackupAt = "auto_backup_at"
+        static let autoBackupCounter = "auto_backup_counter"
     }
 
     private let defaults: UserDefaults
@@ -20,7 +24,7 @@ public final class DeviceStore: @unchecked Sendable {
         self.defaults = defaults
         guard let model else { return }
         if let known = defaults.string(forKey: Key.model), known != model {
-            for key in [Key.calibration, Key.touchMax, Key.touchAt, Key.refresh, LibraryPrefs.touchWarnedKey] {
+            for key in [Key.calibration, Key.touchMax, Key.touchAt, Key.refresh, LibraryPrefs.touchWarnedKey, Key.installation, Key.autoBackupAt] {
                 defaults.removeObject(forKey: key)
             }
         }
@@ -64,6 +68,31 @@ public final class DeviceStore: @unchecked Sendable {
     public var tutorialSeen: Bool {
         get { defaults.bool(forKey: Key.tutorial) }
         set { defaults.set(newValue, forKey: Key.tutorial) }
+    }
+
+    /// Tells the backups of two devices apart. Another device that got a copy of the preferences makes its own.
+    var installation: String {
+        if let known = defaults.string(forKey: Key.installation) { return known }
+        let new = String(UUID().uuidString.prefix(8)).lowercased()
+        defaults.set(new, forKey: Key.installation)
+        return new
+    }
+
+    var autoBackupOn: Bool {
+        get { defaults.object(forKey: Key.autoBackup) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.autoBackup) }
+    }
+
+    /// `counter` is `RubatoDb.changeCounter()` at that moment.
+    var lastAutoBackup: (atMs: Int64, counter: UInt32?)? {
+        get {
+            guard let at = defaults.object(forKey: Key.autoBackupAt) as? NSNumber else { return nil }
+            return (at.int64Value, (defaults.object(forKey: Key.autoBackupCounter) as? NSNumber)?.uint32Value)
+        }
+        set {
+            defaults.set(newValue?.atMs, forKey: Key.autoBackupAt)
+            defaults.set(newValue?.counter, forKey: Key.autoBackupCounter)
+        }
     }
 
     public var lastExportAt: Int64? {

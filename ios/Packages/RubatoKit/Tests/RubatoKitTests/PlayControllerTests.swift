@@ -6,6 +6,7 @@ import Testing
 @MainActor
 struct PlayControllerTests {
     private let audio = FakeAudio()
+    private let vibration = FakeVibration()
     private let controller: PlayController
     private let scores = Scores()
     private let measured = Measured()
@@ -23,7 +24,7 @@ struct PlayControllerTests {
             song: PlayableSong(
                 title: "recreate", artist: nil, pcm: silence, chart: DemoChart.build(),
                 rangeStartMs: DemoChart.rangeStartMs, rangeEndMs: DemoChart.rangeEndMs, difficulty: 1),
-            options: PlayOptions(), audio: audio, hitSoundFile: nil,
+            options: PlayOptions(), audio: audio, hitSoundFile: nil, vibration: vibration,
             latencyOf: { device in
                 device.flatMap { measured.offsets[$0] }.map { OutputLatency(offsetMs: $0, basis: .measured) }
                     ?? OutputLatency(offsetMs: 200, basis: .preset)
@@ -92,6 +93,23 @@ struct PlayControllerTests {
         controller.start()
         controller.onHostPaused()
         #expect(controller.phase == .paused(reason: UiText(.s6_reason_left)))
+    }
+
+    /// The points of a line feel lighter than its start, and what was missed is not felt at all.
+    @Test func linesVibrateLighterAfterTheirStartAndMissesDoNot() throws {
+        let game = controller.game
+        let line = try #require(game.notes.lazy.compactMap { note -> LineNote? in if case .line(let line) = note { line } else { nil } }.first)
+        controller.start()
+        frame(at: Double(line.t) + controller.game.compensationMs + PlayController.judgeLagMs)
+        #expect(vibration.hits.isEmpty)
+        let y = Note.line(line).headY(game.sweep)
+        controller.onTouch([TouchEvent(timeMs: Double(line.t), pointerId: 0, action: .down, x: line.x, y: y)])
+        #expect(vibration.hits == [false])
+        for point in line.points {
+            controller.onTouch([TouchEvent(timeMs: Double(point.t - 1), pointerId: 0, action: .move, x: point.x, y: point.y(game.sweep))])
+            frame(at: Double(point.t) + 60 + controller.game.compensationMs + PlayController.judgeLagMs)
+        }
+        #expect(vibration.hits == [false] + line.points.map { _ in true })
     }
 
     /// Judging with the latency of the headphones that were just unplugged would make every tap a miss.

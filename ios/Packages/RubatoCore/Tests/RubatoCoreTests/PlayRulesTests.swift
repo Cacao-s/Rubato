@@ -40,7 +40,7 @@ import Testing
 @Suite struct ResumeRuleTests {
     private func resume(_ pause: Double, _ period: Int64, _ tPre: TPre, _ active: [Int64], _ start: Double) -> Double {
         ResumeRule.resumeFromMs(
-            pauseMs: pause, sweepPeriodMs: period, tPre: tPre, activeStartsMs: active, sessionStartMs: start)
+            pauseMs: pause, passMs: Double(period), tPre: tPre, activeStartsMs: active, sessionStartMs: start)
     }
 
     @Test func rewindsOnePassWhenThatIsAtLeastTwoSeconds() {

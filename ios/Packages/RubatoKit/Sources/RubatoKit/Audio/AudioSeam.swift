@@ -35,8 +35,13 @@ public struct AudioDecodeException: Error, Equatable {
     public init(_ message: String) { self.message = message }
 }
 
-/// The song is not MP3, AAC, ALAC or WAV.
+/// The song is in a format the app does not play.
 public struct UnsupportedSongException: Error, Equatable {
+    public init() {}
+}
+
+/// The song is copy-protected, like an Apple Music download.
+public struct ProtectedSongException: Error, Equatable {
     public init() {}
 }
 
@@ -47,7 +52,15 @@ public protocol SongDecoding: Sendable {
         _ url: URL, startUs: Int64, endUs: Int64, onProgress: @escaping @Sendable (Float) -> Void
     ) async throws -> DecodedPcm
 
-    /// Throws `UnsupportedSongException` or `SongUnavailableException`.
+    /// A piece of any song, fast, for listening only: `decode` is the exact one. Throws like it.
+    func excerpt(_ url: URL, startUs: Int64, endUs: Int64) async throws -> DecodedPcm
+
+    /// Peaks of the whole song, filling up while it is being read, and how much of it is done. Throws like `decode`.
+    func waveform(
+        _ url: URL, durationMs: Int64, buckets: Int, onPeaks: @escaping @Sendable (_ peaks: [Float], _ progress: Float) -> Void
+    ) async throws
+
+    /// Throws `UnsupportedSongException`, `ProtectedSongException`, `AudioDecodeException` or `SongUnavailableException`.
     func info(_ url: URL) async throws -> SongFileInfo
 
     func cover(_ url: URL, maxEdge: Int) async -> CGImage?

@@ -1,5 +1,6 @@
 import Foundation
 import RubatoCore
+import RubatoGenerator
 import Testing
 
 @testable import RubatoEditing
@@ -186,5 +187,22 @@ private func demoChart() -> Chart {
         #expect(LevelFileCodec.defaultFileName("Song A") == "Song A.rubato")
         #expect(LevelFileCodec.defaultFileName("a/b:c*d?e") == "a_b_c_d_e.rubato")
         #expect(LevelFileCodec.defaultFileName("").hasSuffix(".rubato"))
+    }
+
+    @Test func theSoundOfTheSongTravelsAlong() throws {
+        let print = SongPrint(startMs: 4_000, levels: (0..<6_000).map { UInt8($0 % 251) })
+        let song = LevelSong(title: "T", artist: nil, fileName: nil, durationMs: 100_000, print: print)
+        #expect(try LevelFileCodec.decode(try LevelFileCodec.encode(level(song))).song.print == print)
+    }
+
+    @Test(arguments: [JSONValue.string("v9;0;AAAA"), .string(""), .int(3), .null])
+    func aPrintThatCannotBeReadIsIgnored(_ value: JSONValue) throws {
+        let text = try edited { root in
+            guard var song = root["song"]?.objectValue else { return }
+            song["print"] = value
+            root["song"] = .object(song)
+        }
+        let decoded = try LevelFileCodec.decode(text)
+        #expect(decoded.song.print == nil && decoded.song.title == "Song A")
     }
 }

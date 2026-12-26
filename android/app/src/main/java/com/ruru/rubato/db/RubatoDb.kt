@@ -47,10 +47,10 @@ object RubatoDb {
 
     private fun open(context: Context): RubatoDatabase {
         val opened = AndroidSqliteDriver(
-            schema = RubatoDatabase.Schema,
+            schema = RubatoSchema,
             context = context,
             name = FILE,
-            callback = object : AndroidSqliteDriver.Callback(RubatoDatabase.Schema) {
+            callback = object : AndroidSqliteDriver.Callback(RubatoSchema) {
                 override fun onOpen(db: SupportSQLiteDatabase) {
                     super.onOpen(db)
                     db.setForeignKeyConstraintsEnabled(true)

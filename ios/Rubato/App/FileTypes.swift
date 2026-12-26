@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 extension UTType {
     static let rubatoLevel = UTType(exportedAs: "com.zeyanlin.rubato.level")
     static let rubatoBackup = UTType(exportedAs: "com.zeyanlin.rubato.backup")
+    static let songs = [.audio, .mpeg4Movie] + ["ogg", "oga", "opus", "webm"].compactMap { UTType(filenameExtension: $0) }
 }
 
 struct ExportedFile: FileDocument {

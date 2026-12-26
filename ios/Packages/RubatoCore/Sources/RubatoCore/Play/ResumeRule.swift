@@ -2,14 +2,14 @@ public enum ResumeRule {
     public static let minRewindMs = 2_000.0
     public static let countdownBeats = 3
 
-    public static func rewindMs(sweepPeriodMs: Int64, tPre: TPre) -> Double {
-        max(tPre.passes * Double(sweepPeriodMs), minRewindMs)
+    public static func rewindMs(passMs: Double, tPre: TPre) -> Double {
+        max(tPre.passes * passMs, minRewindMs)
     }
 
     public static func resumeFromMs<C: Collection>(
-        pauseMs: Double, sweepPeriodMs: Int64, tPre: TPre, activeStartsMs: C, sessionStartMs: Double
+        pauseMs: Double, passMs: Double, tPre: TPre, activeStartsMs: C, sessionStartMs: Double
     ) -> Double where C.Element == Int64 {
-        let rewind = rewindMs(sweepPeriodMs: sweepPeriodMs, tPre: tPre)
+        let rewind = rewindMs(passMs: passMs, tPre: tPre)
         var target = pauseMs - rewind
         for start in activeStartsMs { target = min(target, Double(start) - rewind) }
         return max(target, sessionStartMs)

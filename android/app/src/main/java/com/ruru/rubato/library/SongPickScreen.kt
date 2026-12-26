@@ -44,6 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ruru.rubato.R
+import com.ruru.rubato.audio.SongTypes
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.db.SongKind
 import com.ruru.rubato.ui.AppViewModel
@@ -54,7 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * S2 選歌（design S2）：音樂清單（MediaStore，只列 MP3）加「從檔案挑選…」（D-09）。
+ * S2 選歌（design S2）：音樂清單（MediaStore）加「從檔案挑選…」（D-09）。
  * 新增遊戲、重新指定音樂、幫匯入的關卡找歌三種用途共用，標題不同；後兩種把同名的歌排最上面。
  */
 @Composable
@@ -78,7 +79,7 @@ fun SongPickScreen(vm: AppViewModel) {
         granted = ok
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.onSongPicked(uri) }
-    val pickFile = { filePicker.launch(arrayOf("audio/*")) }
+    val pickFile = { filePicker.launch(SongTypes.PICKER) }
 
     val title = when (mode) {
         PickMode.NewGame -> stringResource(R.string.s2_title_new)
@@ -162,7 +163,7 @@ private fun ColumnScope.SongList(vm: AppViewModel, query: String, mode: PickMode
     }
     if (loaded.isEmpty()) {
         Explain(
-            text = stringResource(R.string.s2_no_mp3),
+            text = stringResource(R.string.s2_no_songs),
             primary = stringResource(R.string.s2_pick_file_short) to pickFile,
             secondary = stringResource(R.string.s2_back) to vm::closeSongPicker,
         )
@@ -182,7 +183,7 @@ private fun ColumnScope.SongList(vm: AppViewModel, query: String, mode: PickMode
         }
     }
     Text(
-        stringResource(R.string.s2_only_mp3),
+        stringResource(R.string.s2_listed),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(top = 4.dp),

@@ -20,6 +20,7 @@ public enum Screen: Sendable {
     case result
     case appSettings
     case edit
+    case records
 }
 
 public enum GenerationUi: Sendable {
@@ -64,10 +65,12 @@ public final class AppModel: ObservableObject {
     public let resources: AppResources
     public let licenses: LicenseCatalog
     public let backup: BackupModel
+    public let background: BackgroundModel
 
     private let env: AppEnvironment
     private let db: RubatoDb
     private let bestRecords: BestRecordRepository
+    private let playRecords: PlayRecordRepository
     private let chartStore: DbChartStore
     private let draftStore: DbEditDraftStore
     private let gameSettings: DbGameSettingsStore
@@ -75,6 +78,7 @@ public final class AppModel: ObservableObject {
     private let files: SongFiles
     private let generator: any ChartGenerating
     private let levels: LevelTransfer
+    private let listener: SongListener
 
     @Published public private(set) var screen = Screen.games {
         didSet { screenChanged(from: oldValue) }
@@ -115,6 +119,8 @@ public final class AppModel: ObservableObject {
     @Published public private(set) var editor: EditorController?
     @Published public private(set) var sharing: GameListItem?
     @Published public private(set) var importDraft: ImportDraft?
+    /// Set while S18 is open.
+    @Published public private(set) var records: RecordsModel?
 
     private var pickReturn = Screen.games
     private var generationJob: Task<Void, Never>?
@@ -132,6 +138,7 @@ public final class AppModel: ObservableObject {
         let games = GameRepository(db)
         self.games = games
         bestRecords = BestRecordRepository(db, games)
+        playRecords = PlayRecordRepository(db)
         chartStore = DbChartStore(db, games)
         draftStore = DbEditDraftStore(db)
         gameSettings = DbGameSettingsStore(db)
@@ -141,18 +148,23 @@ public final class AppModel: ObservableObject {
         resources = env.resources
         licenses = LicenseCatalog(env.resources)
         files = SongFiles(root: env.directory, resources: env.resources, library: env.library)
+        listener = SongListener(files: files, decoder: env.decoder)
         generator = env.generator ?? GenerationPipeline(files: files, decoder: env.decoder)
         levels = LevelTransfer(games: games, appVersion: env.appVersion, directory: env.temporaryDirectory)
         settingsState = SettingsState(
-            games: gameSettings, device: device, audio: env.audio, localizer: env.localizer,
+            games: gameSettings, device: device, audio: env.audio, vibration: env.vibration, localizer: env.localizer,
             maxRefreshRate: env.maxRefreshRate)
         theme = settingsState.theme.colors
+        background = BackgroundModel(settings: settingsState, store: BackgroundStore(db))
+        let manager = BackupManager(db: db, files: files, appVersion: env.appVersion, directory: env.temporaryDirectory)
         backup = BackupModel(
-            manager: BackupManager(
-                db: db, files: files, appVersion: env.appVersion, directory: env.temporaryDirectory),
-            games: games, device: device, nowMs: env.nowMs)
+            manager: manager, games: games, device: device,
+            auto: env.cloud.map { [games, device] in
+                AutoBackup(cloud: $0, manager: manager, games: games, device: device, deviceName: env.deviceName, nowMs: env.nowMs)
+            }, nowMs: env.nowMs)
         backup.onRestored = { [weak self] in await self?.restored(gameCount: $0) }
         settingsState.onThemeChanged = { [weak self] in self?.theme = $0.colors }
+        settingsState.onSpeedChanged = { [weak self] in self?.reload() }
         env.audio.watchInterruptions { [weak self] _ in self?.audioInterrupted() }
         startJob = Task { [weak self] in await self?.start() }
     }
@@ -245,6 +257,13 @@ public final class AppModel: ObservableObject {
         selectedId = list.first?.id
     }
 
+    /// The line speed of one game; nil goes back to the speed of the settings.
+    public func setSpeed(_ id: String, _ speed: PlaySpeed?) {
+        Task {
+            try? await offMain { [games] in try games.setSpeed(id, speed) }
+        }
+    }
+
     public func deleteGame(_ id: String) {
         Task {
             try? await offMain { [games, prefs, files] in
@@ -300,6 +319,8 @@ public final class AppModel: ObservableObject {
             preview.read(song.uri, durationMs: song.durationMs)
         }
         if screen != .songPick { songPick = nil }
+        if screen != .records { records = nil }
+        if screen == .games { background.reset() }
     }
 
     // MARK: Picking a song (S2)
@@ -373,10 +394,12 @@ public final class AppModel: ObservableObject {
                     rangeLengthMs = min(Self.defaultLengthMs, info.durationMs)
                     screen = .range
                 case .reassign(let gameId, let label): await onReassignPicked(gameId, label, info)
-                case .importFind(let label): onImportSongPicked(label, info)
+                case .importFind(let label): await onImportSongPicked(label, info)
                 }
             } catch is UnsupportedSongException {
-                message = Notice(UiText(.s1_msg_mp3_only), problem: true)
+                message = Notice(UiText(.s1_msg_unsupported), problem: true)
+            } catch is ProtectedSongException {
+                message = Notice(UiText(.s1_msg_protected), problem: true)
             } catch {
                 message = Notice(UiText(.s1_msg_unreadable), problem: true)
             }
@@ -399,17 +422,43 @@ public final class AppModel: ObservableObject {
     // MARK: Song mismatch (S16), reassigning
 
     private func onReassignPicked(_ gameId: String, _ label: SongLabel, _ info: SongInfo) async {
-        let mismatch = SongMatch.check(
-            oldTitle: label.title, oldDurationMs: label.durationMs, newTagTitle: info.tagTitle,
-            newDurationMs: info.durationMs)
-        guard let mismatch else {
-            await applyReassign(gameId, info)
+        let print = await songPrint(gameId)
+        let row = try? await offMain { [games] in try games.row(gameId) }
+        let verdict = await compare(info.ref, with: print, label, level: try? row?.level())
+        guard let mismatch = verdict.mismatch else {
+            await applyReassign(gameId, info, offsetMs: verdict.offsetMs)
             return
         }
         mismatchPrompt = SongMismatchPrompt(
             old: label, info: info, mismatch: mismatch,
             use: { [weak self] in Task { await self?.applyReassign(gameId, info) } },
             discard: { [weak self] in Task { await self?.releaseUnused(info.uri) } })
+    }
+
+    private func compare(
+        _ song: SongRef, with print: SongPrint?, _ label: SongLabel, level: EditState?
+    ) async -> SongVerdict {
+        let metadata = SongMatch.check(
+            oldTitle: label.title, oldDurationMs: label.durationMs, newTagTitle: song.title,
+            newDurationMs: song.durationMs)
+        var heard: SongPrint.Match?
+        if let print { heard = await listener.compare(print, with: song.uri, durationMs: song.durationMs) }
+        let verdict = SongVerdict.of(metadata: metadata, heard: heard)
+        if verdict.offsetMs != 0, level?.shifted(byMs: verdict.offsetMs) == nil {
+            return .differs(metadata ?? SongMismatch(titleDiffers: false, durationDiffers: false, soundDiffers: true))
+        }
+        return verdict
+    }
+
+    /// What the song of a game sounds like. Games from before prints existed get theirs from the song, if it is still there.
+    private func songPrint(_ gameId: String) async -> SongPrint? {
+        guard let row = try? await offMain({ [games] in try games.row(gameId) }) else { return nil }
+        if let known = row.songPrint.flatMap(SongPrint.init(text:)) { return known }
+        guard let uri = row.songUri,
+            let made = await listener.print(uri, startMs: row.rangeStartMs, endMs: row.rangeEndMs)
+        else { return nil }
+        try? await offMain { [games] in try games.setSongPrint(gameId, made) }
+        return made
     }
 
     public func confirmMismatch() {
@@ -425,18 +474,16 @@ public final class AppModel: ObservableObject {
         prompt.discard()
     }
 
-    private func applyReassign(_ gameId: String, _ info: SongInfo) async {
+    private func applyReassign(_ gameId: String, _ info: SongInfo, offsetMs: Int64 = 0) async {
         let ref = info.ref
         do {
             let outcome = try await offMain { [games, files] in
-                let outcome = try games.reassignSong(gameId, ref)
+                let outcome = try games.reassignSong(gameId, ref, offsetMs: offsetMs)
                 if let old = outcome.oldUri, old != ref.uri, try games.usageOf(old) == 0 { files.release(old) }
                 return outcome
             }
             await loadList()
-            message = Notice(
-                outcome.others > 0 ? UiText(.s1_msg_reassigned_others, .int(outcome.others)) : UiText(.s1_msg_reassigned),
-                problem: false)
+            message = Notice(Self.reassigned(outcome, aligned: offsetMs != 0), problem: false)
         } catch {
             message = Notice(UiText(.s1_msg_unreadable), problem: true)
             return
@@ -445,11 +492,18 @@ public final class AppModel: ObservableObject {
         case .prepare: openPrepare(gameId)
         case .edit:
             if let editor, editor.gameId == gameId {
-                editor.onSongReassigned(ref.uri, tagTitle: ref.title, durationMs: ref.durationMs)
+                editor.onSongReassigned(ref.uri, tagTitle: ref.title, durationMs: ref.durationMs, offsetMs: offsetMs)
             }
             screen = .edit
         default: screen = .games
         }
+    }
+
+    private static func reassigned(_ outcome: Reassigned, aligned: Bool) -> UiText {
+        if outcome.others > 0 {
+            return UiText(aligned ? .s1_msg_reassigned_others_aligned : .s1_msg_reassigned_others, .int(outcome.others))
+        }
+        return UiText(aligned ? .s1_msg_reassigned_aligned : .s1_msg_reassigned)
     }
 
     // MARK: Sharing (S12)
@@ -471,6 +525,7 @@ public final class AppModel: ObservableObject {
 
     /// The level for the system's save sheet. Report back with `levelSaved(_:)`.
     public func levelFile(_ gameId: String) async -> BuiltLevel? {
+        _ = await songPrint(gameId)
         do {
             return try await offMain { [levels, now = env.nowMs()] in try levels.build(gameId, nowMs: now) }
         } catch {
@@ -509,6 +564,7 @@ public final class AppModel: ObservableObject {
                 importDraft = draft
                 message = nil
                 screen = .importLevel
+                if let song = draft.song { await listen(to: song, for: draft) }
             } catch {
                 let tooNew = (error as? LevelFileException)?.problem == .tooNew
                 message = Notice(UiText(tooNew ? .s12_err_too_new : .s12_err_not_level), problem: true)
@@ -524,26 +580,35 @@ public final class AppModel: ObservableObject {
         return a.equalsIgnoringCase(b) && abs(level.durationMs - mine.durationMs) <= SongMatch.durationToleranceMs
     }
 
+    private func listen(to song: SongRef, for draft: ImportDraft) async {
+        draft.verdict = nil
+        draft.listening = true
+        let verdict = await compare(song, with: draft.level.song.print, draft.label, level: draft.state)
+        guard draft.song == song else { return }
+        draft.verdict = verdict
+        draft.listening = false
+    }
+
     public func openImportSongPicker() {
         guard let draft = importDraft else { return }
         openSongPicker(.importFind(label: draft.label))
     }
 
-    private func onImportSongPicked(_ label: SongLabel, _ info: SongInfo) {
+    private func onImportSongPicked(_ label: SongLabel, _ info: SongInfo) async {
         guard let draft = importDraft else { return }
         let ref = info.ref
+        let verdict = await compare(ref, with: draft.level.song.print, label, level: draft.state)
         let use = { [weak self] in
             guard let self else { return }
             let previous = draft.song
             draft.song = ref
+            draft.verdict = verdict
+            draft.listening = false
             draft.sameSongTitle = nil
             self.screen = .importLevel
             if let previous, previous.uri != ref.uri { Task { await self.releaseUnused(previous.uri) } }
         }
-        let mismatch = SongMatch.check(
-            oldTitle: label.title, oldDurationMs: label.durationMs, newTagTitle: info.tagTitle,
-            newDurationMs: info.durationMs)
-        guard let mismatch else {
+        guard let mismatch = verdict.mismatch else {
             use()
             return
         }
@@ -555,9 +620,9 @@ public final class AppModel: ObservableObject {
     /// Always adds a game, with the chosen song or without one.
     public func confirmImport(withSong: Bool) {
         guard let draft = importDraft, !draft.busy, draft.createdId == nil else { return }
-        if withSong, draft.song == nil { return }
+        if withSong, draft.song == nil || draft.listening { return }
         let chosen = withSong ? draft.song : nil
-        let level = draft.level
+        let level = draft.shifted(byMs: withSong ? draft.verdict?.offsetMs ?? 0 : 0)
         let label = draft.label
         draft.busy = true
         Task {
@@ -566,7 +631,7 @@ public final class AppModel: ObservableObject {
                 let id = try await offMain { [games, now = env.nowMs()] in
                     try games.create(
                         chosen, rangeStartMs: level.rangeStartMs, rangeEndMs: level.rangeEndMs, chart: level.chart,
-                        nowMs: now, label: label)
+                        nowMs: now, label: label, print: level.song.print)
                 }
                 await loadList()
                 selectedId = id
@@ -613,7 +678,8 @@ public final class AppModel: ObservableObject {
                 try Task.checkCancellation()
                 let ref = info.ref
                 let id = try await offMain { [games, now = env.nowMs()] in
-                    try games.create(ref, rangeStartMs: start, rangeEndMs: end, chart: generated.song.chart, nowMs: now)
+                    try games.create(ref, rangeStartMs: start, rangeEndMs: end, chart: generated.song.chart, nowMs: now,
+                        print: generated.print)
                 }
                 if Task.isCancelled { return }
                 createdGameId = id
@@ -662,9 +728,12 @@ public final class AppModel: ObservableObject {
         screen = .prepare
         state.job = Task {
             do {
-                let (stored, chart, best) = try await offMain { [games, bestRecords] in
+                let (stored, chart, best, printed) = try await offMain { [games, bestRecords] in
                     guard let stored = try games.chart(gameId) else { throw GameMissingError(id: gameId) }
-                    return (stored, try ChartJson.decode(stored.chartJson), try bestRecords.get(gameId))
+                    let chart = SpeedLayout.apply(
+                        try ChartJson.decode(stored.chartJson), speed: game.speed, rangeStartMs: game.rangeStartMs,
+                        rangeEndMs: game.rangeEndMs)
+                    return (stored, chart, try bestRecords.get(gameId, game.speed), try games.songPrint(gameId) != nil)
                 }
                 try Task.checkCancellation()
                 state.chart = chart
@@ -673,6 +742,8 @@ public final class AppModel: ObservableObject {
                 state.pcm = try await decodeRange(of: game) { value in
                     Task { @MainActor in state.progress = max(state.progress, value) }
                 }
+                if !printed, let pcm = state.pcm { await rememberSound(of: game, pcm) }
+                await background.prepare()
                 try Task.checkCancellation()
                 state.hasMusic = state.pcm != nil
                 state.progress = 1
@@ -684,6 +755,14 @@ public final class AppModel: ObservableObject {
                 screen = .games
                 message = Notice(UiText(.s1_msg_game_unreadable), problem: true)
             }
+        }
+    }
+
+    /// Games from before prints existed get theirs the first time they are played.
+    private func rememberSound(of game: GameListItem, _ pcm: DecodedPcm) async {
+        try? await offMain { [games] in
+            guard let print = SongListener.print(pcm, startMs: game.rangeStartMs, endMs: game.rangeEndMs) else { return }
+            try games.setSongPrint(game.id, print)
         }
     }
 
@@ -782,7 +861,7 @@ public final class AppModel: ObservableObject {
         beginPlay(
             PlayableSong(
                 title: game.title, artist: game.artist, pcm: state.pcm, chart: chart, rangeStartMs: game.rangeStartMs,
-                rangeEndMs: game.rangeEndMs, difficulty: game.difficulty),
+                rangeEndMs: game.rangeEndMs, difficulty: game.difficulty, speed: game.speed),
             gameId: game.id, songUri: game.song?.uri)
         state.pcm = nil
     }
@@ -811,7 +890,7 @@ public final class AppModel: ObservableObject {
         let hasMusic = song.pcm != nil
         play = PlayController(
             song: song, options: options, audio: env.audio, hitSoundFile: theme.hitSoundFile.map(resources.url),
-            isTrial: isTrial,
+            isTrial: isTrial, vibration: saved.haptic ? env.vibration : nil,
             latencyOf: { [weak self] in
                 self?.latency($0, hasMusic: hasMusic) ?? OutputLatency(offsetMs: DefaultLatency.touchOnlyMs, basis: .touchOnly)
             }
@@ -826,7 +905,9 @@ public final class AppModel: ObservableObject {
         Task {
             var update: BestUpdate?
             if let gameId {
-                update = try? await offMain { [bestRecords] in try bestRecords.record(gameId, summary) }
+                update = try? await offMain { [bestRecords, now = env.nowMs()] in
+                    try bestRecords.record(gameId, song.speed, summary, nowMs: now)
+                }
             }
             result = ResultUi(song: song.withoutMusic(), summary: summary, gameId: gameId, songUri: songUri, best: update)
             endPlay()
@@ -856,6 +937,17 @@ public final class AppModel: ObservableObject {
         play = nil
     }
 
+    // MARK: Records (S18)
+
+    public func openRecords(_ gameId: String) {
+        guard let game = list.first(where: { $0.id == gameId }) else { return }
+        let opened = RecordsModel(game: game, store: playRecords)
+        records = opened
+        message = nil
+        screen = .records
+        Task { await opened.load() }
+    }
+
     // MARK: Editing (S8)
 
     public func openEditor(_ gameId: String) {
@@ -863,12 +955,13 @@ public final class AppModel: ObservableObject {
             let loaded: (game: StoredGame?, draft: EditDraft?, best: Bool)
             do {
                 loaded = try await offMain { [chartStore, draftStore, bestRecords] in
-                    (try chartStore.load(gameId), try draftStore.load(gameId), try bestRecords.get(gameId) != nil)
+                    (try chartStore.load(gameId), try draftStore.load(gameId), try bestRecords.exists(gameId))
                 }
             } catch {
                 message = Notice(UiText(.s1_msg_game_unreadable), problem: true)
                 return
             }
+            await background.prepare()
             if let stored = loaded.game { showEditor(stored, draft: loaded.draft, hasBestRecord: loaded.best) }
         }
     }
@@ -935,7 +1028,15 @@ public final class AppModel: ObservableObject {
     }
 
     /// The app went to the background (scene phase `background`).
-    public func onHostStopped() { editor?.onHostStopped() }
+    public func onHostStopped() {
+        editor?.onHostStopped()
+        guard let auto = backup.auto else { return }
+        let token = env.background.begin("backup")
+        Task {
+            await auto.run()
+            env.background.end(token)
+        }
+    }
 
     /// The app is in front again (scene phase `active`).
     public func onHostResumed() {

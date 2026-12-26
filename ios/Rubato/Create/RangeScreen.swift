@@ -17,7 +17,7 @@ struct RangeScreen: View {
         let end = start + model.rangeLengthMs
         return RangeView(
             song: song, startMs: start, endMs: end, waveform: preview.waveform, readProgress: preview.progress.map(Double.init),
-            noWaveform: preview.tooLong, canPreview: preview.canPreview, previewing: preview.previewing, previewNotice: preview.notice?.text(), problem: problem,
+            noWaveform: preview.unreadable, canPreview: preview.canPreview, previewing: preview.previewing, previewNotice: preview.notice?.text(), problem: problem,
             onChange: { start, end in
                 preview.stop()
                 model.rangeStartMs = start

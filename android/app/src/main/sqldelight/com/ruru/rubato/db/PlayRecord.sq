@@ -1,0 +1,9 @@
+insertPlay:
+INSERT INTO play_record(
+  id, game_id, played_at, chart_rev, speed, score, rank, max_combo, perfect, great, good, miss
+) VALUES ?;
+
+playRecords:
+SELECT r.*, g.song_uri, g.song_title, g.song_artist, g.song_file_name, g.song_duration_ms
+FROM play_record r JOIN game g ON g.id = r.game_id
+ORDER BY r.played_at DESC, r.rowid DESC;

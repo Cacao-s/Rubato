@@ -74,7 +74,7 @@ internal class Placer(
 
     private val placed = ArrayList<Placed>()
     private var longestMs = 0.0
-    private val leadMs = rules.tPre.passes * rules.sweep.periodMs
+    private val leadMs = rules.tPre.passes * rules.sweep.passMs
     private val xs: List<Double> = candidateXs(config.xStep)
 
     val notes: List<Note> get() = placed.map { it.note }
@@ -133,6 +133,26 @@ internal class Placer(
             }
         }
         return best
+    }
+
+    /** Adds a finished note where it is, or as little to the side as its neighbours allow. */
+    fun settle(note: Note): Note {
+        val still = rules.shapeOf(note)
+        val near = nearby(still.from, still.to).map { it.shape }
+        var best: Note? = null
+        var fewest = Int.MAX_VALUE
+        for (x in listOf(note.x) + xs.sortedBy { abs(it - note.x) }) {
+            val moved = note.movedTo(x)
+            if (!rules.inBounds(moved)) continue
+            val shape = rules.shapeOf(moved)
+            val clashes = near.count { rules.conflict(shape, it) != null }
+            if (clashes < fewest) {
+                best = moved
+                fewest = clashes
+            }
+            if (clashes == 0) break
+        }
+        return (best ?: rules.clearOfPause(note)).also(::add)
     }
 
     /** 同時的兩個點擊：左右對稱一起找（[a] 在左半邊），找不到回傳 null */
@@ -271,6 +291,14 @@ internal class Placer(
 internal fun round3(value: Double): Double = (value * 1000.0).roundToLong() / 1000.0
 
 internal fun round1(value: Double): Double = (value * 10.0).roundToLong() / 10.0
+
+internal fun Note.movedTo(x: Double): Note = when {
+    x == this.x -> this
+    this is TapNote -> copy(x = x)
+    this is HoldNote -> copy(x = x)
+    this is LineNote -> copy(x = x, points = points.map { it.copy(x = round3(it.x + x - this.x)) })
+    else -> error("unknown note")
+}
 
 internal fun Note.withEnabled(enabled: Boolean): Note = when (this) {
     is TapNote -> copy(enabled = enabled)

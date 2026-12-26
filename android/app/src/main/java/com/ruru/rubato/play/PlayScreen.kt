@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,8 +46,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -103,21 +110,16 @@ fun PlayScreen(controller: PlayController, onCalibrate: () -> Unit, onExit: () -
         val wide = maxWidth / maxHeight > aspect
         val playWidth = if (wide) maxHeight * aspect else maxWidth
         val playHeight = if (wide) maxHeight else maxWidth / aspect
-        val left = (maxWidth - playWidth) / 2
         val top = (maxHeight - playHeight) / 2
-        // 暫停鍵整個落在不放節奏點的範圍裡（Geometry.PAUSE_RIGHT、PAUSE_BOTTOM）；遊玩區比 360 dp 矮時才會縮小
-        val pauseSize = minOf(
-            PAUSE_DP,
-            playWidth * Geometry.PAUSE_RIGHT.toFloat() - PAUSE_LEFT_DP,
-            playHeight * Geometry.PAUSE_BOTTOM.toFloat() - PAUSE_TOP_DP,
-        )
+        val corner = maxOf(CORNER_LEFT_DP, WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(LocalLayoutDirection.current))
 
         when (val phase = controller.phase) {
             PlayPhase.Playing -> if (controller.isTrial) {
                 val height = minOf(TRIAL_END_DP, playHeight * Geometry.TOP_BAND.toFloat() - TRIAL_TOP_DP)
-                EndTrialButton(Modifier.offset(left + PAUSE_LEFT_DP, top + TRIAL_TOP_DP).height(height)) { controller.pause() }
+                EndTrialButton(Modifier.offset(corner, top + TRIAL_TOP_DP).height(height)) { controller.pause() }
             } else {
-                PauseButton(Modifier.offset(left + PAUSE_LEFT_DP, top + PAUSE_TOP_DP).size(pauseSize)) {
+                val firstNoteTop = top + playHeight * (Geometry.Y_TOP - Geometry.NOTE_RADIUS).toFloat()
+                PauseButton(Modifier.offset(corner).size(PAUSE_WIDTH_DP, firstNoteTop.coerceIn(PAUSE_MIN_DP, PAUSE_MAX_DP))) {
                     UiSound.button()
                     controller.pause()
                 }
@@ -141,17 +143,19 @@ fun PlayScreen(controller: PlayController, onCalibrate: () -> Unit, onExit: () -
     }
 }
 
-private val PAUSE_DP = 48.dp
-private val PAUSE_LEFT_DP = 8.dp
-private val PAUSE_TOP_DP = 6.dp
+private val CORNER_LEFT_DP = 8.dp
+private val PAUSE_WIDTH_DP = 48.dp
+private val PAUSE_MIN_DP = 36.dp
+private val PAUSE_MAX_DP = 48.dp
 private val TRIAL_END_DP = 40.dp
 private val TRIAL_TOP_DP = 2.dp
 
-/** 左上角暫停鍵，按的範圍 48 dp（design S5〈顯示〉）；Compose 疊在遊玩區上面，節奏點蓋不到 */
+/** 左上角暫停鍵，上緣就是螢幕邊，下緣不到第一排節奏點；Compose 疊在遊玩區上面，節奏點蓋不到 */
 @Composable
 private fun PauseButton(modifier: Modifier, onClick: () -> Unit) {
+    val label = stringResource(R.string.s5_pause)
     Box(
-        modifier.clickable(onClick = onClick),
+        modifier.clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {

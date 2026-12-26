@@ -6,7 +6,7 @@
     import os
 
     /// Plays the demo level by itself and measures it. Launch with `-playDemo YES`, and optionally `-playDemoTheme theme_2`
-    /// and `-playDemoSeconds 60`. One line every ten seconds and a total go to the log (category `play-demo`) and to
+    /// `-playDemoSpeed 150`, `-playDemoPicture <image file>` and `-playDemoSeconds 60`. One line every ten seconds and a total go to the log (category `play-demo`) and to
     /// Library/Caches/play-demo.log. `-generateDemo YES` first times the making of a level from 90 s of the demo song, without saving it.
     /// `-playDemoOutput YES` instead starts the demo level and, two seconds later, acts as if Bluetooth headphones were connected.
     @MainActor
@@ -31,6 +31,8 @@
             if defaults.bool(forKey: "generateDemo") { await timeGeneration() }
             guard defaults.bool(forKey: "playDemo"), let model else { return }
             if let theme = defaults.string(forKey: "playDemoTheme") { model.settingsState.setTheme(theme) }
+            if let speed = PlaySpeed(rawValue: defaults.integer(forKey: "playDemoSpeed")) { model.settingsState.setSpeed(speed) }
+            if let path = defaults.string(forKey: "playDemoPicture") { await model.background.choose(FileManager.default.contents(atPath: path)) }
             if defaults.bool(forKey: "playDemoOutput") {
                 let controller = await start(model)
                 await pause(ms: 2_000)

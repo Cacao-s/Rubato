@@ -38,7 +38,7 @@ public final class EditorRenderer {
 
     public func drawBackdrop(_ context: inout GraphicsContext, layout: PlayLayout, sweep: Sweep) {
         let scale = context.environment.displayScale
-        if let backdrop = BackdropCache.shared.image(theme, layout: layout, sweep: sweep, picture: nil, scale: scale) {
+        if let backdrop = BackdropCache.shared.image(theme, layout: layout, sweep: sweep, art: nil, picture: nil, scale: scale) {
             context.draw(Image(decorative: backdrop, scale: scale), in: CGRect(origin: .zero, size: layout.surfaceSize))
         }
         let top = layout.py(sweep.yTop)

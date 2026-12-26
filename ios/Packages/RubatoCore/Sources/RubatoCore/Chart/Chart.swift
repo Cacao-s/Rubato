@@ -21,6 +21,20 @@ public struct Chart: Equatable, Sendable {
     public func playableNotes(rangeStartMs: Int64, rangeEndMs: Int64) -> [Note] {
         notes.filter { $0.enabled && $0.t >= rangeStartMs && $0.t < rangeEndMs }
     }
+
+    /// The chart for a copy of the song in which every moment comes `offset` later.
+    /// What would come before the beginning of that copy is left out.
+    public func shifted(byMs offset: Int64) -> Chart {
+        var chart = self
+        chart.timing.beats = timing.beats.map { $0 + offset }
+        chart.sweep.originMs += offset
+        chart.analyzed = analyzed.compactMap { span in
+            let end = span.endMs + offset
+            return end <= 0 ? nil : AnalyzedSpan(startMs: max(span.startMs + offset, 0), endMs: end, gen: span.gen, cfg: span.cfg)
+        }
+        chart.notes = notes.compactMap { $0.t + offset < 0 ? nil : $0.shifted(byMs: offset) }
+        return chart
+    }
 }
 
 public struct Timing: Equatable, Sendable {
@@ -43,14 +57,31 @@ public struct Sweep: Equatable, Sendable {
     public var yTop: Double
     public var yBot: Double
     public var firstDir: SweepDirection
+    /// Chosen by the player for one game; a level file does not carry it.
+    public var speed: PlaySpeed
 
-    public init(periodMs: Int64, originMs: Int64, yTop: Double, yBot: Double, firstDir: SweepDirection) {
+    public init(
+        periodMs: Int64, originMs: Int64, yTop: Double, yBot: Double, firstDir: SweepDirection, speed: PlaySpeed = .normal
+    ) {
         self.periodMs = periodMs
         self.originMs = originMs
         self.yTop = yTop
         self.yBot = yBot
         self.firstDir = firstDir
+        self.speed = speed
     }
+
+    /// Length of one pass at the chosen speed.
+    public var passMs: Double { Double(periodMs) / speed.factor }
+}
+
+/// How fast the judgement line moves. The raw value is a percentage, as stored in the database.
+public enum PlaySpeed: Int, CaseIterable, Sendable {
+    case normal = 100
+    case fast = 150
+    case double = 200
+
+    public var factor: Double { Double(rawValue) / 100 }
 }
 
 public enum SweepDirection: String, CaseIterable, Sendable {
@@ -160,6 +191,21 @@ public enum Note: Equatable, Sendable {
         switch self {
         case .tap, .hold: 1
         case .line(let n): 1 + n.points.count
+        }
+    }
+
+    public func shifted(byMs offset: Int64) -> Note {
+        switch self {
+        case .tap(var n):
+            n.t += offset
+            return .tap(n)
+        case .hold(var n):
+            n.t += offset
+            return .hold(n)
+        case .line(var n):
+            n.t += offset
+            n.points = n.points.map { LinePoint(t: $0.t + offset, x: $0.x) }
+            return .line(n)
         }
     }
 }

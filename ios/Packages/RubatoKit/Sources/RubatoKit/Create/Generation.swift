@@ -43,10 +43,12 @@ public struct Generated: Sendable {
     public let generateMs: Int64
     /// Why an AI model did not run; the rules then fall back.
     public let modelProblems: [String]
+    /// What the song sounds like in the range; nil when that says nothing.
+    public let print: SongPrint?
 
     public init(
         song: PlayableSong, counts: NoteCounts, decodeMs: Int64, analysisMs: Int64, modelMs: Int64, generateMs: Int64,
-        modelProblems: [String]
+        modelProblems: [String], print: SongPrint? = nil
     ) {
         self.song = song
         self.counts = counts
@@ -55,6 +57,7 @@ public struct Generated: Sendable {
         self.modelMs = modelMs
         self.generateMs = generateMs
         self.modelProblems = modelProblems
+        self.print = print
     }
 }
 
@@ -139,6 +142,7 @@ public struct GenerationPipeline: ChartGenerating {
                 rangeEndMs: endMs, difficulty: generated.difficulty),
             counts: ChartStats.counts(playable),
             decodeMs: Int64((t1 - t0) / 1_000_000), analysisMs: Int64((t2 - t1) / 1_000_000), modelMs: Int64((t3 - t2) / 1_000_000),
-            generateMs: Int64((t4 - t3) / 1_000_000), modelProblems: model.problems)
+            generateMs: Int64((t4 - t3) / 1_000_000), modelProblems: model.problems,
+            print: SongListener.print(pcm, startMs: startMs, endMs: endMs))
     }
 }

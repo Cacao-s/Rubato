@@ -95,13 +95,14 @@ struct DisclosureRow: View {
 struct ActionRow: View {
     @Environment(\.appTheme) private var theme
     let title: String
+    var detail: String?
     let systemImage: String
     let id: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            PanelRow(title) {
+            PanelRow(title, detail: detail) {
                 Image(systemName: systemImage)
                     .type(.body, weight: .medium)
                     .foregroundStyle(theme.tint)

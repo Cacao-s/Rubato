@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import RubatoCore
 import RubatoEditing
+import RubatoGenerator
 
 public struct BuiltLevel: Equatable, Sendable {
     public let fileName: String
@@ -18,6 +19,9 @@ public final class ImportDraft: ObservableObject {
     @Published public internal(set) var sameSongTitle: String?
     @Published public internal(set) var createdId: String?
     @Published public internal(set) var busy = false
+    /// How the chosen song compares with the one of the level; nil without a song, or while listening to it.
+    @Published public internal(set) var verdict: SongVerdict?
+    @Published public internal(set) var listening = false
 
     init(level: LevelFile) { self.level = level }
 
@@ -30,13 +34,17 @@ public final class ImportDraft: ObservableObject {
             durationMs: level.song.durationMs)
     }
 
-    /// Nil while no song is chosen or when it matches the level.
-    public var mismatch: SongMismatch? {
-        song.flatMap {
-            SongMatch.check(
-                oldTitle: level.song.title, oldDurationMs: level.song.durationMs, newTagTitle: $0.title,
-                newDurationMs: $0.durationMs)
-        }
+    var state: EditState { EditState(level.chart, level.rangeStartMs, level.rangeEndMs) }
+
+    /// The level for a song in which every moment comes `offset` later.
+    func shifted(byMs offset: Int64) -> LevelFile {
+        guard offset != 0, let moved = state.shifted(byMs: offset) else { return level }
+        var next = level
+        next.chart = moved.chart
+        next.rangeStartMs = moved.rangeStartMs
+        next.rangeEndMs = moved.rangeEndMs
+        next.song.print = level.song.print?.shifted(byMs: offset)
+        return next
     }
 }
 
@@ -56,7 +64,8 @@ public struct LevelTransfer: Sendable {
         let file = LevelFile(
             appVersion: appVersion, exportedAt: nowMs,
             song: LevelSong(
-                title: row.songTitle, artist: row.songArtist, fileName: row.songFileName, durationMs: row.songDurationMs),
+                title: row.songTitle, artist: row.songArtist, fileName: row.songFileName, durationMs: row.songDurationMs,
+                print: row.songPrint.flatMap(SongPrint.init(text:))),
             rangeStartMs: row.rangeStartMs, rangeEndMs: row.rangeEndMs, chart: try ChartJson.decode(row.chartJson))
         let label = row.songTitle ?? row.songFileName?.droppingExtension() ?? "rubato"
         return BuiltLevel(

@@ -4,7 +4,7 @@ import RubatoRender
 import SwiftUI
 
 enum SettingsPage: Hashable {
-    case calibrate, touchTest, backup, howTo, about
+    case background, calibrate, touchTest, backup, howTo, about
 }
 
 struct SettingsView: View {
@@ -63,6 +63,19 @@ struct SettingsView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
+        Hairline()
+        DisclosureRow(title: tr(.settings_background), detail: tr(settings.game.background.on ? .background_own : .background_theme), id: "s9.background") {
+            onOpen(.background)
+        }
+        Hairline()
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr(.settings_speed)).type(.body).foregroundStyle(theme.text)
+            ChoiceStrip(
+                options: PlaySpeed.allCases.map { .init(value: $0, title: speedText($0), id: "s9.speed.\($0.rawValue)") }, selection: settings.game.speed,
+                onSelect: settings.setSpeed)
+        }
         .padding(.vertical, 12)
         Hairline()
         toggle(.settings_hit_sound, id: "s9.hitSound", isOn: Binding { settings.game.hitSound } set: { settings.setHitSound($0) })
@@ -70,6 +83,10 @@ struct SettingsView: View {
         toggle(
             .settings_hit_sound_bluetooth, id: "s9.hitSoundBluetooth",
             isOn: Binding { settings.game.hitSoundBluetooth } set: { settings.setHitSoundBluetooth($0) })
+        if settings.canVibrate {
+            Hairline()
+            toggle(.settings_haptic, id: "s9.haptic", isOn: Binding { settings.game.haptic } set: { settings.setHaptic($0) })
+        }
         Hairline()
         toggle(.settings_ui_sound, id: "s9.uiSound", isOn: Binding { settings.game.uiSound } set: { settings.setUiSound($0) })
     }

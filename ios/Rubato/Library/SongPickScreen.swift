@@ -1,5 +1,6 @@
 import RubatoKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SongPickScreen: View {
     @Environment(\.openURL) private var openURL
@@ -18,7 +19,7 @@ struct SongPickScreen: View {
             }
             .task { await pick.load() }
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.audio]) { model.onSongFilePicked(try? $0.get()) }
+        .fileImporter(isPresented: $picking, allowedContentTypes: UTType.songs) { model.onSongFilePicked(try? $0.get()) }
     }
 
     private func content(_ pick: SongPickModel) -> SongPickContent {

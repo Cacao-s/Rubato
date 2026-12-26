@@ -20,10 +20,11 @@ public struct PlayableSong: Sendable {
     public let rangeStartMs: Int64
     public let rangeEndMs: Int64
     public let difficulty: Int
+    public let speed: PlaySpeed
 
     public init(
         title: String?, artist: String?, pcm: DecodedPcm?, chart: Chart, rangeStartMs: Int64, rangeEndMs: Int64,
-        difficulty: Int
+        difficulty: Int, speed: PlaySpeed = .normal
     ) {
         self.title = title
         self.artist = artist
@@ -32,12 +33,13 @@ public struct PlayableSong: Sendable {
         self.rangeStartMs = rangeStartMs
         self.rangeEndMs = rangeEndMs
         self.difficulty = difficulty
+        self.speed = speed
     }
 
     func withoutMusic() -> PlayableSong {
         PlayableSong(
             title: title, artist: artist, pcm: nil, chart: chart, rangeStartMs: rangeStartMs, rangeEndMs: rangeEndMs,
-            difficulty: difficulty)
+            difficulty: difficulty, speed: speed)
     }
 
     @MainActor public func displayTitle() -> String {

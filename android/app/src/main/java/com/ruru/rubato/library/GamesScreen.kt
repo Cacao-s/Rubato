@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,22 +46,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.core.Rank
+import com.ruru.rubato.core.chart.PlaySpeed
 import com.ruru.rubato.create.clock
 import com.ruru.rubato.db.GameListItem
 import com.ruru.rubato.db.ListSort
-import com.ruru.rubato.edit.ChartChanged
 import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.prototype.DevTools
 import com.ruru.rubato.settings.ScrollHintColumn
 import com.ruru.rubato.settings.SettingsPage
 import com.ruru.rubato.ui.AppViewModel
 import com.ruru.rubato.ui.Button
+import com.ruru.rubato.ui.IconButton
 import com.ruru.rubato.ui.OutlinedButton
 import com.ruru.rubato.ui.Screen
 import com.ruru.rubato.ui.TextButton
@@ -77,9 +86,15 @@ private fun ListSort.label(): String = stringResource(
 
 fun scoreText(score: Long): String = String.format(Locale.US, "%07d", score)
 
+fun speedText(speed: PlaySpeed): String = when (speed) {
+    PlaySpeed.NORMAL -> "1×"
+    PlaySpeed.FAST -> "1.5×"
+    PlaySpeed.DOUBLE -> "2×"
+}
+
 fun rankText(rank: Rank?): String = rank?.let { rankLabel(it) } ?: "－"
 
-/** 封面（UQ-08）：執行時從 MP3 標籤讀，沒有封面或讀不到用目前主題的預設封面，預設封面也讀不到才畫 ♪ */
+/** 封面（UQ-08）：執行時從歌的標籤讀，沒有封面或讀不到用目前主題的預設封面，預設封面也讀不到才畫 ♪ */
 @Composable
 fun CoverImage(songUri: String?, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -215,8 +230,8 @@ private fun GameRow(item: GameListItem, missing: Boolean, selected: Boolean, all
     val sameSong = all.count { it.id != item.id && it.song?.uri != null && it.song.uri == item.song?.uri } > 0
     val note = when {
         missing -> stringResource(R.string.s1_note_missing)
+        item.best == null -> unplayedText(item)
         sameSong -> "${clock(item.rangeStartMs)}–${clock(item.rangeEndMs)}"
-        item.best == null -> stringResource(R.string.s1_note_unplayed)
         else -> null
     }
     Row(
@@ -246,6 +261,61 @@ private fun GameRow(item: GameListItem, missing: Boolean, selected: Boolean, all
 }
 
 @Composable
+private fun unplayedText(item: GameListItem): String =
+    stringResource(if (item.bests.isEmpty()) R.string.s1_note_unplayed else R.string.s1_note_unplayed_speed)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Stats(item: GameListItem, onSpeed: (PlaySpeed?) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Stat(stringResource(R.string.s1_sort_difficulty), "${item.difficulty}")
+        SpeedStat(item, onSpeed)
+        item.best?.let { best ->
+            Stat(stringResource(R.string.stat_rank), rankText(best.rank), color = MaterialTheme.colorScheme.primary)
+            Stat(stringResource(R.string.stat_score), scoreText(best.score))
+            Stat(stringResource(R.string.stat_max_combo), "${best.maxCombo}")
+        }
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, trailing: @Composable () -> Unit = {}) {
+    Column(modifier.padding(vertical = 4.dp).semantics(mergeDescendants = true) {}) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(value, style = MaterialTheme.typography.titleMedium, color = color, maxLines = 1)
+            trailing()
+        }
+    }
+}
+
+@Composable
+private fun SpeedStat(item: GameListItem, onSpeed: (PlaySpeed?) -> Unit) {
+    var open by remember(item.id) { mutableStateOf(false) }
+    Box {
+        Stat(
+            stringResource(R.string.s1_speed),
+            speedText(item.speed),
+            Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.DropdownList) { open = true }.widthIn(min = 48.dp),
+        ) { Icon(painterResource(R.drawable.ic_choose), contentDescription = null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (option in listOf(null) + PlaySpeed.entries) {
+                val chosen = option == item.ownSpeed
+                DropdownMenuItem(
+                    text = { Text(option?.let(::speedText) ?: stringResource(R.string.s1_speed_default, speedText(item.defaultSpeed))) },
+                    onClick = {
+                        open = false
+                        if (!chosen) onSpeed(option)
+                    },
+                    modifier = Modifier.semantics { selected = chosen },
+                    trailingIcon = { if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun GameDetail(vm: AppViewModel, item: GameListItem) {
     var confirmDelete by remember(item.id) { mutableStateOf(false) }
     val missing = vm.missingIds.contains(item.id)
@@ -265,16 +335,11 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
                 }
             }
             Spacer(Modifier.height(if (missing) 8.dp else 12.dp))
-            Text(stringResource(R.string.common_difficulty, item.difficulty), style = MaterialTheme.typography.titleMedium)
-            val best = item.best
-            if (best == null) {
-                Text(stringResource(R.string.s1_best_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Text(
-                    stringResource(R.string.s1_best, rankText(best.rank), scoreText(best.score), best.maxCombo),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (item.chartChanged) Text(stringResource(R.string.common_chart_changed), color = Color(AppTheme.GOOD))
+            Stats(item) { vm.setSpeed(item.id, it) }
+            if (item.best == null) {
+                Text(unplayedText(item), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (item.chartChanged) {
+                Text(stringResource(R.string.common_chart_changed), color = Color(AppTheme.GOOD))
             }
         }
         // 找不到音樂：說明和補救的「重新指定音樂」跟動作按鈕一起固定在底部，不用捲動就看得到。
@@ -296,11 +361,22 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
         } else {
             Spacer(Modifier.height(8.dp))
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { vm.openPrepare(item.id) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_start)) }
-            OutlinedButton(onClick = { vm.openEditor(item.id) }) { Text(stringResource(R.string.s1_edit)) }
-            OutlinedButton(onClick = { vm.openShare(item.id) }) { Text(stringResource(R.string.s12_share)) }
-            OutlinedButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.s1_delete)) }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val iconsOnly = maxWidth / LocalDensity.current.fontScale < ACTIONS_WITH_TEXT
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { vm.openPrepare(item.id) }, modifier = Modifier.weight(1f).padding(end = if (iconsOnly) 4.dp else 8.dp)) { Text(stringResource(R.string.common_start)) }
+                if (iconsOnly) {
+                    IconButton(R.drawable.ic_edit, stringResource(R.string.s1_edit)) { vm.openEditor(item.id) }
+                    IconButton(R.drawable.ic_share, stringResource(R.string.s12_share)) { vm.openShare(item.id) }
+                } else {
+                    OutlinedButton(onClick = { vm.openEditor(item.id) }) { Text(stringResource(R.string.s1_edit)) }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = { vm.openShare(item.id) }) { Text(stringResource(R.string.s12_share)) }
+                    Spacer(Modifier.width(4.dp))
+                }
+                IconButton(R.drawable.ic_records, stringResource(R.string.s1_records)) { vm.openRecords(item.id) }
+                IconButton(R.drawable.ic_delete, stringResource(R.string.s1_delete)) { confirmDelete = true }
+            }
         }
     }
     if (confirmDelete) {
@@ -319,3 +395,5 @@ private fun GameDetail(vm: AppViewModel, item: GameListItem) {
 /** 清單、對話框顯示的歌名：沒有歌名也沒有檔名時用翻譯過的字串（data-model `game`） */
 @Composable
 fun GameListItem.displayTitle(): String = title ?: stringResource(R.string.common_untitled)
+
+private val ACTIONS_WITH_TEXT = 360.dp

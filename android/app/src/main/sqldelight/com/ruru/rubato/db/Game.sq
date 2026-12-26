@@ -2,7 +2,7 @@ insertGame:
 INSERT INTO game(
   id, song_uri, song_source, song_title, song_artist, song_file_name, song_duration_ms,
   range_start_ms, range_end_ms, chart_json, chart_rev, difficulty,
-  tap_count, hold_count, line_count, max_simul, derived_version, created_at, last_played_at
+  tap_count, hold_count, line_count, max_simul, derived_version, created_at, last_played_at, speed, song_print
 ) VALUES ?;
 
 gameById:
@@ -10,18 +10,28 @@ SELECT * FROM game WHERE id = ?;
 
 gameList:
 SELECT
-  g.id, g.song_uri, g.song_source, g.song_title, g.song_artist, g.song_file_name, g.song_duration_ms,
-  g.range_start_ms, g.range_end_ms, g.chart_rev, g.difficulty, g.tap_count, g.hold_count, g.line_count,
-  g.max_simul, g.created_at, g.last_played_at,
-  b.score AS best_score, b.rank AS best_rank, b.max_combo AS best_max_combo, b.score_chart_rev AS best_chart_rev
-FROM game g
-LEFT JOIN best_record b ON b.game_id = g.id;
+  id, song_uri, song_source, song_title, song_artist, song_file_name, song_duration_ms,
+  range_start_ms, range_end_ms, chart_rev, difficulty, tap_count, hold_count, line_count,
+  max_simul, created_at, last_played_at, speed
+FROM game;
+
+countGames:
+SELECT COUNT(*) FROM game;
 
 chartById:
 SELECT chart_json, chart_rev FROM game WHERE id = ?;
 
 markPlayed:
 UPDATE game SET last_played_at = ? WHERE id = ?;
+
+setSpeed:
+UPDATE game SET speed = :speed WHERE id = :id;
+
+songPrintById:
+SELECT song_print FROM game WHERE id = ?;
+
+setSongPrint:
+UPDATE game SET song_print = :print WHERE id = :id;
 
 deleteGame:
 DELETE FROM game WHERE id = ?;
@@ -31,6 +41,9 @@ SELECT song_uri FROM game WHERE id = ?;
 
 countBySongUri:
 SELECT COUNT(*) FROM game WHERE song_uri = ?;
+
+idsBySongUri:
+SELECT id FROM game WHERE song_uri = ?;
 
 updateSongById:
 UPDATE game SET
@@ -47,6 +60,13 @@ WHERE song_uri = :oldUri;
 saveChart:
 UPDATE game SET
   chart_json = :chartJson, range_start_ms = :rangeStartMs, range_end_ms = :rangeEndMs, chart_rev = chart_rev + 1,
+  difficulty = :difficulty, tap_count = :tap, hold_count = :hold, line_count = :line, max_simul = :maxSimul,
+  derived_version = :derivedVersion
+WHERE id = :id;
+
+moveChart:
+UPDATE game SET
+  chart_json = :chartJson, range_start_ms = :rangeStartMs, range_end_ms = :rangeEndMs, song_print = :print,
   difficulty = :difficulty, tap_count = :tap, hold_count = :hold, line_count = :line, max_simul = :maxSimul,
   derived_version = :derivedVersion
 WHERE id = :id;

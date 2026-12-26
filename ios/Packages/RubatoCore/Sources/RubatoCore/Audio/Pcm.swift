@@ -63,6 +63,9 @@ public final class PcmRangeCollector {
         return min(max(Float(decoderFrame) / Float(target), 0), 1)
     }
 
+    /// The decoder jumped over these frames.
+    public func skip(_ frames: Int64) { decoderFrame += frames }
+
     @discardableResult
     public func acceptPcm16<C: RandomAccessCollection>(_ src: C, channelCount: Int) -> Bool
     where C.Element == Int16, C.Index == Int {

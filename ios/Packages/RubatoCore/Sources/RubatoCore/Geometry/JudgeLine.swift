@@ -28,17 +28,17 @@ public enum JudgeLine {
 
 extension Sweep {
     public func passIndex(_ timeMs: Double) -> Int64 {
-        Int64(((timeMs - Double(originMs)) / Double(periodMs)).rounded(.down))
+        Int64(((timeMs - Double(originMs)) / passMs).rounded(.down))
     }
 
-    public func passStartMs(_ passIndex: Int64) -> Int64 { originMs + passIndex * periodMs }
+    public func passStartMs(_ passIndex: Int64) -> Int64 { originMs + (Double(passIndex) * passMs).roundToLong() }
 
     public func directionAt(_ timeMs: Double) -> SweepDirection {
         floorMod(passIndex(timeMs), 2) == 0 ? firstDir : firstDir.opposite
     }
 
     public func yAt(_ timeMs: Double) -> Double {
-        let phase = (timeMs - Double(originMs)) / Double(periodMs)
+        let phase = (timeMs - Double(originMs)) / passMs
         let fraction = phase - phase.rounded(.down)
         let span = yBot - yTop
         return directionAt(timeMs) == .down ? yTop + fraction * span : yBot - fraction * span
@@ -51,7 +51,7 @@ extension Note {
     public func headY(_ sweep: Sweep) -> Double { sweep.yAt(t) }
 
     public func appearMs(_ sweep: Sweep, tPre: TPre = Geometry.defaultTPre) -> Double {
-        Double(t) - tPre.passes * Double(sweep.periodMs)
+        Double(t) - tPre.passes * sweep.passMs
     }
 
     public func approachProgress(_ sweep: Sweep, nowMs: Double, tPre: TPre = Geometry.defaultTPre) -> Double {
@@ -66,4 +66,40 @@ extension Note {
 
 extension LinePoint {
     public func y(_ sweep: Sweep) -> Double { sweep.yAt(t) }
+}
+
+public struct PlayPoint: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
+extension LineNote {
+    private static let maxCorners: Int64 = 64
+
+    /// The way of the finger to each judged point: straight, with a corner where the judgement line turns.
+    public func legs(_ sweep: Sweep) -> [[PlayPoint]] {
+        var from = LinePoint(t: t, x: x)
+        return points.map { to in
+            var leg = [PlayPoint(x: from.x, y: sweep.yAt(from.t))]
+            let first = sweep.passIndex(Double(from.t)) + 1
+            let last = sweep.passIndex(Double(to.t))
+            if first <= last && last - first < Self.maxCorners {
+                for pass in first...last {
+                    let turn = Double(sweep.originMs) + Double(pass) * sweep.passMs
+                    if turn <= Double(from.t) || turn >= Double(to.t) { continue }
+                    let share = (turn - Double(from.t)) / Double(to.t - from.t)
+                    let direction = floorMod(pass, 2) == 0 ? sweep.firstDir : sweep.firstDir.opposite
+                    leg.append(PlayPoint(x: from.x + (to.x - from.x) * share, y: direction == .down ? sweep.yTop : sweep.yBot))
+                }
+            }
+            leg.append(PlayPoint(x: to.x, y: sweep.yAt(to.t)))
+            from = to
+            return leg
+        }
+    }
 }

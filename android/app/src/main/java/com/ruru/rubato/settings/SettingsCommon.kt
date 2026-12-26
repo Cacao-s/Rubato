@@ -1,9 +1,10 @@
 package com.ruru.rubato.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
@@ -12,20 +13,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.ruru.rubato.R
 import com.ruru.rubato.core.audio.OutputDevice
 import com.ruru.rubato.core.audio.OutputKind
+import com.ruru.rubato.ui.UiSound
 import com.ruru.rubato.ui.UiText
 import java.util.Locale
 
@@ -58,6 +66,28 @@ fun SectionTitle(text: String) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
     )
+}
+
+/** 進下一頁的一列：右邊是現在的值 */
+@Composable
+fun DisclosureRow(label: String, value: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .padding(top = 10.dp)
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button) {
+                UiSound.button()
+                onClick()
+            }
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+        Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(R.drawable.ic_open), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -111,8 +141,8 @@ private fun ScrollHintBar(more: Boolean) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = if (more) MaterialTheme.colorScheme.outline.copy(alpha = 0.5f) else Color.Transparent)
-        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterEnd) {
-            if (more) Text("${stringResource(R.string.common_more_below)} ▼", color = color, style = MaterialTheme.typography.labelMedium)
+        Box(Modifier.fillMaxWidth().heightIn(min = 20.dp).then(if (more) Modifier else Modifier.alpha(0f).clearAndSetSemantics { }), contentAlignment = Alignment.CenterEnd) {
+            Text("${stringResource(R.string.common_more_below)} ▼", color = color, style = MaterialTheme.typography.labelMedium)
         }
     }
 }

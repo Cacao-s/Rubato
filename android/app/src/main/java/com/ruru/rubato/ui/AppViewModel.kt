@@ -19,7 +19,10 @@ import com.ruru.rubato.backup.RestoreNotice
 import com.ruru.rubato.audio.AudioDecodeException
 import com.ruru.rubato.audio.AudioFileDecoder
 import com.ruru.rubato.audio.OutputDeviceTracker
+import com.ruru.rubato.audio.ProtectedAudioException
 import com.ruru.rubato.audio.SongUnavailableException
+import com.ruru.rubato.audio.UnsupportedAudioException
+import com.ruru.rubato.core.analysis.SongPrint
 import com.ruru.rubato.core.audio.DecodedPcm
 import com.ruru.rubato.core.audio.OutputDevice
 import com.ruru.rubato.core.audio.OutputKind
@@ -27,8 +30,11 @@ import com.ruru.rubato.core.calibration.DefaultLatency
 import com.ruru.rubato.core.chart.Chart
 import com.ruru.rubato.core.chart.ChartJson
 import com.ruru.rubato.core.chart.ChartStats
+import com.ruru.rubato.core.chart.PlaySpeed
 import com.ruru.rubato.core.difficulty.Difficulty
+import com.ruru.rubato.core.edit.EditState
 import com.ruru.rubato.core.generator.NoRhythmException
+import com.ruru.rubato.core.generator.SpeedLayout
 import com.ruru.rubato.core.score.ScoreSummary
 import com.ruru.rubato.core.share.LevelFileException
 import com.ruru.rubato.core.share.LevelFileProblem
@@ -36,10 +42,10 @@ import com.ruru.rubato.core.share.LevelSong
 import com.ruru.rubato.create.Generated
 import com.ruru.rubato.create.GenerationPipeline
 import com.ruru.rubato.create.GenerationStage
-import com.ruru.rubato.create.NotMp3Exception
 import com.ruru.rubato.create.PendingGeneration
 import com.ruru.rubato.create.SongInfo
 import com.ruru.rubato.create.SongInfoLoader
+import com.ruru.rubato.db.BackgroundStore
 import com.ruru.rubato.db.BestRecordRepository
 import com.ruru.rubato.db.BestUpdate
 import com.ruru.rubato.db.DbChartStore
@@ -49,10 +55,13 @@ import com.ruru.rubato.db.DemoSongRef
 import com.ruru.rubato.db.GameListItem
 import com.ruru.rubato.db.GameRepository
 import com.ruru.rubato.db.ListSort
+import com.ruru.rubato.db.PlayRecordRepository
+import com.ruru.rubato.db.Reassigned
 import com.ruru.rubato.db.RubatoDb
 import com.ruru.rubato.db.SongKind
 import com.ruru.rubato.db.SongLabel
 import com.ruru.rubato.db.SongRef
+import com.ruru.rubato.db.level
 import com.ruru.rubato.db.sortedBy
 import com.ruru.rubato.demo.DemoSong
 import com.ruru.rubato.edit.EditorController
@@ -60,14 +69,18 @@ import com.ruru.rubato.edit.SongSources
 import com.ruru.rubato.library.LibraryPrefs
 import com.ruru.rubato.library.Notice
 import com.ruru.rubato.library.PickMode
+import com.ruru.rubato.library.RecordsModel
 import com.ruru.rubato.library.SongAccess
+import com.ruru.rubato.library.SongListener
 import com.ruru.rubato.library.SongMatch
 import com.ruru.rubato.library.SongMismatch
+import com.ruru.rubato.library.SongVerdict
 import com.ruru.rubato.library.UriPermissions
 import com.ruru.rubato.play.AppTheme
 import com.ruru.rubato.play.OutputLatency
 import com.ruru.rubato.share.ImportDraft
 import com.ruru.rubato.share.LevelTransfer
+import com.ruru.rubato.play.LiveVibration
 import com.ruru.rubato.play.PlayController
 import com.ruru.rubato.play.PlayOptions
 import com.ruru.rubato.play.PlayableSong
@@ -78,6 +91,7 @@ import com.ruru.rubato.prototype.DemoChart
 import com.ruru.rubato.prototype.DevTools
 import com.ruru.rubato.prototype.PrototypeSettings
 import com.ruru.rubato.prototype.PrototypeSettingsStore
+import com.ruru.rubato.settings.BackgroundModel
 import com.ruru.rubato.settings.DeviceStore
 import com.ruru.rubato.settings.SettingsPage
 import com.ruru.rubato.settings.SettingsState
@@ -90,8 +104,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-/** 畫面（design〈導覽結構〉）：S1 我的遊戲、S3 選範圍、S4 產生中、S14 準備開始、S15、S10、S11、S5～S6 遊玩、S7 結算、S8 修改；原型專用的試玩設定、量測 */
-enum class Screen { GAMES, SONG_PICK, IMPORT_LEVEL, RANGE, GENERATE, PREPARE, HOW_TO, CALIBRATE, TOUCH_TEST, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS, EDIT }
+/** 畫面（design〈導覽結構〉）：S1 我的遊戲、S3 選範圍、S4 產生中、S14 準備開始、S15、S10、S11、S5～S6 遊玩、S7 結算、S8 修改、S18 遊玩紀錄；原型專用的試玩設定、量測 */
+enum class Screen { GAMES, SONG_PICK, IMPORT_LEVEL, RANGE, GENERATE, PREPARE, HOW_TO, CALIBRATE, TOUCH_TEST, PLAY, RESULT, SETTINGS, MEASURE, APP_SETTINGS, RECORDS, EDIT }
 
 sealed interface GenerationUi {
     data object Idle : GenerationUi
@@ -146,24 +160,34 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private val db = RubatoDb.get(app)
     val games = GameRepository(db)
     private val bestRecords = BestRecordRepository(db, games)
+    private val playRecords = PlayRecordRepository(db)
     private val chartStore = DbChartStore(db, games)
     private val draftStore = DbEditDraftStore(db)
     private val gameSettings = DbGameSettingsStore(db)
     private val prefs = LibraryPrefs(app)
     private val protoStore = PrototypeSettingsStore(app)
     private val outputs = OutputDeviceTracker(app)
+    private val listener = SongListener(app)
     val device = DeviceStore(app)
 
-    /** S10、S11 用的設定狀態（和 S9 各自一份，都讀同一個資料庫和偏好設定） */
-    val settingsState: SettingsState by lazy { SettingsState(app) }
+    /** S9～S11、S19 共用的設定狀態 */
+    val settingsState: SettingsState by lazy { SettingsState(app, gameSettings, device, onSpeedChanged = ::reload) }
+
+    val background: BackgroundModel by lazy { BackgroundModel(viewModelScope, settingsState, BackgroundStore(db)) }
 
     val backup: BackupModel by lazy { BackupModel(app, viewModelScope, games) }
 
     var settings: PrototypeSettings by mutableStateOf(if (DevTools.enabled) protoStore.load() else PrototypeSettings(showStats = false))
         private set
 
-    var screen: Screen by mutableStateOf(Screen.GAMES)
-        private set
+    private var shownScreen: Screen by mutableStateOf(Screen.GAMES)
+    var screen: Screen
+        get() = shownScreen
+        private set(value) {
+            shownScreen = value
+            if (value != Screen.RECORDS) records = null
+            if (value == Screen.GAMES) background.reset()
+        }
 
     // ---- S1 ----
     var list: List<GameListItem> by mutableStateOf(emptyList())
@@ -212,6 +236,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     var editor: EditorController? by mutableStateOf(null)
         private set
     private var playingGameId: String? = null
+
+    // ---- S18 ----
+    var records: RecordsModel? by mutableStateOf(null)
+        private set
 
     init {
         RestoreNotice.take(app)?.let { restored ->
@@ -304,6 +332,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         selectedId = list.firstOrNull()?.id
     }
 
+    /** 一個遊戲自己的判定線速度；null 是照設定 */
+    fun setSpeed(id: String, speed: PlaySpeed?) {
+        viewModelScope.launch(Dispatchers.IO) { games.setSpeed(id, speed) }
+    }
+
     fun deleteGame(id: String) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -338,6 +371,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun openSettings(start: SettingsPage = SettingsPage.MAIN) {
         if (start == SettingsPage.BACKUP) backup.open()
+        settingsState.reload()
         settingsStart = start
         go(Screen.APP_SETTINGS)
     }
@@ -404,8 +438,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     is PickMode.Reassign -> onReassignPicked(mode, info)
                     is PickMode.ImportFind -> onImportSongPicked(mode, info)
                 }
-            } catch (_: NotMp3Exception) {
-                message = Notice(UiText(R.string.s1_msg_mp3_only), problem = true)
+            } catch (_: UnsupportedAudioException) {
+                message = Notice(UiText(R.string.s1_msg_unsupported), problem = true)
+            } catch (_: ProtectedAudioException) {
+                message = Notice(UiText(R.string.s1_msg_protected), problem = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -434,9 +470,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         private set
 
     private suspend fun onReassignPicked(mode: PickMode.Reassign, info: SongInfo) {
-        val mismatch = SongMatch.check(mode.label.title, mode.label.durationMs, info.tagTitle, info.durationMs)
+        val ref = songRefOf(info) ?: return
+        val print = songPrint(mode.gameId)
+        val verdict = compare(ref, print, mode.label) { games.row(mode.gameId)?.level() }
+        val mismatch = verdict.mismatch
         if (mismatch == null) {
-            applyReassign(mode.gameId, info)
+            applyReassign(mode.gameId, info, verdict.offsetMs)
         } else {
             mismatchPrompt = SongMismatchPrompt(
                 old = mode.label,
@@ -446,6 +485,25 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 discard = { viewModelScope.launch { releaseIfUnused(info) } },
             )
         }
+    }
+
+    /** 選的歌是不是關卡的那首：歌名、長度之外，有指紋就聽過再決定。移動後剩不到一個關卡，就當成對不上 */
+    private suspend fun compare(song: SongRef, print: SongPrint?, label: SongLabel, level: () -> EditState?): SongVerdict {
+        val metadata = SongMatch.check(label.title, label.durationMs, song.title, song.durationMs)
+        val heard = print?.let { listener.compare(it, song.uri, song.durationMs) }
+        val verdict = SongVerdict.of(metadata, heard)
+        if (verdict.offsetMs == 0L) return verdict
+        val fits = withContext(Dispatchers.IO) { level()?.shifted(verdict.offsetMs) != null }
+        return if (fits) verdict else SongVerdict.Differs(metadata ?: SongMismatch(titleDiffers = false, durationDiffers = false, soundDiffers = true))
+    }
+
+    /** 遊戲的歌的指紋。還沒有指紋的舊遊戲，歌還在就現在做 */
+    private suspend fun songPrint(gameId: String): SongPrint? {
+        val row = withContext(Dispatchers.IO) { games.row(gameId) } ?: return null
+        row.song_print?.let(SongPrint::parse)?.let { return it }
+        val made = row.song_uri?.let { listener.print(it, row.range_start_ms, row.range_end_ms) } ?: return null
+        withContext(Dispatchers.IO) { games.setSongPrint(gameId, made) }
+        return made
     }
 
     /** S16「照樣使用」「換一首」：「換一首」留在 S2 */
@@ -461,23 +519,29 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         prompt.discard()
     }
 
-    private suspend fun applyReassign(gameId: String, info: SongInfo) {
+    private suspend fun applyReassign(gameId: String, info: SongInfo, offsetMs: Long = 0) {
         val ref = songRefOf(info) ?: return
         val outcome = withContext(Dispatchers.IO) {
-            games.reassignSong(gameId, ref).also { r ->
+            games.reassignSong(gameId, ref, offsetMs).also { r ->
                 if (r.oldUri != null && r.oldUri != ref.uri && games.usageOf(r.oldUri) == 0) UriPermissions.release(getApplication(), r.oldUri)
             }
         }
         loadList()
-        message = Notice(if (outcome.others > 0) UiText(R.string.s1_msg_reassigned_others, outcome.others) else UiText(R.string.s1_msg_reassigned), problem = false)
+        message = Notice(reassigned(outcome, aligned = offsetMs != 0L), problem = false)
         when (pickReturn) {
             Screen.PREPARE -> openPrepare(gameId)
             Screen.EDIT -> {
-                editor?.takeIf { it.gameId == gameId }?.onSongReassigned(ref.uri, ref.title, ref.durationMs)
+                editor?.takeIf { it.gameId == gameId }?.onSongReassigned(ref.uri, ref.title, ref.durationMs, offsetMs)
                 screen = Screen.EDIT
             }
             else -> screen = Screen.GAMES
         }
+    }
+
+    private fun reassigned(outcome: Reassigned, aligned: Boolean): UiText = if (outcome.others > 0) {
+        UiText(if (aligned) R.string.s1_msg_reassigned_others_aligned else R.string.s1_msg_reassigned_others, outcome.others)
+    } else {
+        UiText(if (aligned) R.string.s1_msg_reassigned_aligned else R.string.s1_msg_reassigned)
     }
 
     private fun songRefOf(info: SongInfo): SongRef? {
@@ -501,6 +565,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** 「傳給朋友」：寫到暫存檔，回系統分享畫面的 Intent */
     suspend fun shareIntent(gameId: String): Intent? = try {
+        songPrint(gameId)
         withContext(Dispatchers.IO) { levelTransfer.build(gameId, System.currentTimeMillis())?.let(levelTransfer::shareIntent) }
     } catch (e: CancellationException) {
         throw e
@@ -510,8 +575,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** 「存成檔案」要的預設檔名：歌名.rubato */
-    suspend fun levelFileName(gameId: String): String? = withContext(Dispatchers.IO) {
-        levelTransfer.build(gameId, System.currentTimeMillis())?.fileName
+    suspend fun levelFileName(gameId: String): String? {
+        songPrint(gameId)
+        return withContext(Dispatchers.IO) { levelTransfer.build(gameId, System.currentTimeMillis())?.fileName }
     }
 
     /** 「存成檔案」：系統儲存畫面選好位置後寫入 */
@@ -556,6 +622,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 importDraft = draft
                 message = null
                 screen = Screen.IMPORT_LEVEL
+                draft.song?.let { listen(it, draft) }
             } catch (e: LevelFileException) {
                 message = Notice(UiText(if (e.problem == LevelFileProblem.TOO_NEW) R.string.s12_err_too_new else R.string.s12_err_not_level), problem = true)
                 if (screen != Screen.GAMES) screen = Screen.GAMES
@@ -571,22 +638,34 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             kotlin.math.abs(level.durationMs - mine.durationMs) <= SongMatch.DURATION_TOLERANCE_MS
     }
 
-    fun openImportSongPicker() {
-        val draft = importDraft ?: return
-        openSongPicker(PickMode.ImportFind(SongLabel(draft.level.song.title, draft.level.song.artist, draft.level.song.fileName, draft.level.song.durationMs)))
+    private suspend fun listen(song: SongRef, draft: ImportDraft) {
+        draft.verdict = null
+        draft.listening = true
+        val verdict = compare(song, draft.level.song.print, draft.label) { draft.state }
+        if (draft.song != song) return
+        draft.verdict = verdict
+        draft.listening = false
     }
 
-    private fun onImportSongPicked(mode: PickMode.ImportFind, info: SongInfo) {
+    fun openImportSongPicker() {
+        val draft = importDraft ?: return
+        openSongPicker(PickMode.ImportFind(draft.label))
+    }
+
+    private suspend fun onImportSongPicked(mode: PickMode.ImportFind, info: SongInfo) {
         val draft = importDraft ?: return
         val ref = songRefOf(info) ?: return
+        val verdict = compare(ref, draft.level.song.print, mode.label) { draft.state }
         fun use() {
             val previous = draft.song
             draft.song = ref
+            draft.verdict = verdict
+            draft.listening = false
             draft.sameSongTitle = null
             screen = Screen.IMPORT_LEVEL
             if (previous != null && previous.uri != ref.uri) viewModelScope.launch { releaseUnusedUri(previous.uri) }
         }
-        val mismatch = SongMatch.check(mode.label.title, mode.label.durationMs, info.tagTitle, info.durationMs)
+        val mismatch = verdict.mismatch
         if (mismatch == null) {
             use()
         } else {
@@ -608,20 +687,22 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun confirmImport(withSong: Boolean) {
         val draft = importDraft ?: return
         if (draft.busy || draft.createdId != null) return
-        val chosen = if (withSong) draft.song ?: return else null
+        if (withSong && (draft.song == null || draft.listening)) return
+        val chosen = if (withSong) draft.song else null
+        val offsetMs = if (withSong) draft.verdict?.offsetMs ?: 0 else 0
         draft.busy = true
         viewModelScope.launch {
             try {
-                val level = draft.level
                 val id = withContext(Dispatchers.IO) {
-                    val song = level.song
+                    val level = draft.shifted(offsetMs)
                     games.create(
                         song = chosen,
                         rangeStartMs = level.rangeStartMs,
                         rangeEndMs = level.rangeEndMs,
                         chart = level.chart,
                         nowMs = System.currentTimeMillis(),
-                        label = SongLabel(song.title, song.artist, song.fileName, song.durationMs),
+                        label = draft.label,
+                        print = level.song.print,
                     )
                 }
                 loadList()
@@ -696,7 +777,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     generation = GenerationUi.Running(stage, progress)
                 }
                 withContext(Dispatchers.IO) {
-                    games.create(songRefOf(work.song), work.startMs, work.endMs, generated.song.chart, System.currentTimeMillis(), work.gameId)
+                    games.create(songRefOf(work.song), work.startMs, work.endMs, generated.song.chart, System.currentTimeMillis(), work.gameId, print = generated.print)
                 }
                 loadList()
                 createdGameId = work.gameId
@@ -752,9 +833,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             try {
                 withContext(Dispatchers.IO) {
                     val stored = games.chart(gameId) ?: throw IllegalStateException("no chart")
-                    state.chart = ChartJson.decode(stored.chartJson)
+                    state.chart = SpeedLayout.apply(ChartJson.decode(stored.chartJson), game.speed, game.rangeStartMs, game.rangeEndMs)
                     state.chartRev = stored.chartRev
-                    state.bestRec = bestRecords.get(gameId)
+                    state.bestRec = bestRecords.get(gameId, game.speed)
                     val uri = game.song?.uri
                     state.pcm = if (uri == null) {
                         null
@@ -775,7 +856,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             null
                         }
                     }
+                    state.pcm?.let { rememberSound(game, it) }
                 }
+                background.prepare()
                 state.progress = 1f
                 state.loaded = true
                 evaluate(state)
@@ -787,6 +870,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 failPrepare(R.string.s4_fail_memory)
             }
         }
+    }
+
+    /** 還沒有指紋的舊遊戲，第一次玩的時候補上 */
+    private fun rememberSound(game: GameListItem, pcm: DecodedPcm) {
+        if (games.songPrint(game.id) != null) return
+        SongListener.print(pcm, game.rangeStartMs, game.rangeEndMs)?.let { games.setSongPrint(game.id, it) }
     }
 
     private fun failPrepare(@StringRes reason: Int) {
@@ -901,7 +990,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (screen == Screen.PLAY) return
         val chart = state.chart ?: return
         val game = state.game
-        val song = PlayableSong(game.title ?: getApplication<Application>().getString(R.string.common_untitled), game.artist, state.pcm, chart, game.rangeStartMs, game.rangeEndMs, game.difficulty)
+        val song = PlayableSong(game.title ?: getApplication<Application>().getString(R.string.common_untitled), game.artist, state.pcm, chart, game.rangeStartMs, game.rangeEndMs, game.difficulty, game.speed)
         viewModelScope.launch(Dispatchers.IO) { games.markPlayed(game.id, System.currentTimeMillis()) }
         beginPlay(song, game.id, game.song?.uri, state.hasMusic)
         state.pcm = null
@@ -956,6 +1045,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             settings,
             PlayOptions(chosen.hitSound, chosen.hitSoundBluetooth, device.refreshChoice),
             isTrial = isTrial,
+            vibration = if (chosen.haptic) LiveVibration.ifSupported(getApplication()) else null,
+            picture = background.picture,
             latencyOf = { latency(it, hasMusic) },
         ) { summary -> if (isTrial) exitPlay() else showResult(song, summary, gameId, songUri) }
         screen = Screen.PLAY
@@ -965,7 +1056,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         viewModelScope.launch {
             val update = gameId?.let { id ->
                 try {
-                    withContext(Dispatchers.IO) { bestRecords.record(id, summary) }
+                    withContext(Dispatchers.IO) { bestRecords.record(id, song.speed, summary, System.currentTimeMillis()) }
                 } catch (_: Exception) {
                     null
                 }
@@ -1000,15 +1091,31 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         editor?.release()
     }
 
+    // ---- S18 遊玩紀錄 ----
+
+    fun openRecords(gameId: String) {
+        val game = list.firstOrNull { it.id == gameId } ?: return
+        message = null
+        screen = Screen.RECORDS
+        records = RecordsModel(game, playRecords)
+        reloadRecords()
+    }
+
+    fun reloadRecords() {
+        val opened = records ?: return
+        viewModelScope.launch { opened.load() }
+    }
+
     // ---- S8 修改關卡 ----
 
     /** S1、S7、S14 的「修改」：帶真的 gameId，讀、存都走資料庫 */
     fun openEditor(gameId: String) {
         viewModelScope.launch {
             val (stored, draft, hasBest) = withContext(Dispatchers.IO) {
-                Triple(chartStore.load(gameId), draftStore.load(gameId), bestRecords.get(gameId) != null)
+                Triple(chartStore.load(gameId), draftStore.load(gameId), bestRecords.exists(gameId))
             }
             if (stored == null) return@launch
+            background.prepare()
             val loaded = prepare?.takeIf { it.game.id == gameId && it.loaded }?.pcm
             editor?.release()
             editor = EditorController(
@@ -1039,6 +1146,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** 切到背景：沒存的修改存成草稿（S8） */
     fun onHostStopped() {
+        backup.auto.onAppLeft()
         editor?.onHostStopped()
     }
 

@@ -1,0 +1,13 @@
+pictureParts:
+WITH RECURSIVE part(start) AS (
+  SELECT 0
+  UNION ALL
+  SELECT start + 500000 FROM part WHERE start + 500000 < (SELECT length(jpeg) FROM background_image)
+)
+SELECT CAST(substr(jpeg, start + 1, 500000) AS BLOB) FROM background_image, part ORDER BY start;
+
+savePicture:
+INSERT OR REPLACE INTO background_image(id, jpeg) VALUES (1, ?);
+
+deletePicture:
+DELETE FROM background_image;
